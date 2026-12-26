@@ -48,6 +48,7 @@ export function createActivity({ route, reverse, samples, summary, total, source
     avgHr: stats.avgHr,
     weightKg: player?.weightKg, heightCm: player?.heightCm, // as on the day, so later weigh-ins never change this ride
     ideal: player ? idealDistance(samples, player) || undefined : undefined,
+    intervals: summary.intervals?.length ? summary.intervals : undefined, // each workout block: { s, w target, p watts, hr, in: share of it on target, ftp }
     race: race || undefined,            // { place, of, beat, kind, draft, ... } against computer riders
     samples
   };

@@ -9,6 +9,7 @@ import { buildProfile } from '../routes/virtualRoute.js';
 import { matchFeed, gapsOf, spanOf, stravaUrl, garminUrl } from '../game/matching.js';
 import { ridesToTcx, tcxFilename } from '../game/tcx.js';
 import { downloadText } from '../routes/io.js';
+import { intervalRows } from './workoutUi.js';
 import { raceKind } from './raceUi.js';
 import { showCowork } from '../cloud/cowork.js';
 import { t, num, fmtDate, fmtDateTime, isoDay } from '../i18n.js';
@@ -145,6 +146,7 @@ export function renderHistory(ctx) {
   const more = (a) => sheet(`${a.routeName}, ${fmtDate(a.date)}`, [
     getRoute(a.routeId) ? { label: t('Ride again'), hint: t('The same course and direction.'), onClick: () => open(a, {}) } : null,
     getRoute(a.routeId) && lapCount(a) ? { label: t('Chase this ride'), hint: t('Its best lap rides with you on the map.'), onClick: () => open(a, { ghostId: a.id }) } : null,
+    a.intervals?.length ? { label: t('Workout blocks'), hint: t('How well you held each one.'), onClick: () => sheet(a.workoutName, [], intervalRows(a.intervals)) } : null,
     { label: t('Save as a TCX file'), hint: matchFeed([a], s.feed).some((g) => g.rides.length && stravaUrl(g.act)) ? t('Strava already has this ride, so adding it would show it twice.') : t('For Strava, Garmin Connect and others.'), onClick: () => exportTcx([a]) },
     { label: t('Delete'), danger: true, onClick: () => remove(a) }
   ]);

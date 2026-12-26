@@ -38,7 +38,7 @@ export class RideAudio {
 
   setVolume(v) { this.volume = v; if (this.master) this.master.gain.value = v; }
   // Quieter while the coach speaks.
-  duck(on) { this.master?.gain.setTargetAtTime(this.volume * (on ? 0.3 : 1), this.ctx.currentTime, 0.15); }
+  duck(on) { if (this.ctx) this.master.gain.setTargetAtTime(this.volume * (on ? 0.3 : 1), this.ctx.currentTime, 0.15); }
 
   update({ speed = 0, cadence = 0, dt = 0.016 } = {}) {
     if (!this.ctx) return;
@@ -76,6 +76,7 @@ export class RideAudio {
       case 'mark':
       case 'lap':      this._tone(988, 0.1, 0.22); this._tone(1319, 0.28, 0.22, 'sine', 0.12); break;
       case 'done':     [523, 659, 784, 1046].forEach((f, i) => this._tone(f, 0.25, 0.22, 'sine', i * 0.13)); break;
+      case 'soon':     this._tone(784, 0.07, 0.18); break;
       case 'battery':  [0, 0.25, 0.5].forEach((at) => this._tone(330, 0.18, 0.25, 'triangle', at)); break;
       default: break;
     }

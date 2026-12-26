@@ -548,7 +548,11 @@ export function deleteDecal(id) {
 }
 
 // ---- workouts (imported .zwo; built-ins are code) ----
-export function getWorkout(id) { return BUILTIN_WORKOUTS.find((w) => w.id === id) || state.workouts.find((w) => w.id === id) || null; }
+export function getWorkout(id) {
+  const w = BUILTIN_WORKOUTS.find((x) => x.id === id);
+  if (w) return { ...w, name: w.minutes ? t('{name}, {n} min', { name: t(w.name), n: w.minutes }) : t(w.name), description: t(w.description) };
+  return state.workouts.find((x) => x.id === id) || null;
+}
 export function addWorkout(w) { state.workouts.push(w); save(); return w; }
 export function deleteWorkout(id) { state.workouts = state.workouts.filter((w) => w.id !== id); save(); }
 

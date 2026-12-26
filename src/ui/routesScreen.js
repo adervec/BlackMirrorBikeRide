@@ -62,6 +62,7 @@ export function renderRoutes(ctx) {
       { label: t('Set the number of laps'), hint: t('The ride ends by itself.'), onClick: () => sheet(t('How many laps?'), [1, 2, 3, 5, 10, 20].map((n) => ({ label: t.n('{n} lap', '{n} laps', n), hint: formatString('distance', lapLength(r) * n, u), onClick: () => ride(r, { laps: n }) }))) },
       { label: t('Race computer riders'), hint: t('10 to 100 of them, as strong as you choose.'), onClick: () => raceSheet(r, (x) => ride(r, x)) },
       { label: t('Ride with a pacer'), hint: t('Someone to follow at steady watts.'), onClick: () => pacerSheet(null, (pacer) => ride(r, { pacer })) },
+      { label: t('Do a workout here'), hint: t('At its own length or fitted to this course.'), onClick: () => ctx.router.go('workouts', { routeId: r.id }) },
       detectClimbs(r.segments).length ? { label: t('Ride one of its climbs'), hint: t('Just the climb, at half to one and a quarter of its height.'), onClick: () => pickClimb(r) } : null,
       detectClimbs(r.segments).length ? { label: t('Race up one of its climbs'), hint: t('Computer riders, on just the climb.'), onClick: () => pickClimb(r, (c) => raceSheet(c, (x) => ride(c, x))) } : null,
       { label: t('Practice with the simulator'), hint: t('Ride with made-up watts.'), onClick: () => ride(r, { practice: true }) },

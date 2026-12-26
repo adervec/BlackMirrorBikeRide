@@ -24,6 +24,7 @@ import { createPhysics, computeCdA, totalMass } from '../physics/engine.js';
 import { computeBikeSpec } from '../profile/garage.js';
 import { createActivity, distanceAtTime, timeAtDistance, sampleAtTime, bestLap, lapSamples, lapsOf, uid } from './activity.js';
 import { nextBend } from './bends.js';
+import { blockShare } from './fit.js';
 import { Field, makeRiders, pacerField } from './field.js';
 import { idealMeter } from './ideal.js';
 import { lapPlan } from './effort.js';
@@ -192,6 +193,7 @@ export class Session {
     this.ghostMarks = [];                 // [{ kind, pos, delta }], main first
     // workout / ERG
     this.workoutTime = 0;
+    this._block = null; this.intervals = []; this.byClock = false;
     this.workoutDone = false;
     this.stepInfo = null;
     this.targetW = null;
@@ -463,7 +465,7 @@ export class Session {
     if (this.hold === 'held') this.speed = 0;
     if (this.turning && this.speed <= TURN_SPEED + 0.05) {
       this.turning = false; this.dir = -this.dir;
-      this.lap.ok = false; this._setClimbs(); this.climbs = [];
+      this.lap.ok = false; this.byClock = true; this._setClimbs(); this.climbs = [];
       this.onCue('uturn');
     }
     this.smoothSpeed += (this.speed - this.smoothSpeed) * Math.min(1, dt / 4);
@@ -521,8 +523,18 @@ export class Session {
 
   _updateWorkout(dt) {
     if (!this.workout || this.workoutDone) return;
-    this.workoutTime += dt;
+    if (this.speed < 0.5 && this.curPower < 5) return; // standing still: the block waits
+    const before = this.stepInfo, b = this._block;
+    if (before && b?.idx === before.idx) {
+      b.elapsed += dt;
+      if (this.targetW != null) { b.s += dt; b.w += this.targetW * dt; b.p += this.curPower * dt; if (this.curHR) { b.hrS += dt; b.hr += this.curHR * dt; } if (b.elapsed > 5 || before.step.dur < 20) { b.of += dt; if (Math.abs(this.power3s - this.targetW) <= Math.max(10, this.targetW * 0.05)) b.on += dt; } }
+      // a block tied to the road is as long as the road says (fit.js)
+      this.workoutTime = Math.max(this.workoutTime, before.start + Math.min(1, blockShare(this.byClock ? null : this.workout.fit, before.step, before.idx === this.workout.steps.length - 1, this.distance, b)) * before.step.dur);
+      if (this.workoutTime >= before.start + before.step.dur - 1e-6) this.workoutTime = before.start + before.step.dur + 1e-6;
+    } else this.workoutTime += dt;
     const at = stepAt(this.workout, this.workoutTime);
+    if (at?.idx !== b?.idx) { this._endBlock(); this._block = at && { idx: at.idx, d0: this.distance, elapsed: 0, s: 0, w: 0, p: 0, hr: 0, hrS: 0, on: 0, of: 0 }; this._soon = 99; }
+    if (at && at.next && at.step.dur >= 20) { const n = Math.ceil(at.remaining); if (n < this._soon && (n === 10 || n <= 3)) { this._soon = n; this.onCue('soon', { n, next: at.next, start: at.start + at.step.dur }); } }
     if (!at) {
       this.workoutDone = true; this.stepInfo = null; this.targetW = null;
       this._ctlAccum = CONTROL_S;
@@ -536,6 +548,24 @@ export class Session {
       this._stepIdx = at.idx;
       this._ctlAccum = CONTROL_S;
     }
+  }
+
+  _endBlock() {
+    const b = this._block; this._block = null;
+    if (b && b.s >= 8) this.intervals.push({ s: Math.round(b.s), w: Math.round(b.w / b.s), p: Math.round(b.p / b.s), hr: b.hrS ? Math.round(b.hr / b.hrS) : null, in: b.of ? Math.round((b.on / b.of) * 100) / 100 : 0, ftp: this.ftp });
+  }
+  // The hard blocks still to come on this lap, as [from, to] on the course line, for the map.
+  _blocksAhead() {
+    const si = this.stepInfo; if (!si) return null;
+    const road = this.workout.fit && !this.byClock, lap0 = this.distance - this.lapDistance(), out = []; let d = this.distance;
+    this.workout.steps.forEach((s, i) => {
+      if (i < si.idx) return;
+      const to = road ? s.to : d + (i === si.idx ? si.remaining : s.dur) * Math.max(4, this.smoothSpeed), a = d - lap0, z = Math.min(this.lapLen, to - lap0); d = Math.max(d, to);
+      if (s.lo == null || Math.max(s.lo, s.hi) / (s.abs ? this.ftp : 1) < 0.8 || a >= this.lapLen) return;
+      const cuts = this.type === 'outback' && a < this.total && z > this.total ? [[a, this.total - 0.1], [this.total + 0.1, z]] : [[a, z]];
+      for (const [p, q] of cuts) out.push([lapPos(this.type, this.total, p, this.dir < 0 && this.type !== 'outback').pos, lapPos(this.type, this.total, q, this.dir < 0 && this.type !== 'outback').pos].sort((x, y) => x - y));
+    });
+    return out;
   }
 
   // Zones from 3 s power so a single noisy sample doesn't flicker the tile;
@@ -786,11 +816,12 @@ export class Session {
     const others = this.field?.onRoad();
     this.world.update(dt, this.pos, { others, field: this.field?.riders.length, stopped: this.paused || this.countdown > 0, speed: this.paused ? 0 : this.curSpeed || 0, cadence: this.paused ? 0 : this.curCadence, power: this.curPower, yaw: this.yaw, practice: this.practice,
       bend: !!telem.nextTurn, sprint: this.curPower > this.ftp * 1.4, hard: telem.targetPower >= this.ftp }); // for the cinematic camera
-    this.minimap.render(this.pos, this.ghostMarks, this.dir < 0, this.practice, others);
+    this.minimap.render(this.pos, this.ghostMarks, this.dir < 0, this.practice, others, this._blocksAhead());
     this.onFrame(telem, dt);
   }
 
   summary() {
+    if (this.finished || this._recorded) this._endBlock();
     const isReplay = this.mode === 'replay';
     // ponytail: the FTP estimate assumes the workout clock stayed in step with
     // the ride clock, i.e. no blocks were skipped before the test window.
@@ -807,6 +838,7 @@ export class Session {
       laps: isReplay ? lapsOf(this.replayActivity) : this.laps,
       marks: isReplay ? this.replayActivity.marks || [] : this.marks,
       race: this.raceResult || null,
+      intervals: isReplay ? this.replayActivity.intervals : this.intervals,
       zoneTime: this.zoneTime,
       ftp: this.ftp,
       workoutName: this.workout?.name || null,

@@ -21,7 +21,7 @@ import { renderGarage } from './ui/garageScreen.js';
 import { renderSettings } from './ui/settingsScreen.js';
 import { renderHistory } from './ui/historyScreen.js';
 import { renderSkyboxes } from './ui/skyboxScreen.js';
-import { renderWorkouts } from './ui/workoutsScreen.js';
+import { renderWorkouts, renderWorkoutEdit } from './ui/workoutsScreen.js';
 import { renderRide, AUTOSAVE_KEY } from './ui/rideScreen.js';
 import { i18nReady, t } from './i18n.js';
 
@@ -41,6 +41,7 @@ router
   .register('history', renderHistory)
   .register('skyboxes', renderSkyboxes)
   .register('workouts', renderWorkouts)
+  .register('workoutEdit', renderWorkoutEdit)
   .register('ride', renderRide);
 
 const ridesOpen = openRides(openRideStore());

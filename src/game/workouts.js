@@ -50,27 +50,59 @@ const ramp = (dur, lo, hi) => ({ dur, lo, hi });
 const steady = (dur, p, text = null) => ({ dur, lo: p, hi: p, text });
 const repeat = (n, ...steps) => Array.from({ length: n }, () => steps.map((s) => ({ ...s }))).flat();
 
+// Names and descriptions are translated where a workout is looked up (state.js getWorkout, ui).
+// i18n-keys: Ramp test | 20-minute test | Sweet spot, 3 of 12 minutes | Over and under, 3 of 9 minutes
+// i18n-keys: Easy spin | Steady ride | Threshold | Climbing strength | Three-minute efforts | Short 30/30s | Sprints
+// i18n-keys: One-minute steps from 100 W, 20 W more each time. Ride until you cannot hold the step, then press Finish. Your FTP is 75% of your best minute.
+// i18n-keys: A warm-up with three short efforts, then 20 minutes as hard as you can hold. Your FTP is 95% of the average.
+// i18n-keys: Three 12-minute blocks at 90% of your FTP, with 4 easy minutes after each. | Three 9-minute blocks that switch between just under and just over your FTP.
+// i18n-keys: Light pedalling, to recover. | An even pace you can talk at. | Long blocks just under your FTP. | Slow, heavy pedalling at 60 turns a minute, as on a long hill.
+// i18n-keys: Hard efforts of three minutes, with as much rest. | Thirty seconds hard and thirty easy, in sets of eight. | Ten seconds all out, with a long rest after each.
+// i18n-keys: Test: 20 minutes, all you have | All out
+export const GOALS = [
+  { id: 'recovery', name: 'Easy spin', description: 'Light pedalling, to recover.', color: 1 },
+  { id: 'endurance', name: 'Steady ride', description: 'An even pace you can talk at.', color: 2 },
+  { id: 'threshold', name: 'Threshold', description: 'Long blocks just under your FTP.', color: 4 },
+  { id: 'climbing', name: 'Climbing strength', description: 'Slow, heavy pedalling at 60 turns a minute, as on a long hill.', color: 4 },
+  { id: 'vo2', name: 'Three-minute efforts', description: 'Hard efforts of three minutes, with as much rest.', color: 5 },
+  { id: 'short', name: 'Short 30/30s', description: 'Thirty seconds hard and thirty easy, in sets of eight.', color: 5 },
+  { id: 'sprint', name: 'Sprints', description: 'Ten seconds all out, with a long rest after each.', color: 7 }
+];
+export const LENGTHS = [20, 30, 45, 60, 90];
+
+// One ready-made workout: a warm-up, as many repeats as fit (up to a sensible most), steady riding for what is left, and a cool-down.
+function ready(goal, min) {
+  const { id, name, description } = GOALS.find((g) => g.id === goal), total = min * 60, warm = min <= 20 ? 240 : min <= 30 ? 360 : 600, cool = min <= 30 ? 120 : 300, main = total - warm - cool;
+  const w = (steps) => ({ id: `${id}-${min}`, goal, minutes: min, name, description, builtin: true, steps });
+  if (goal === 'recovery') return w([steady(total, 0.5)]);
+  if (goal === 'endurance') return w([ramp(Math.min(warm, 300), 0.5, 0.65), steady(total - 2 * Math.min(warm, 300), 0.68), ramp(Math.min(warm, 300), 0.6, 0.45)]);
+  const long = min >= 90 ? 720 : min >= 45 ? 480 : 240;
+  const [unit, most] = {
+    threshold: [[steady(long, 0.95), steady(long / 4, 0.55)], 4],
+    climbing: [[{ ...steady(Math.min(480, long), 0.9), cadence: 60 }, steady(120, 0.55)], 6],
+    vo2: [[steady(180, 1.15), steady(180, 0.5)], 7],
+    short: [[...repeat(8, steady(30, 1.2), steady(30, 0.5)), steady(120, 0.5)], 4],
+    sprint: [[steady(10, 1.8, 'All out'), steady(170, 0.55)], 14]
+  }[goal], one = unit.reduce((n, s) => n + s.dur, 0), n = Math.max(1, Math.min(most, Math.floor(main / one))), left = main - n * one;
+  return w([ramp(warm, 0.5, 0.75), ...(left > 0 ? [steady(left, 0.65)] : []), ...repeat(n, ...unit), ramp(cool, 0.6, 0.4)]);
+}
+
 export const BUILTIN_WORKOUTS = [
   {
-    id: 'ramp-test', name: 'Ramp Test (FTP)', test: 'ramp', builtin: true,
-    description: '1-minute steps from 100 W, +20 W each. Ride until you can\'t hold the step, then Finish. FTP = 75% of your best minute.',
+    id: 'ramp-test', name: 'Ramp test', test: 'ramp', builtin: true,
+    description: 'One-minute steps from 100 W, 20 W more each time. Ride until you cannot hold the step, then press Finish. Your FTP is 75% of your best minute.',
     steps: Array.from({ length: 25 }, (_, i) => ({ dur: 60, lo: 100 + i * 20, hi: 100 + i * 20, abs: true }))
   },
   {
-    id: 'ftp-20', name: '20-min FTP Test', test: '20min', builtin: true,
-    description: 'Classic protocol: warm-up with openers, then 20 minutes as hard as you can hold. FTP = 95% of the test average.',
+    id: 'ftp-20', name: '20-minute test', test: '20min', builtin: true,
+    description: 'A warm-up with three short efforts, then 20 minutes as hard as you can hold. Your FTP is 95% of the average.',
     steps: [ramp(600, 0.5, 0.75), ...repeat(3, steady(60, 1.1), steady(60, 0.5)), steady(300, 0.6), { dur: 1200, lo: null, hi: null, text: 'Test: 20 minutes, all you have' }, ramp(600, 0.5, 0.4)]
   },
-  { id: 'sweet-spot-3x12', name: 'Sweet Spot 3×12', builtin: true, description: 'Three 12-minute blocks at 90% with 4-minute recoveries.',
+  { id: 'sweet-spot-3x12', goal: 'threshold', name: 'Sweet spot, 3 of 12 minutes', builtin: true, description: 'Three 12-minute blocks at 90% of your FTP, with 4 easy minutes after each.',
     steps: [ramp(600, 0.5, 0.75), ...repeat(3, steady(720, 0.9), steady(240, 0.55)), ramp(480, 0.6, 0.4)] },
-  { id: 'vo2-5x3', name: 'VO2max 5×3', builtin: true, description: 'Five 3-minute efforts at 118% with equal recovery.',
-    steps: [ramp(600, 0.5, 0.8), ...repeat(5, steady(180, 1.18), steady(180, 0.5)), ramp(480, 0.6, 0.4)] },
-  { id: 'over-unders-3x9', name: 'Over-Unders 3×9', builtin: true, description: 'Three 9-minute blocks alternating 2 min at 95% and 1 min at 105%.',
+  { id: 'over-unders-3x9', goal: 'threshold', name: 'Over and under, 3 of 9 minutes', builtin: true, description: 'Three 9-minute blocks that switch between just under and just over your FTP.',
     steps: [ramp(600, 0.5, 0.8), ...repeat(3, ...repeat(3, steady(120, 0.95), steady(60, 1.05)), steady(240, 0.55)), ramp(480, 0.6, 0.4)] },
-  { id: 'endurance-60', name: 'Endurance 60', builtin: true, description: 'An hour at a steady 68%.',
-    steps: [ramp(300, 0.5, 0.65), steady(3000, 0.68), ramp(300, 0.6, 0.45)] },
-  { id: 'recovery-30', name: 'Recovery Spin 30', builtin: true, description: 'Thirty easy minutes at 50%.',
-    steps: [steady(1800, 0.5)] }
+  ...GOALS.flatMap((g) => LENGTHS.filter((m) => g.id !== 'recovery' || m <= 60).map((m) => ready(g.id, m)))
 ];
 
 export const totalDuration = (w) => w.steps.reduce((t, s) => t + s.dur, 0);

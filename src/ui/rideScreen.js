@@ -22,6 +22,7 @@ import { ghostFromHistory, lapsOf, lapTable, bestLap, lapSamples, GHOST_KINDS } 
 import { paceGhost } from '../game/paceGhost.js';
 import { ghostOptions, ghostLabel } from './ghosts.js';
 import { ridePanel } from './devices.js';
+import { planned, intervalRows, blockColor } from './workoutUi.js';
 import { othersBox, pacerSheet, raceResults } from './raceUi.js';
 import { Coach, spokenTime } from '../game/coach.js';
 import { targetWatts } from '../game/workouts.js';
@@ -41,7 +42,8 @@ export function renderRide(ctx) {
   // whoever opens a replay reads the recording first (see historyScreen.js)
   const replayActivity = mode === 'replay' ? { ...getActivity(ctx.params.activityId), samples: ctx.params.samples } : null;
   if (mode === 'replay' && !replayActivity) { ctx.router.go('history', { routeId: route.id }); return div(); }
-  const workout = mode === 'ride' && ctx.params.workoutId ? getWorkout(ctx.params.workoutId) : null;
+  const chosenWorkout = mode === 'ride' && ctx.params.workoutId ? getWorkout(ctx.params.workoutId) : null, { fit = '', workoutLaps = null } = ctx.params;
+  const workout = chosenWorkout && (planned(chosenWorkout, route, fit, workoutLaps) || chosenWorkout);
 
   // Up to three ghosts, each one lap (see game/activity.js). Every kind is looked
   // up once, so the reader can switch between them mid-ride.
@@ -126,8 +128,7 @@ export function renderRide(ctx) {
       hudEl
     ]),
     topRight,
-    div({ class: 'ride-bottom' }, [camPanel, hills?.root, controlsRegion]),
-    workoutBar?.root,
+    div({ class: 'ride-bottom' }, [camPanel, workoutBar ? div({ class: 'ride-mid' }, [workoutBar.root, hills?.root]) : hills?.root, controlsRegion]),
     banner,
     overlay
   ]);
@@ -285,10 +286,11 @@ export function renderRide(ctx) {
       card.append(ftpBox);
     }
     const samples = sum.replay ? replayActivity.samples : session.samples;
+    if (sum.intervals?.length) card.append(intervalRows(sum.intervals));
     if (sum.marks?.length) card.append(div({ class: 'summary-sub' }, t('Laps you marked')), lapRows(sum.marks.map((m) => ({ ...m, ok: true })), samples));
     if (sum.laps?.length) card.append(lapRows(sum.laps, samples));
     card.append(div({ class: 'row' }, [
-      !sum.replay ? btn(race ? t('Race them again') : t('Ride Again'), () => ctx.router.go('ride', { routeId: route.id, reverse, workoutId: workout?.id, race })) : null,
+      !sum.replay ? btn(race ? t('Race them again') : t('Ride Again'), () => ctx.router.go('ride', { routeId: route.id, reverse, workoutId: workout?.id, fit, workoutLaps, race })) : null,
       savedActivityId ? btn('⤓ TCX', () => {
         const a = getActivity(savedActivityId) && { ...getActivity(savedActivityId), samples: session.samples };
         if (a) downloadText(tcxFilename(a), activityToTcx(a, session.profile), 'application/vnd.garmin.tcx+xml');
@@ -314,6 +316,12 @@ export function renderRide(ctx) {
         const p = payload, time = spokenTime(p.step.dur), watts = p.frac == null ? null : num(targetWatts(p, session.ftp, session.intensity));
         const fact = p.step.text || (watts == null ? t('Ride as you like for {time}.', { time }) : t('{watts} watts for {time}.', { watts, time }));
         say(p.frac != null && p.frac < 0.65 ? 'easy' : 'work', fact);
+        break;
+      }
+      case 'soon': {
+        const w = targetWatts({ step: payload.next, frac: payload.next.lo }, session.ftp, session.intensity);
+        if (payload.n <= 3) flashBanner(num(payload.n), 1000, true);
+        else say('mark', w == null ? t('In ten seconds: ride as you like.') : t('In ten seconds: {watts} watts for {time}.', { watts: num(w), time: spokenTime(payload.next.dur) }));
         break;
       }
       case 'workoutDone': flashBanner(t('Workout complete. Ride on as you like.'), 4000); break;
@@ -489,7 +497,7 @@ export function renderRide(ctx) {
       decals: s.decals, skyboxDef: resolveSkybox(route.skybox, s.customSkyboxes),
       sensors, world, minimap, hud, settings: s.settings,
       mode, replayActivity, ghosts, ghostKinds: ghostKinds(),
-      laps: ctx.params.laps ?? s.settings.rideLaps, onEndOfRoad: showEndOfRoad,
+      laps: workout?.fit ? workoutLaps : ctx.params.laps ?? s.settings.rideLaps, onEndOfRoad: showEndOfRoad,
       workout, ftp: player.ftpW, race,
       onEnd: (sum) => showSummary(sum),
       onFrame,
@@ -572,7 +580,7 @@ function buildWorkoutBar(workout) {
   const peak = Math.max(1.2, ...workout.steps.map((x) => (x.lo == null || x.abs ? 0 : Math.max(x.lo, x.hi))));
   const blocks = workout.steps.map((x) => {
     const frac = x.lo == null ? 0.5 : (x.abs ? Math.min(1, Math.max(x.lo, x.hi) / 500) : Math.max(x.lo, x.hi) / peak);
-    return div({ class: 'wo-block' + (x.lo == null ? ' free' : ''), style: { flexBasis: `${(x.dur / total) * 100}%`, height: `${Math.max(8, frac * 100)}%` } });
+    return div({ class: 'wo-block' + (x.lo == null ? ' free' : ''), style: { flexBasis: `${(x.dur / total) * 100}%`, height: `${Math.max(8, frac * 100)}%`, background: x.lo == null ? null : blockColor(x, activePlayer().ftpW) } });
   });
   const text = el('span', { class: 'wo-text' }, workout.name);
   const remaining = el('span', {}, formatTime(total));
@@ -584,11 +592,12 @@ function buildWorkoutBar(workout) {
     btn('−5%', () => session && (intensity.textContent = `${Math.round(session.adjustIntensity(-0.05) * 100)}%`), 'btn small ghost'),
     intensity,
     btn('+5%', () => session && (intensity.textContent = `${Math.round(session.adjustIntensity(0.05) * 100)}%`), 'btn small ghost'),
-    btn(t('Skip ▸'), () => session?.skipStep(), 'btn small ghost')
+    btn(t('Skip'), () => session?.skipStep(), 'btn small ghost')
   ]);
+  const next = div({ class: 'dim small' });
   const root = div({ class: 'workout-bar' }, [
     div({ class: 'wo-head' }, [text, remaining]),
-    target,
+    div({ class: 'wo-head' }, [target, next]),
     div({ class: 'wo-graph' }, blocks),
     div({ class: 'wo-progress' }, [fill]),
     row
@@ -609,9 +618,12 @@ function buildWorkoutBar(workout) {
         blocks.forEach((b, i) => { b.classList.toggle('done', i < si.idx); b.classList.toggle('cur', i === si.idx); });
         text.textContent = si.step.text || (si.frac == null ? t('Free ride') : t('Block {n} of {total}', { n: si.idx + 1, total: workout.steps.length }));
       }
+      target.style.color = si.frac == null ? '' : blockColor({ ...si.step, lo: si.frac, hi: si.frac }, activePlayer().ftpW);
       const pct = si.frac == null ? '' : (si.step.abs ? '' : `${Math.round(si.frac * telem.intensity * 100)}%`);
       target.replaceChildren(telem.targetPower == null ? t('Free ride') : `${telem.targetPower} W`, ...(telem.targetPower != null && pct ? [el('small', {}, t('{pct} FTP', { pct }))] : []));
       remaining.textContent = t('{left} left of {total}', { left: formatTime(si.remaining), total: formatTime(Math.max(0, total - telem.workoutTime)) });
+      const w = si.next && targetWatts({ step: si.next, frac: si.next.lo }, activePlayer().ftpW, telem.intensity);
+      next.textContent = !si.next ? t('Last block') : w == null ? t('Next: ride as you like') : t('Next: {watts} W, {time}', { watts: num(w), time: formatTime(si.next.dur) });
       fill.style.width = `${Math.min(100, (si.elapsed / si.step.dur) * 100)}%`;
     }
   };

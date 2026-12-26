@@ -132,7 +132,7 @@ export class Minimap {
   }
 
   // ghosts: [{ kind, pos }]. back: riding against the line. practice: an unfinished marker.
-  render(pos, ghosts = [], back = false, practice = false, others = null) {
+  render(pos, ghosts = [], back = false, practice = false, others = null, blocks = null) {
     if (!this.profile || !this.ctx) return;
     const near = this.options.near, now = globalThis.performance?.now() ?? 0; if (now - (this._last || -1e9) < (near ? 30 : 90)) return; this._last = now;
     const { ctx, W, H } = this, me = profileAt(this.profile, pos), head = me.heading + (back ? Math.PI : 0);
@@ -148,6 +148,9 @@ export class Minimap {
     ctx.strokeStyle = 'rgba(24,29,42,.62)'; ctx.lineWidth = near ? 7 : 4; ctx.lineCap = 'butt'; ctx.lineJoin = 'round'; ctx.beginPath(); let on = false;
     for (let i = 0; i < P.length; i += step) { const p = P[i], done = home ? p.s >= pos : p.s <= pos; if (!done || (near && Math.hypot(p.x - me.x, p.z - me.z) > NEAR_M * 1.6)) { on = false; continue; } on ? ctx.lineTo(...px(p)) : ctx.moveTo(...px(p)); on = true; }
     ctx.stroke();
+
+    // hard workout blocks still to come
+    for (const [a, b] of blocks || []) { ctx.strokeStyle = '#ff4d3d'; ctx.lineWidth = near ? 5 : 3; ctx.beginPath(); for (let i = 0, n = Math.max(1, Math.ceil((b - a) / 25)); i <= n; i++) ctx[i ? 'lineTo' : 'moveTo'](...px(profileAt(this.profile, a + ((b - a) * i) / n))); ctx.stroke(); }
 
     // computer riders, as plain dots in their own colours
     for (const r of others || []) { const [x, y] = px(profileAt(this.profile, r.pos)); ctx.beginPath(); ctx.arc(x, y, near ? 5 : 3, 0, 7); ctx.fillStyle = r.color; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke(); }
