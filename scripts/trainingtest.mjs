@@ -119,7 +119,7 @@ assert(sess.autoPaused && sess.paused, 'auto-paused after 3 s of nothing');
 sensors.power = 150; sess._autoPause(0.1);
 assert(!sess.autoPaused && !sess.paused, 'pedalling resumes an auto-pause');
 sess.stop();
-assert(saves[saves.length - 1] === null, 'autosave cleared on stop');
+assert(saves[saves.length - 1]?.id === sess.rideId, 'the crash copy stays until the ride is stored (the ride screen then clears it)');
 
 console.log(`\n${fails === 0 ? '✅ ALL TRAINING CHECKS PASSED' : '❌ ' + fails + ' TRAINING CHECK(S) FAILED'}`);
 process.exit(fails === 0 ? 0 : 1);

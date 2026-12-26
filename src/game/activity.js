@@ -12,13 +12,13 @@
 //   c  cadence rpm (or null)
 
 let _id = 0;
-const uid = () => `act-${Date.now().toString(36)}-${(_id++).toString(36)}`;
+export const uid = () => `act-${Date.now().toString(36)}-${(_id++).toString(36)}`;
 
-export function createActivity({ route, reverse, samples, summary, total, source = null, workoutName = null, laps = null, marks = null, lapLen = null }) {
+export function createActivity({ route, reverse, samples, summary, total, source = null, workoutName = null, laps = null, marks = null, lapLen = null, id = null }) {
   const stats = statsFromSamples(samples);
   const best = bestLap(laps || [], !!reverse);
   return {
-    id: uid(),
+    id: id || uid(),
     routeId: route.id,
     routeName: route.name,
     routeV: route.version || 1,         // a redrawn course is a new version; its times are kept apart
@@ -218,7 +218,7 @@ const localDay = (ms) => { const d = new Date(ms); return new Date(d.getFullYear
 // ride inside 90 days falls back to the all-time best and says so (`kind`).
 export function ghostFromHistory(activities, kind, routeId, reverse, lap, now = Date.now()) {
   const rides = (activities || [])
-    .filter((a) => a.routeId === routeId && sameLap(a, lap) && Array.isArray(a.samples) && a.samples.length > 1 && !/^Simulator/.test(a.source || ''))
+    .filter((a) => a.routeId === routeId && sameLap(a, lap) && !/^Simulator/.test(a.source || ''))
     .map((a) => ({ a, at: Date.parse(a.date), best: bestLap(lapsOf(a), reverse) }))
     .filter((r) => r.best);
   if (!rides.length) return null;
@@ -235,5 +235,5 @@ export function ghostFromHistory(activities, kind, routeId, reverse, lap, now = 
   else if (kind === 'last') pick = rides.reduce((b, r) => (r.at > b.at ? r : b));
   else if (kind === 'typical') pick = [...rides].sort((p, q) => time(p) - time(q))[Math.floor(rides.length / 2)];
   if (!pick) return null;
-  return { kind, id: pick.a.id, date: pick.a.date, time: time(pick), samples: lapSamples(pick.a.samples, pick.best) };
+  return { kind, id: pick.a.id, date: pick.a.date, time: time(pick), lap: pick.best, samples: pick.a.samples ? lapSamples(pick.a.samples, pick.best) : null };
 }

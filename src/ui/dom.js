@@ -151,8 +151,10 @@ export function screen(title, ctx, bodyChildren, { backTo = 'menu' } = {}) {
 }
 
 // A transient notice at the bottom of the page (survives screen changes).
-export function toast(text, ms = 6000) {
-  const note = div({ class: 'toast' }, text);
+// action: { label, onClick }, for example Undo
+export function toast(text, ms = 6000, action = null) {
+  document.querySelectorAll('.toast').forEach((x) => x.remove());
+  const note = div({ class: 'toast', role: 'status' }, [text, action ? btn(action.label, () => { note.remove(); action.onClick(); }, 'btn small') : null]);
   document.body.appendChild(note);
   setTimeout(() => note.remove(), ms);
   return note;

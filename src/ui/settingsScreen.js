@@ -4,8 +4,8 @@ import { forgetCoworkFolder } from '../cloud/coworkFolder.js';
 import { MEASUREMENTS, unitOptions, applyPreset } from '../game/units.js';
 import { READINGS } from '../game/hudConfig.js';
 import { qualityOptions } from '../world/quality.js';
-import { originAllowed } from '../cloud/config.js';
-import { syncConfigured, isSignedIn, account, lastSync, signIn, signOut, syncNow } from '../cloud/sync.js';
+import { eraseRideStore } from '../rideStore.js';
+import { syncAvailable, isSignedIn, cloudLabel, lastSync, signIn, signOut, syncNow } from '../cloud/sync.js';
 import { ghostOptions } from './ghosts.js';
 import { toUnit, fromUnit, unitSymbol } from '../game/units.js';
 import { t, fmtDateTime } from '../i18n.js';
@@ -136,77 +136,37 @@ export function renderSettings(ctx) {
   }
   renderGhosts();
 
-  // ---- Cloud sync (Google Drive appData) ----
+  // ---- Cloud sync ----
   const syncCard = div({ class: 'card' });
   function renderSync(msg = '', msgCls = 'hint') {
-    syncCard.innerHTML = '';
-    const cfg = s.settings.sync;
-    const configured = syncConfigured(cfg.driveClientId);
-    const acct = account();
-
-    const rows = [
+    const work = (label, f) => async () => {
+      renderSync(label);
+      try { const r = await (globalThis.appFont.busy ? globalThis.appFont.busy(f(), label) : f()); renderSync(t('Synced. {rides} in all.', { rides: t.n('{n} ride', '{n} rides', r.rides) }), 'ok'); }
+      catch (e) { renderSync(e.message, 'err'); }
+    };
+    syncCard.replaceChildren(...[
       h(2, t('Cloud Sync')),
-      div({ class: 'hint' }, t('Syncs rides, PBs, routes, workouts, riders, bikes and decals to a private folder in your own Google Drive — visible to this app only, never to anyone else. Units, HUD layout, theme and graphics quality stay local to each device.'))
-    ];
-
-    if (!configured) {
-      rows.push(div({ class: 'warn' }, t('Cloud sync isn’t enabled on this deployment. Create a Google OAuth client ID (Web application), add this page’s origin to its authorized JavaScript origins, enable the Drive API, and paste the ID below.')));
-    } else if (!isSignedIn()) {
-      rows.push(div({ class: 'row' }, [
-        btn(t('Connect Google Drive'), async () => {
-          renderSync(t('Connecting…'));
-          try { const r = await signIn(); renderSync(summarize(r), 'ok'); }
-          catch (e) { renderSync(e.message, 'err'); }
-        })
-      ]));
-    } else {
-      rows.push(div({ class: 'row' }, [
-        acct?.picture ? el('img', { src: acct.picture, alt: '', referrerpolicy: 'no-referrer', width: 28, height: 28, style: { borderRadius: '50%' } }) : null,
-        el('strong', {}, acct?.name || t('Google account')),
-        acct?.email ? el('span', { class: 'dim small' }, acct.email) : null
-      ]));
-      rows.push(div({ class: 'row' }, [
-        btn(t('Sync now'), async () => {
-          renderSync(t('Syncing…'));
-          try { const r = await syncNow(); renderSync(summarize(r), r.stored ? 'ok' : 'warn'); }
-          catch (e) { renderSync(e.message, 'err'); }
-        }),
-        btn(t('Sign out'), () => { signOut(); renderSync(t('Signed out. Your data stays on this device.')); }, 'btn ghost')
-      ]));
-      rows.push(div({ class: 'field' }, [
-        el('label', {}, t('Automatic sync')),
-        checkbox(t('Sync on startup and after each ride'), cfg.auto, (v) => { cfg.auto = v; save(); })
-      ]));
-    }
-
-    if (lastSync()) rows.push(div({ class: 'hint small' }, t('Last synced: {when}', { when: fmtDateTime(lastSync()) })));
-    if (msg) rows.push(div({ class: msgCls }, msg));
-
-    // Fork escape hatch: only worth showing where the built-in ID can't be used.
-    if (!originAllowed()) {
-      rows.push(field(t('Your Google OAuth client ID'), textInput(cfg.driveClientId, (v) => {
-        cfg.driveClientId = v.trim(); save(); renderSync();
-      }, 'xxxxx.apps.googleusercontent.com')));
-    }
-
-    syncCard.append(...rows.filter(Boolean));
-  }
-  function summarize(r) {
-    const counts = { activities: t.n('{n} activity', '{n} activities', r.activities), routes: t.n('{n} route', '{n} routes', r.routes) };
-    const base = r.pulled ? t('Merged with Drive — {activities}, {routes}.', counts) : t('Uploaded to Drive — {activities}, {routes}.', counts);
-    return r.stored ? base : t('{summary} NOTE: too big to save locally — delete some old activities.', { summary: base });
+      div({ class: 'hint' }, t('Keeps your rides, routes, riders, bikes and workouts the same on all your devices, in a private folder of your own cloud. Units, screen layout and graphics stay on each device.')),
+      !syncAvailable() ? div({ class: 'warn' }, t('Sync is not available right now. Check your connection and reload.'))
+        : !isSignedIn() ? div({ class: 'row' }, [btn(t('Connect {cloud}', { cloud: cloudLabel() }), work(t('Connecting...'), signIn))])
+          : div({ class: 'row' }, [btn(t('Sync now'), work(t('Syncing...'), syncNow)), btn(t('Sign out'), () => { signOut(); renderSync(t('Signed out. Your data stays on this device.')); }, 'btn ghost')]),
+      div({ class: 'field' }, [checkbox(t('Sync when the app opens and after changes, never during a ride'), s.settings.sync.auto, (v) => { s.settings.sync.auto = v; save(); })]),
+      lastSync() ? div({ class: 'hint small' }, t('Last synced: {when}', { when: fmtDateTime(lastSync()) })) : null,
+      msg ? div({ class: msgCls }, msg) : null
+    ].filter(Boolean));
   }
   renderSync();
 
   const dangerCard = div({ class: 'card' }, [
     h(2, t('Data')),
     btn(t('Reset everything to defaults'), () => {
-      if (confirm(t('Reset profile, garage, routes and settings to defaults?'))) { resetState(); ctx.router.go('settings'); }
+      if (confirm(t('Reset riders, bikes, routes and settings to the defaults? Your rides are kept.'))) { resetState(); ctx.router.go('settings'); }
     }, 'btn danger'),
     btn(t('Erase all of this app’s data on this device'), async () => {
       if (!confirm(t('Erase every ride, route, workout, profile and setting stored on this device, and disconnect cloud sync? This cannot be undone. The copy in Google Drive is not touched.'))) return;
       signOut();
       eraseLocalKeys();
+      await eraseRideStore();
       await forgetCoworkFolder();
       try { for (const k of await caches.keys()) if (k.startsWith('bmbr-')) await caches.delete(k); } catch { /* no Cache API */ }
       location.reload();

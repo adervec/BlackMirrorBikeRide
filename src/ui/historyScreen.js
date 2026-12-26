@@ -1,12 +1,12 @@
-import { div, el, btn, screen, table, sheet } from './dom.js';
-import { getState, getRoute, deleteActivity, isBestRide, save, setActivityReview } from '../state.js';
+import { div, el, btn, screen, table, sheet, toast } from './dom.js';
+import { getState, getRoute, deleteActivity, restore, samplesOf, isBestRide, save, setActivityReview } from '../state.js';
 import { formatTime, formatString } from '../game/units.js';
 import { lapsOf } from '../game/activity.js';
 import { buildProfile } from '../routes/virtualRoute.js';
 import { activityToTcx, tcxFilename } from '../game/tcx.js';
 import { downloadText } from '../routes/io.js';
-import { COWORK_APP, coworkManifest, coworkFiles, parseReviews } from '../cloud/brief.js';
-import { loadCowork, pushCoworkFolder } from '../cloud/coworkFolder.js';
+import { COWORK_APP, coworkManifest, parseReviews } from '../cloud/brief.js';
+import { loadCowork, pushCoworkFolder, filesNow } from '../cloud/coworkFolder.js';
 import { t, fmtDate, fmtDateTime } from '../i18n.js';
 
 
@@ -22,12 +22,12 @@ function coachSection(s) {
   const out = el('pre', { class: 'coach-reply hint', style: 'white-space:pre-wrap;display:none;margin-top:10px' });
   const show = (text) => { out.textContent = text; out.style.display = text ? '' : 'none'; };
   try { show(localStorage.getItem('bmbr-coach-reply') || ''); } catch { /* private mode */ }
-  loadCowork().then((cw) => {
+  Promise.all([loadCowork(), filesNow(s)]).then(([cw, files]) => {
     if (!cw || host.childElementCount) return;
     cw.mount(host, {
       app: COWORK_APP, manifest: coworkManifest(),
       // each channel writes only its own files, so its declared requestHash is its own
-      files: (ch) => Object.fromEntries(Object.entries(coworkFiles(s)).filter(([p]) => ch === 'coach' ? !p.startsWith('ride-review/') : p.startsWith(ch + '/'))),
+      files: (ch) => Object.fromEntries(Object.entries(files).filter(([p]) => ch === 'coach' ? !p.startsWith('ride-review/') : p.startsWith(ch + '/'))),
       // cowork v2 (house standard): review before the advice replaces the current one; undo from the history.
       // BRIEF.md stays ours (coworkFiles writes it, and so does the headless push after every ride).
       channels: {
@@ -82,8 +82,13 @@ function aiReviewBlock(r) {
   ]);
 }
 
+const noRecording = () => t('The recording of this ride is still on your other device. It arrives with the next sync.');
+
 // TCX with altitude when the route still exists; without it when it doesn't.
-function exportTcx(a) {
+async function exportTcx(ride) {
+  const samples = await samplesOf(ride.id);
+  if (!samples) { toast(noRecording()); return; }
+  const a = { ...ride, samples };
   const r = getRoute(a.routeId);
   downloadText(tcxFilename(a), activityToTcx(a, r ? buildProfile(r, { reverse: a.reverse }) : null), 'application/vnd.garmin.tcx+xml');
 }
@@ -100,11 +105,17 @@ export function renderHistory(ctx) {
   const isPB = (a) => best.has(a.id);
   const lapCount = (a) => lapsOf(a).filter((l) => l.ok).length;
   const open = (a, extra) => ctx.router.go('ride', { routeId: a.routeId, reverse: a.reverse, ...extra });
+  const replay = async (a) => { const samples = await samplesOf(a.id); if (samples) open(a, { mode: 'replay', activityId: a.id, samples }); else toast(noRecording()); };
+  const remove = (a) => {
+    const redraw = () => { pushCoworkFolder(); ctx.router.go('history', ctx.params); };
+    deleteActivity(a.id); redraw();
+    toast(t('Ride deleted'), 8000, { label: t('Undo'), onClick: () => { restore('activities', a.id); redraw(); } });
+  };
   const more = (a) => sheet(`${a.routeName}, ${fmtDate(a.date)}`, [
     getRoute(a.routeId) ? { label: t('Ride again'), hint: t('The same course and direction.'), onClick: () => open(a, {}) } : null,
     getRoute(a.routeId) && lapCount(a) ? { label: t('Chase this ride'), hint: t('Its best lap rides with you on the map.'), onClick: () => open(a, { ghostId: a.id }) } : null,
     { label: t('Save as a TCX file'), hint: t('For Strava, Garmin Connect and others.'), onClick: () => exportTcx(a) },
-    { label: t('Delete'), danger: true, onClick: () => { if (confirm(t('Delete this ride?'))) { deleteActivity(a.id); pushCoworkFolder(); ctx.router.go('history', ctx.params); } } }
+    { label: t('Delete'), danger: true, onClick: () => remove(a) }
   ]);
 
   const COLS = [
@@ -125,7 +136,7 @@ export function renderHistory(ctx) {
     { label: '', cell: (a) => {
       const missing = !getRoute(a.routeId);
       return div({ class: 't-actions' }, [
-        missing ? el('span', { class: 'dim small' }, t('route deleted')) : btn(t('Replay'), () => open(a, { mode: 'replay', activityId: a.id }), 'btn'),
+        missing ? el('span', { class: 'dim small' }, t('route deleted')) : btn(t('Replay'), () => replay(a), 'btn'),
         btn(t('More'), () => more(a), 'btn ghost')
       ]);
     } }

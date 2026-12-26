@@ -328,9 +328,12 @@ One review per ride in the request, nothing else. If you cannot do it, write
 \`ride-review/reply-error.json\` containing \`{ "reason": "..." }\`.
 `;
 
+const unreviewed = (acts) => acts.filter((a) => !a.aiReview).slice(0, 10);
+export const ridesToReview = (state) => unreviewed(sortedActivities(state));
+
 export function reviewRequest(rider, acts) {
   const ftp = rider.ftpW || DEFAULT_FTP;
-  const rides = acts.filter((a) => !a.aiReview).slice(0, 10).map((a) => {
+  const rides = unreviewed(acts).map((a) => {
     const row = rideRow(a, acts, ftp);
     const s = a.samples || [];
     const detail = s.filter((x, i) => i === 0 || Math.floor(x.t / 10) !== Math.floor(s[i - 1].t / 10))

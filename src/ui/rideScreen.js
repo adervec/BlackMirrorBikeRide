@@ -1,5 +1,5 @@
 import { div, h, el, btn, tiles } from './dom.js';
-import { getState, getRoute, activeBike, activePlayer, activeRider, getActivity, getPB, addActivity, save, getWorkout, upsertPlayer } from '../state.js';
+import { getState, getRoute, activeBike, activePlayer, activeRider, getActivity, getPB, addActivity, samplesOf, save, getWorkout, upsertPlayer } from '../state.js';
 import { resolveSkybox } from '../routes/skyboxes.js';
 import { sensors } from '../sensors/sensorManager.js';
 import { WorldScene } from '../world/scene.js';
@@ -8,7 +8,6 @@ import { HUD } from '../game/hud.js';
 import { Session } from '../game/session.js';
 import { CAMERA_MODES, CAMERA_LABELS } from '../world/cameras.js';
 import { formatString, formatTime } from '../game/units.js';
-import { autoSync } from '../cloud/sync.js';
 import { pushCoworkFolder } from '../cloud/coworkFolder.js';
 import { RideAudio } from '../game/audio.js';
 import { ZONES } from '../game/workouts.js';
@@ -33,7 +32,8 @@ export function renderRide(ctx) {
 
   const mode = ctx.params.mode || 'ride';
   const reverse = !!ctx.params.reverse;
-  const replayActivity = mode === 'replay' ? getActivity(ctx.params.activityId) : null;
+  // whoever opens a replay reads the recording first (see historyScreen.js)
+  const replayActivity = mode === 'replay' ? { ...getActivity(ctx.params.activityId), samples: ctx.params.samples } : null;
   if (mode === 'replay' && !replayActivity) { ctx.router.go('history', { routeId: route.id }); return div(); }
   const workout = mode === 'ride' && ctx.params.workoutId ? getWorkout(ctx.params.workoutId) : null;
 
@@ -41,16 +41,22 @@ export function renderRide(ctx) {
   // up once, so the reader can switch between them mid-ride.
   const lapKindNow = { len: lapLength(route), v: route.version || 1 };
   const chosen = ctx.params.ghostId ? getActivity(ctx.params.ghostId) : null;
-  let ghosts = [];
+  const ghosts = []; // filled as each recording arrives; the session reads the same list
+  const addGhost = async (g, want) => {
+    if (!g) return;
+    if (!g.samples) { const all = await samplesOf(g.id); if (!all) return; g.samples = lapSamples(all, g.lap); }
+    ghosts.push({ ...g, want });
+  };
+  let ghostsReady = Promise.resolve();
   if (mode !== 'preview') {
     const others = s.activities.filter((a) => a.id !== ctx.params.activityId);
-    ghosts = GHOST_KINDS.map((k) => {
+    ghostsReady = Promise.all(GHOST_KINDS.map((k) => {
       const g = k === 'watts' ? (mode === 'ride' ? paceGhost({ route, reverse, player: activePlayer(), bike: activeBike(), watts: s.settings.ghost.watts, speed: s.settings.ghost.pace === 'speed' ? s.settings.ghost.speed : null }) : null)
         : k === 'prevLap' || k === 'today' ? null : ghostFromHistory(others, k, route.id, reverse, lapKindNow);
-      return g && { ...g, want: k };
-    }).filter(Boolean);
+      return addGhost(g, k);
+    }));
     const lap = chosen && bestLap(lapsOf(chosen), reverse);
-    if (lap) ghosts.push({ kind: 'pick', want: 'pick', id: chosen.id, date: chosen.date, time: lap.t1 - lap.t0, samples: lapSamples(chosen.samples, lap) });
+    if (lap) addGhost({ kind: 'pick', id: chosen.id, date: chosen.date, time: lap.t1 - lap.t0, lap }, 'pick');
   }
   const ghostKinds = () => (!s.settings.ghost.enabled && !chosen ? [] : [...(chosen ? ['pick'] : []), ...(s.settings.ghost.enabled ? s.settings.ghost.kinds : [])].slice(0, 3));
 
@@ -235,6 +241,7 @@ export function renderRide(ctx) {
   }
 
   function showSummary(sum) {
+    release?.(); // the ride is over: sync may run
     const u = s.settings.units;
     overlay.style.display = '';
     overlay.innerHTML = '';
@@ -272,7 +279,7 @@ export function renderRide(ctx) {
     card.append(div({ class: 'row' }, [
       !sum.replay ? btn(t('Ride Again'), () => ctx.router.go('ride', { routeId: route.id, reverse, workoutId: workout?.id })) : null,
       savedActivityId ? btn('⤓ TCX', () => {
-        const a = getActivity(savedActivityId);
+        const a = getActivity(savedActivityId) && { ...getActivity(savedActivityId), samples: session.samples };
         if (a) downloadText(tcxFilename(a), activityToTcx(a, session.profile), 'application/vnd.garmin.tcx+xml');
       }, 'btn ghost') : null,
       btn(t('History'), () => ctx.router.go('history', { routeId: route.id }), 'btn ghost'),
@@ -382,6 +389,8 @@ export function renderRide(ctx) {
   };
 
   // ---------- keep the screen on; warn when the battery is going ----------
+  // Sync waits while a ride runs, so nothing changes under the rider.
+  const release = mode === 'ride' ? globalThis.appFont?.cloud?.hold?.('ride', { awake: false }) : null;
   let wakeLock = null;
   const lockScreen = async () => { try { wakeLock = await navigator.wakeLock?.request('screen'); } catch { /* denied / unsupported */ } };
   const onVisibility = () => { if (document.visibilityState === 'visible' && mode === 'ride') lockScreen(); };
@@ -437,7 +446,10 @@ export function renderRide(ctx) {
       onFrame,
       onCue,
       onAutosave: mode === 'ride' ? autosave : null,
-      onRecord: (act) => { addActivity(act); savedActivityId = act.id; autoSync(); pushCoworkFolder(); }
+      onRecord: (act) => {
+        savedActivityId = act.id;
+        addActivity(act).then((ok) => { if (ok) autosave(null); pushCoworkFolder(); });
+      }
     });
     session.start();
     audio?.start();
@@ -446,8 +458,10 @@ export function renderRide(ctx) {
       sensors.startSimulator('manual');
       flashBanner(workout ? t('Simulator on. It follows the workout.') : t('Simulator on. Use the up and down keys, or connect your trainer.'), 6000);
     } else if (mode === 'ride') {
-      const wanted = ghostKinds(), g = ghosts.find((x) => x.want === wanted[0]);
-      if (g && g.kind === 'all' && g.want === 'd90') flashBanner(t('No ride here in 90 days, so you are chasing your all-time best.'), 4500);
+      ghostsReady.then(() => {
+        const g = ghosts.find((x) => x.want === ghostKinds()[0]);
+        if (g && g.kind === 'all' && g.want === 'd90') flashBanner(t('No ride here in 90 days, so you are chasing your all-time best.'), 4500);
+      });
     }
     if (workout) workoutBar.bind(session);
 
@@ -477,6 +491,7 @@ export function renderRide(ctx) {
     document.removeEventListener('visibilitychange', onVisibility);
     if (battery?._bmbr) battery.removeEventListener('levelchange', battery._bmbr);
     try { wakeLock?.release(); } catch {}
+    release?.();
     unsub();
     if (session) session.stop();
     sensors.stopSimulator();

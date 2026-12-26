@@ -295,7 +295,7 @@ label { display: block; font-size: .8rem; color: var(--dim); margin-bottom: .2re
 .ftp-estimate strong { font-size: 1.3rem; }
 
 /* ---- toast (app-wide, e.g. recovered ride) ---- */
-.toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 60; background: var(--card); color: var(--text);
+.toast { display: flex; gap: .8rem; align-items: center; position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 60; background: var(--card); color: var(--text);
   border: 1px solid var(--line); border-radius: 10px; padding: .6rem 1rem; box-shadow: 0 8px 28px rgba(0,0,0,.5); max-width: 92vw; }
 
 @media (max-width: 700px), (max-height: 500px) {

@@ -13,5 +13,5 @@ export const i18nReady = () => Promise.resolve(af()?.ready).catch(() => {});
 // Numbers and dates the reader sees go through the shared locale (appFont.fmt); plain fallbacks without font.js.
 export const num = (n, digits = 0) => (af()?.fmt ? af().fmt.number(n, { min: digits, max: digits }) : Number(n).toFixed(digits));
 export const signed = (n, digits = 1) => (n >= 0 ? '+' : '') + num(n, digits);
-export const fmtDate = (d) => (af()?.fmt ? af().fmt.date(d) : new Date(d).toLocaleDateString());
-export const fmtDateTime = (d) => (af()?.fmt ? af().fmt.dateTime(d) : new Date(d).toLocaleString());
+export const fmtDate = (d) => (af()?.fmt ? af().fmt.date(d) : new Date(d).toLocaleDateString()); // iso-ok: only when font.js did not load
+export const fmtDateTime = (d) => (af()?.fmt ? af().fmt.dateTime(d) : new Date(d).toLocaleString()); // iso-ok: the same

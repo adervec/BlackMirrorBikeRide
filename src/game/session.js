@@ -22,7 +22,7 @@ import { courseType, lapLength, lapPos } from '../routes/course.js';
 import { surfaceCrr, surfaceLabel } from '../physics/surfaces.js';
 import { createPhysics, computeCdA, totalMass } from '../physics/engine.js';
 import { computeBikeSpec } from '../profile/garage.js';
-import { createActivity, distanceAtTime, timeAtDistance, sampleAtTime, bestLap, lapSamples, lapsOf } from './activity.js';
+import { createActivity, distanceAtTime, timeAtDistance, sampleAtTime, bestLap, lapSamples, lapsOf, uid } from './activity.js';
 import { nextBend } from './bends.js';
 import { stepAt, targetWatts, zoneOf, ZONES, estimateFtp } from './workouts.js';
 import { formatTime } from './units.js';
@@ -85,6 +85,7 @@ export class Session {
     this.finished = false;
     this._raf = null;
     this._last = 0;
+    this.rideId = uid(); // known from the start, so a ride recovered after a crash is never saved twice
     this._recorded = false;
     this._idleFor = 0;
 
@@ -215,7 +216,7 @@ export class Session {
       this.sensors.setSimulation?.(0, 0.004); // leave the trainer on a flat road, not holding 300 W
     }
     this._finalizeRecording();
-    if (this.mode === 'ride') this.onAutosave?.(null);
+    if (this.mode === 'ride' && !this._recorded) this.onAutosave?.(null); // a recorded ride clears it once it is stored
   }
 
   setCameraMode(m) { this.world.setCameraMode(m); }
@@ -503,10 +504,10 @@ export class Session {
     }
   }
 
-  _snapshot() {
+  _snapshot() { // enough to rebuild the ride after a crash
     return {
       routeId: this.route.id, routeName: this.route.name, reverse: this.startReverse,
-      samples: this.samples, laps: this.laps, lapLen: this.lapLen, routeV: this.route.version || 1,
+      samples: this.samples, laps: this.laps, marks: this.marks, id: this.rideId, lapLen: this.lapLen, routeV: this.route.version || 1,
       source: this.sensors.powerSource || null, workoutName: this.workout?.name || null,
       summary: this.summary(), total: this.total, savedAt: Date.now()
     };
@@ -595,6 +596,7 @@ export class Session {
     this._recorded = true;
     this._sample();
     const activity = createActivity({
+      id: this.rideId,
       route: this.route, reverse: this.startReverse,
       samples: this.samples, summary: this.summary(), total: this.total, laps: this.laps, marks: this.marks, lapLen: this.lapLen,
       source: this.sensors.powerSource || null, workoutName: this.workout?.name || null

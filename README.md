@@ -167,28 +167,24 @@ model virtual routes use, so physics/world/minimap render it unchanged:
   noise never produces absurd walls (no elevation data → the route rides flat)
 - surface & biome default to asphalt / neutral ground, overridable at import
 
-### Cloud sync (Google Drive)
+### Rides and cloud sync
 
-Optional, opt-in, and identical in shape to the sibling apps (Tachyread, GuitarPicker,
-GymTracker…): **Settings → Cloud Sync → Connect Google Drive**. Rides, PBs, routes,
-riders, bikes, decals and custom skyboxes sync through a single JSON file in your own
-Drive **`appDataFolder`** — a hidden, app-private space. Data goes browser → your Drive
-and touches no server of ours; there is no backend and no bundled SDK.
+Rides live in IndexedDB (`src/rideStore.js`): one store for the list, one for the 1 Hz recordings,
+so years of riding fit and a recording is read only when needed. Everything else is in localStorage
+(`src/state.js`).
 
-- **Auth**: Google Identity Services implicit token flow, `drive.appdata` scope only
-  (never sees the rest of your Drive, and needs no Google verification review). The
-  access token lives in memory and is never persisted; a returning user is reconnected
-  silently when a Google session exists.
-- **Merge**: union by id, so two devices ridden offline both keep everything —
-  see `src/cloud/merge.js` (pure, covered by `scripts/synctest.mjs`).
-- **Not synced**: units, HUD layout, theme and graphics quality stay per-device, so a
-  phone keeps its low-graphics preset while the desktop keeps *High*.
-- **When**: manually from Settings, on startup, and after each ride (the latter two
-  when "Automatic sync" is on).
+Sync is optional and goes through the house cloud door, `appFont.cloud` in
+[font.js](https://adervec.github.io/font.js), into a private folder of the reader's own cloud:
 
-The OAuth client ID in `src/cloud/config.js` is a public identifier, not a secret, and is
-deliberately shared with the author's other apps. It is gated to the origins listed there
-(plus localhost); a fork deployed elsewhere must supply its own ID in Settings.
+- `bmbr-doc.json` holds riders, bikes, own routes, workouts, settings and the list of rides. It is
+  merged record by record and the latest change wins; a deletion is a record too
+  (`src/cloud/merge.js`, tested by `scripts/synctest.mjs`).
+- `bmbr-ride-<id>.json` holds one recording and never changes.
+- `bmbr-sync.json` is the file of older versions: read once, never written.
+- Units, screen layout, theme and graphics stay on each device. Sync waits while a ride runs.
+
+`sync-recipe.mjs` lets the hub's two-device test drive the app. A fork on another address needs its
+own Google client ID: set `window.appGoogleClient` before font.js loads.
 
 ### Bundled routes & Claude enrichment (`gpx-route` skill)
 

@@ -2,9 +2,11 @@ import './style.css';
 import { Router } from './ui/router.js';
 import { migrateTheme } from './ui/themes.js';
 import { toast } from './ui/dom.js';
-import { getState, save, mergeBundledRoutes, addActivity } from './state.js';
+import { getState, getActivity, save, mergeBundledRoutes, addActivity, openRides } from './state.js';
+import { openRideStore } from './rideStore.js';
 import { loadBundledRoutes } from './routes/bundled.js';
-import { autoSync } from './cloud/sync.js';
+import * as state from './state.js';
+import * as sync from './cloud/sync.js';
 import { pushCoworkFolder } from './cloud/coworkFolder.js';
 import { createActivity } from './game/activity.js';
 import { formatTime } from './game/units.js';
@@ -37,7 +39,8 @@ router
   .register('workouts', renderWorkouts)
   .register('ride', renderRide);
 
-await i18nReady(); // draw the first screen in the reader's language
+const ridesOpen = openRides(openRideStore());
+await Promise.all([i18nReady(), Promise.race([ridesOpen, new Promise((r) => setTimeout(r, 1500))])]); // rides first, but never hang on them; and draw the first screen in the reader's language
 router.go('menu');
 
 // A ride snapshot left behind means the last session never got to finish
@@ -45,15 +48,17 @@ router.go('menu');
 try {
   const raw = localStorage.getItem(AUTOSAVE_KEY);
   if (raw) {
-    localStorage.removeItem(AUTOSAVE_KEY);
-    const snap = JSON.parse(raw);
-    if (snap?.samples?.length > 5) {
-      const act = createActivity({ route: { id: snap.routeId, name: snap.routeName, version: snap.routeV }, reverse: snap.reverse, samples: snap.samples, summary: snap.summary, total: snap.total, laps: snap.laps || null, lapLen: snap.lapLen || null, source: snap.source || null, workoutName: snap.workoutName || null });
+    let snap = null;
+    try { snap = JSON.parse(raw); } catch { /* cut off mid-write */ }
+    await ridesOpen;
+    if (snap?.samples?.length > 5 && !(snap.id && getActivity(snap.id))) {
+      const act = createActivity({ ...snap, route: { id: snap.routeId, name: snap.routeName, version: snap.routeV } });
       act.date = new Date(snap.savedAt || Date.now()).toISOString();
-      addActivity(act);
+      await addActivity(act);
       toast(t('Recovered an unfinished ride on {route} ({time}) into History.', { route: snap.routeName, time: formatTime(snap.summary?.time || 0) }));
       router.go('menu');
     }
+    localStorage.removeItem(AUTOSAVE_KEY);
   }
 } catch { /* nothing usable */ }
 
@@ -63,12 +68,14 @@ loadBundledRoutes().then((routes) => {
   if (mergeBundledRoutes(routes) && ['menu', 'routes'].includes(router.current)) router.go(router.current);
 });
 
-// Pull anything ridden on another device (silent — never prompts; opt-in via Settings).
-autoSync().then((r) => {
-  if (r?.pulled && ['menu', 'routes', 'history'].includes(router.current)) router.go(router.current);
-  // The cowork folder (if one was ever connected) should reflect today's state
-  // every time the app opens, whether or not History gets visited.
-  pushCoworkFolder();
+// Keep in step with the reader's other devices (never prompts). A screen that
+// only shows things is drawn again when something new arrived.
+const refresh = () => { if (['menu', 'routes', 'history'].includes(router.current)) router.go(router.current, router.params); };
+addEventListener('bmbr-pulled', refresh);
+ridesOpen.then((ok) => {
+  if (!ok) toast(t('Your ride database could not be opened. New rides are still saved, but older ones may be missing until you reload.'), 12000);
+  else { refresh(); sync.startAutoSync(); }
+  pushCoworkFolder(); // the cowork folder (if one was ever connected) reflects today's state
 });
 
 // Service worker: makes the app installable and usable offline. Production only,
@@ -82,4 +89,4 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 // The home-screen install is recorded by font.js (portal-installed) for every app.
 
 // Expose for quick debugging in the console.
-window.__bmbr = { router };
+window.__bmbr = { router, state, sync }; // sync-recipe.mjs drives the two-device test through this

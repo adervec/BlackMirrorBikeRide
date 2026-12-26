@@ -1,48 +1,38 @@
-// Pure merge of two cloud-sync payloads (no I/O — unit-testable).
+// Pure merge of two sync documents (no I/O, unit-tested).
 //
-// Everything synced is a content SET, so both sides are unioned: no device loses
-// a ride, bike, rider or route because another device was offline. On an id
-// collision the LOCAL copy wins (remote never overwrites something you have).
-//
-// Payload shape:
-//   { app:'bmbr', v, savedAt, players[], riders[], bikes[], routes[],
-//     activities[], decals[], customSkyboxes[], workouts[], dismissedRouteIds[] }
-//
-// Device-local preferences (units, HUD layout, theme, graphics quality) are
-// deliberately NOT synced — a phone wants the low graphics preset while the
-// desktop wants high, and syncing them would make the two fight.
+// { app: 'bmbr', v: 2, <kind>: [records] }. Every record has an id and, once it
+// has been changed on some device, an updatedAt; the latest change wins. A
+// deletion is a record too ({ id, deleted: true, updatedAt }), so a device that
+// was away cannot bring a deleted item back. `mergeRecords` is the house one,
+// appFont.cloud.mergeRecords.
+export const KINDS = ['players', 'riders', 'bikes', 'routes', 'activities', 'decals', 'customSkyboxes', 'workouts', 'prefs'];
+export const DAY = 86400000;
+export const TRASH_DAYS = 30;     // a deleted item can be brought back until then
+export const TOMBSTONE_DAYS = 90; // after that, no device is expected to still hold it
 
-// ponytail: union-by-id, no tombstones — deleting an item on one device doesn't
-// propagate, it reappears from any device that still has it. Add tombstones
-// ({ id, deleted, at }) if that becomes annoying in practice. Deleted *bundled*
-// routes are already handled properly via dismissedRouteIds.
-function unionById(a = [], b = []) {
-  const out = new Map();
-  for (const item of [...(a || []), ...(b || [])]) {
-    if (item && item.id && !out.has(item.id)) out.set(item.id, item);
-  }
-  return [...out.values()];
+export function mergeSyncable(local, remote, mergeRecords, now = Date.now()) {
+  const out = { ...(remote || {}), app: 'bmbr', v: 2 };
+  delete out.savedAt; // a time stamp would make every copy look different
+  for (const k of KINDS) out[k] = mergeRecords(local?.[k] || [], remote?.[k] || []).filter((r) => r?.id).map((r) => fade(r, now)).filter(Boolean);
+  return out;
 }
 
-export function mergeSyncable(local, remote) {
-  local = local || {}; remote = remote || {};
-  return {
-    app: 'bmbr',
-    v: 1,
-    savedAt: Math.max(local.savedAt || 0, remote.savedAt || 0),
-    players: unionById(local.players, remote.players),
-    riders: unionById(local.riders, remote.riders),
-    bikes: unionById(local.bikes, remote.bikes),
-    routes: unionById(local.routes, remote.routes),
-    // Newest first, matching the local activity list; the caller applies the cap.
-    activities: unionById(local.activities, remote.activities)
-      .sort((x, y) => (Date.parse(y.date) || 0) - (Date.parse(x.date) || 0)),
-    decals: unionById(local.decals, remote.decals),
-    customSkyboxes: unionById(local.customSkyboxes, remote.customSkyboxes),
-    workouts: unionById(local.workouts, remote.workouts),
-    dismissedRouteIds: [...new Set([
-      ...(local.dismissedRouteIds || []),
-      ...(remote.dismissedRouteIds || [])
-    ])]
-  };
+// Deleted records lose their contents after a month and go entirely after three.
+export function fade(r, now = Date.now()) {
+  if (!r.deleted) return r;
+  const age = (now - (r.updatedAt || 0)) / DAY;
+  return age > TOMBSTONE_DAYS ? null : age > TRASH_DAYS ? { id: r.id, deleted: true, updatedAt: r.updatedAt } : r;
+}
+
+// The first version of the cloud file: whole lists with recordings inside and
+// no change times. Anything not simply a default counts as changed long ago.
+export function upgradeV1(doc, defaults = {}) {
+  const out = { app: 'bmbr', v: 2 };
+  for (const k of KINDS) out[k] = Array.isArray(doc?.[k]) ? doc[k].filter((r) => r?.id).map((r) => markOld(r, defaults[k])) : [];
+  out.prefs = (Array.isArray(doc?.dismissedRouteIds) ? doc.dismissedRouteIds : []).filter((id) => typeof id === 'string').map((id) => ({ id: 'dismissed:' + id, value: true, updatedAt: 1 }));
+  return out;
+}
+export function markOld(r, defaults = []) {
+  if (r.updatedAt) return r;
+  return defaults.some((d) => d.id === r.id && JSON.stringify(d) === JSON.stringify(r)) ? r : { ...r, updatedAt: 1 };
 }

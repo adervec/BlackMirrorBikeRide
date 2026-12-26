@@ -7,8 +7,8 @@
 // the browser still reports the permission as granted. It never prompts: the
 // panel does that, when the user is actually looking at it.
 
-import { getState } from '../state.js';
-import { COWORK_APP, coworkManifest, coworkFiles } from './brief.js';
+import { getState, samplesOf } from '../state.js';
+import { COWORK_APP, coworkManifest, coworkFiles, ridesToReview } from './brief.js';
 
 function idb(mode, fn) {
   return new Promise((res, rej) => {
@@ -36,6 +36,12 @@ async function writeFile(root, path, text) {
   await w.close();
 }
 
+// The files, with the recordings of the rides that wait for a review.
+export async function filesNow(state = getState()) {
+  const samples = new Map(await Promise.all(ridesToReview(state).map(async (a) => [a.id, await samplesOf(a.id)])));
+  return coworkFiles({ ...state, activities: state.activities.map((a) => (samples.get(a.id) ? { ...a, samples: samples.get(a.id) } : a)) });
+}
+
 let busy = false;
 export let lastPush = { at: 0, ok: null, reason: '' };
 
@@ -49,7 +55,7 @@ export async function pushCoworkFolder(state = getState()) {
     const perm = await h.queryPermission({ mode: 'readwrite' }).catch(() => 'denied');
     if (perm !== 'granted') { lastPush = { at: Date.now(), ok: false, reason: 'folder needs re-connecting' }; return false; }
     await writeFile(h, 'cowork.json', JSON.stringify(coworkManifest(), null, 2));
-    for (const [path, v] of Object.entries(coworkFiles(state))) {
+    for (const [path, v] of Object.entries(await filesNow(state))) {
       await writeFile(h, path, typeof v === 'string' ? v : JSON.stringify(v, null, 2));
     }
     lastPush = { at: Date.now(), ok: true, reason: '' };

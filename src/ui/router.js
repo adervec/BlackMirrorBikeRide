@@ -19,6 +19,6 @@ export class Router {
     const ctx = { router: this, params, onCleanup: (fn) => { this._cleanup = fn; } };
     const elem = this.routes[name](ctx);
     if (elem) this.root.appendChild(elem);
-    this.current = name;
+    this.current = name; this.params = params;
   }
 }

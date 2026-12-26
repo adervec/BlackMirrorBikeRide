@@ -1,5 +1,5 @@
-import { div, el, btn, screen, table, sheet } from './dom.js';
-import { getState, save, deleteRoute, upsertRoute, getPB, activityCountForRoute } from '../state.js';
+import { div, el, btn, screen, table, sheet, toast } from './dom.js';
+import { getState, save, undeleteRoute, deleteRoute, upsertRoute, getPB, activityCountForRoute } from '../state.js';
 import { courseType, endsMeet, lapLength } from '../routes/course.js';
 import { pbForRoute } from '../game/activity.js';
 import { totalDistance } from '../routes/virtualRoute.js';
@@ -57,7 +57,10 @@ export function renderRoutes(ctx) {
       { label: t('Edit'), hint: ridden ? t('Locked, because you have rides on it. Copy it to change it.') : null, disabled: ridden, onClick: () => ctx.router.go(r.type === 'real' ? 'real' : 'builder', { routeId: r.id }) },
       { label: t('Copy'), onClick: () => { upsertRoute(cloneRoute(r)); ctx.router.go('routes'); } },
       { label: t('Save to file'), onClick: () => exportRoute(r) },
-      { label: t('Delete'), danger: true, onClick: () => { if (confirm(t('Delete "{name}"?', { name: r.name }))) { deleteRoute(r.id); ctx.router.go('routes'); } } }
+      { label: t('Delete'), danger: true, onClick: () => {
+        deleteRoute(r.id); ctx.router.go('routes');
+        toast(t('{name} deleted', { name: r.name }), 8000, { label: t('Undo'), onClick: () => { undeleteRoute(r); ctx.router.go('routes'); } });
+      } }
     ]);
   }
 

@@ -13,9 +13,9 @@ import { sampleRoutes } from './routes/sampleRoutes.js';
 import { pbForRoute, lapKind, repairLapDistance } from './game/activity.js';
 import { lapLength } from './routes/course.js';
 import { DEFAULT_QUALITY } from './world/quality.js';
-import { mergeSyncable } from './cloud/merge.js';
+import { KINDS, DAY, TRASH_DAYS, mergeSyncable, upgradeV1, markOld, fade } from './cloud/merge.js';
 
-const MAX_ACTIVITIES = 200;
+const MAX_ACTIVITIES = 200; // only where the ride database cannot open (see openRides)
 const STORAGE_KEY = 'bmbr.state.v1';
 
 function freshState() {
@@ -44,12 +44,16 @@ function freshState() {
       autoPause: true,        // stop the clock when a real trainer goes quiet at a standstill
       audio: { enabled: true, volume: 0.5 },
       dismissedRouteIds: [],  // bundled routes the user deleted; never re-merged
-      sync: { driveClientId: '', auto: false, lastAt: 0 }
-    }
+      sync: { auto: false, lastAt: 0 }
+    },
+    deleted: {},              // kind -> [{ ...record, deleted: true, updatedAt }], kept so a deletion syncs and can be undone
+    stamps: {}                // when each synced setting last changed
   };
 }
 
-let state = load();
+let store = null;   // the ride database, once open
+let onChange = null; // told after a change worth syncing
+let state, base;     // filled in at the foot of this file; base = the synced records as last saved
 
 // Convert an old single `avatar` blob into a rider.
 function riderFromAvatar(av) {
@@ -79,8 +83,9 @@ function load() {
     const riders = parsed.riders || [riderFromAvatar(parsed.avatar)];
 
     if (parsed.settings?.units?.distance === 'mi' && !parsed.settings.units.altitude) parsed.settings.units.altitude = 'ft';
+    delete parsed.settings?.sync?.driveClientId;
     delete parsed.settings?.sessionEndMode; // each course now has a type that decides what its end does
-    return {
+    const loaded = {
       ...base,
       ...parsed,
       players,
@@ -103,22 +108,112 @@ function load() {
         sync: { ...base.settings.sync, ...(parsed.settings?.sync || {}) }
       }
     };
+    // Anything from before change times existed counts as changed long ago, so it
+    // beats the untouched defaults of another device.
+    const defaults = defaultLists();
+    for (const k of KINDS) {
+      if (k === 'prefs') { for (const r of prefsOf(loaded)) if (!r.updatedAt && markOld(r, defaults.prefs).updatedAt) loaded.stamps[r.id] = 1; continue; }
+      for (const r of listOf(loaded, k)) if (r && !r.updatedAt && markOld(r, defaults[k]).updatedAt) r.updatedAt = 1;
+      if (loaded.deleted[k]) loaded.deleted[k] = loaded.deleted[k].map((r) => fade(r)).filter(Boolean);
+    }
+    return loaded;
   } catch (err) {
     console.warn('Failed to load saved state, starting fresh:', err);
     return freshState();
   }
 }
 
-// Returns false if the write failed (quota — localStorage caps around 5 MB, and
-// ride telemetry is the thing that grows). Callers that merge in remote data
-// check this so a failed persist is reported rather than silently lost.
+// ---- what syncs, and when it changed ----
+// Screens edit records in place and call save(). So save() compares each record
+// with how it was last time, stamps what changed, and notes what is gone.
+const SYNCED_PREFS = ['rideLaps', 'stopMode', 'ghost', 'trainerDifficulty', 'autoPause', 'audio', 'previewSpeedMs', 'replaySpeedMul'];
+const DISMISSED = 'dismissed:';
+const prefsOf = (st) => [
+  ...SYNCED_PREFS.map((id) => ({ id, value: st.settings[id] })),
+  ...st.settings.dismissedRouteIds.map((id) => ({ id: DISMISSED + id, value: true }))
+].map((r) => (st.stamps[r.id] ? { ...r, updatedAt: st.stamps[r.id] } : r));
+// Bundled routes ship with the app, so they are not part of it.
+const listOf = (st, kind) => ({
+  bikes: () => st.garage.bikes, routes: () => st.routes.filter((r) => !r.bundled), prefs: () => prefsOf(st)
+}[kind] || (() => st[kind]))();
+const textOf = ({ updatedAt, ...r }) => JSON.stringify(r);
+
+function snapshot() {
+  return Object.fromEntries(KINDS.filter((k) => k !== 'activities').map((k) => [k, new Map(listOf(state, k).map((r) => [r.id, textOf(r)]))]));
+}
+function stampChanges(now = Date.now()) {
+  let changed = false;
+  for (const [kind, was] of Object.entries(base)) {
+    const here = new Set();
+    for (const r of listOf(state, kind)) {
+      here.add(r.id);
+      const text = textOf(r);
+      if (was.get(r.id) === text) continue;
+      if (kind === 'prefs') state.stamps[r.id] = now; else r.updatedAt = now;
+      state.deleted[kind] = (state.deleted[kind] || []).filter((d) => d.id !== r.id);
+      was.set(r.id, text); changed = true;
+    }
+    for (const [id, text] of was) {
+      if (here.has(id)) continue;
+      (state.deleted[kind] ||= []).push({ ...JSON.parse(text), deleted: true, updatedAt: now });
+      if (kind === 'prefs') delete state.stamps[id];
+      was.delete(id); changed = true;
+    }
+  }
+  return changed;
+}
+export function setOnChange(fn) { onChange = fn; }
+
+// Returns false if the write failed (localStorage stops at about 5 MB). Rides
+// are in the database; one stays here only until it has been stored there.
 export function save() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); return true; }
+  if (stampChanges()) onChange?.();
+  return persist();
+}
+function persist() {
+  const kept = store ? { ...state, activities: state.activities.filter((a) => a.samples) } : state;
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(kept)); return true; }
   catch (err) { console.warn('Failed to persist state:', err); return false; }
 }
 
 export function getState() { return state; }
-export function resetState() { state = freshState(); save(); return state; }
+// Back to the defaults for everything except the rides.
+export function resetState() { const { activities, deleted } = state; state = { ...freshState(), activities, deleted }; save(); return state; }
+
+// ---- the ride database (rideStore.js) ----
+// Moves rides out of localStorage the first time, and only lets go of the old
+// copy once the database has shown it holds them. If it cannot open, the app
+// carries on with localStorage as before and tries again next time.
+export async function openRides(opened) {
+  try {
+    const db = await opened;
+    const kept = new Map((await db.all()).map((a) => [a.id, a]));
+    const moving = state.activities.filter((a) => a.id && !((kept.get(a.id)?.updatedAt || 0) > (a.updatedAt || 0)));
+    if (moving.length) {
+      await db.put(moving);
+      const ids = new Set(await db.sampleIds());
+      for (const a of await db.all()) kept.set(a.id, a);
+      if (moving.some((a) => !kept.has(a.id) || (a.samples && !ids.has(a.id)))) throw new Error('rides did not arrive');
+    }
+    store = db;
+    const gone = new Set((state.deleted.activities || []).map((d) => d.id));
+    state.activities = byDate([...kept.values()].filter((a) => !gone.has(a.id)));
+    const old = (state.deleted.activities || []).filter((d) => Date.now() - d.updatedAt > TRASH_DAYS * DAY).map((d) => d.id);
+    if (old.length) await db.removeSamples(old);
+    persist();
+    return true;
+  } catch (err) { console.warn('Ride database unavailable:', err); return false; }
+}
+export const rideStoreOpen = () => !!store;
+const byDate = (list) => list.sort((x, y) => (Date.parse(y.date) || 0) - (Date.parse(x.date) || 0));
+
+// A ride's recording, or null when this device does not have it (yet).
+export async function samplesOf(id) {
+  const a = getActivity(id);
+  if (a?.samples) return a.samples;
+  return store ? store.samples(id).catch(() => null) : null;
+}
+export const recordings = { ids: () => store.sampleIds(), get: (id) => store.samples(id), put: (id, samples) => store.putSamples(id, samples) };
 
 // Erase this app's data from the device. Every app on adervec.github.io shares
 // one origin, so never clear the whole store: only keys this app owns go, plus
@@ -126,7 +221,7 @@ export function resetState() { state = freshState(); save(); return state; }
 // The caller reloads afterwards, or the in-memory state would be saved back.
 export function eraseLocalKeys(ls = localStorage) {
   const mine = [];
-  for (let i = 0; i < ls.length; i++) { const k = ls.key(i); if (/^bmbr[.-]/.test(k)) mine.push(k); }
+  for (let i = 0; i < ls.length; i++) { const k = ls.key(i); if (/^bmbr[.-]|^maker-sync:[^:]*:bmbr-/.test(k)) mine.push(k); } // the second: what sync last saw, or a wiped device could overwrite the cloud
   mine.forEach((k) => ls.removeItem(k));
   try {
     const reg = JSON.parse(ls.getItem('portal-installed') || '{}');
@@ -203,6 +298,11 @@ export function deleteRoute(id) {
   save();
 }
 
+export function undeleteRoute(r) {
+  state.settings.dismissedRouteIds = state.settings.dismissedRouteIds.filter((id) => id !== r.id);
+  upsertRoute(r);
+}
+
 // Merge routes shipped in public/routes/ (see routes/bundled.js). Skips ids the
 // user already has or has deleted. Returns how many were added.
 export function mergeBundledRoutes(routes) {
@@ -223,17 +323,49 @@ export function mergeBundledRoutes(routes) {
 }
 
 // ---- activities / history / PBs ----
-export function addActivity(activity) {
-  state.activities.unshift(activity);
-  // maker-portal character sheet (same-origin localStorage; stays in this browser)
+// Resolves true once the ride is safely stored.
+export async function addActivity(activity) {
+  activity.updatedAt = Date.now();
   globalThis.appFont?.logSession({ kind: 'ride', minutes: (activity.durationS || 600) / 60, id: activity.id }); // the hub's session ledger (standard 25)
-  if (state.activities.length > MAX_ACTIVITIES) state.activities.length = MAX_ACTIVITIES;
-  save();
-  return activity;
+  const at = state.activities.findIndex((a) => a.id === activity.id);
+  if (at >= 0) state.activities[at] = activity; else state.activities.unshift(activity);
+  if (!store) {
+    if (state.activities.length > MAX_ACTIVITIES) state.activities.length = MAX_ACTIVITIES;
+    return persist();
+  }
+  try {
+    await store.put([activity]);
+    const { samples, ...ride } = activity;
+    state.activities = state.activities.map((a) => (a === activity ? ride : a));
+    onChange?.();
+    return true;
+  } catch (err) { console.warn('Ride kept outside the database for now:', err); return persist(); }
 }
-export function deleteActivity(id) { state.activities = state.activities.filter((a) => a.id !== id); save(); }
+export function deleteActivity(id) {
+  const a = getActivity(id); if (!a) return;
+  (state.deleted.activities ||= []).push({ ...a, deleted: true, updatedAt: Date.now() });
+  state.activities = state.activities.filter((x) => x !== a);
+  store?.removeRide(id); // its recording stays until the trash is emptied
+  persist(); onChange?.();
+}
+// Bring back something deleted (Undo).
+export function restore(kind, id) {
+  const d = (state.deleted[kind] || []).find((x) => x.id === id); if (!d) return;
+  state.deleted[kind] = state.deleted[kind].filter((x) => x !== d);
+  const { deleted, ...r } = d;
+  if (kind === 'activities') {
+    r.updatedAt = Date.now();
+    state.activities = byDate([...state.activities, r]);
+    store?.put([r]); persist(); onChange?.();
+  } else { listOf(state, kind).push(r); save(); }
+}
 // The AI ride review sits beside the app's own numbers; null removes it (undo).
-export function setActivityReview(id, review) { const a = state.activities.find((x) => x.id === id); if (!a) return; if (review) a.aiReview = review; else delete a.aiReview; save(); }
+export function setActivityReview(id, review) {
+  const a = getActivity(id); if (!a) return;
+  if (review) a.aiReview = review; else delete a.aiReview;
+  a.updatedAt = Date.now();
+  store?.put([a]); persist(); onChange?.();
+}
 export function getActivity(id) { return state.activities.find((a) => a.id === id); }
 export function getActivitiesForRoute(routeId, reverse) {
   return state.activities.filter((a) => a.routeId === routeId && (reverse === undefined || a.reverse === !!reverse));
@@ -249,52 +381,67 @@ export function getPB(routeId, reverse) {
 export const isBestRide = (a) => pbForRoute(state.activities, a.routeId, a.reverse, lapKind(a))?.id === a.id;
 
 // ---- cloud sync (see cloud/sync.js) ----
-// The syncable subset: content that should follow you between devices. Bundled
-// routes are excluded — they ship with the app itself. Device preferences
-// (units, HUD, theme, graphics quality) stay local on purpose.
+// The document that follows the reader between devices: records with change
+// times, deletions included (cloud/merge.js). Recordings travel separately.
+// Units, screen layout, theme and graphics stay on each device on purpose.
 export function exportSyncable() {
-  return {
-    app: 'bmbr',
-    v: 1,
-    savedAt: Date.now(),
-    players: state.players,
-    riders: state.riders,
-    bikes: state.garage.bikes,
-    routes: state.routes.filter((r) => !r.bundled),
-    activities: state.activities,
-    decals: state.decals,
-    customSkyboxes: state.customSkyboxes,
-    dismissedRouteIds: state.settings.dismissedRouteIds
-  };
+  const out = { app: 'bmbr', v: 2 };
+  for (const k of KINDS) out[k] = [...listOf(state, k), ...(state.deleted[k] || [])];
+  out.activities = out.activities.map(({ samples, ...a }) => a);
+  return structuredClone(out);
 }
 
-// Merge a remote payload into local state. Union semantics (see cloud/merge.js):
-// nothing local is ever dropped. Returns a summary; `stored` is false when the
-// merged result was too big for localStorage.
-export function importSyncable(remote) {
-  const merged = mergeSyncable(exportSyncable(), remote);
-  state.players = merged.players;
-  state.riders = merged.riders;
-  state.garage.bikes = merged.bikes;
-  state.decals = merged.decals;
-  state.customSkyboxes = merged.customSkyboxes;
-  state.settings.dismissedRouteIds = merged.dismissedRouteIds;
+// Take in a merged document. It is merged once more with what is here now, since
+// the reader may have changed something while the cloud was answering.
+export async function importSyncable(doc, mergeRecords = globalThis.appFont.cloud.mergeRecords) {
+  const merged = mergeSyncable(exportSyncable(), doc, mergeRecords);
+  const live = (k) => merged[k].filter((r) => !r.deleted);
+  // Screens may be holding a record they are editing: keep the same object.
+  const into = (k) => {
+    const old = new Map(listOf(state, k).map((r) => [r.id, r]));
+    return live(k).map((r) => { const o = old.get(r.id); if (!o) return r; for (const x of Object.keys(o)) if (!(x in r)) delete o[x]; return Object.assign(o, r); });
+  };
+  const before = new Map(state.activities.map((a) => [a.id, a]));
+  const rides = live('activities').filter((a) => (before.get(a.id)?.updatedAt || 0) !== (a.updatedAt || 0) || !before.has(a.id));
+  if (store && rides.length) await store.put(rides);
+  const gone = merged.activities.filter((a) => a.deleted && before.has(a.id));
+  for (const a of gone) await store?.removeRide(a.id);
 
-  // Bundled routes live outside the sync payload; keep the local ones in place.
+  for (const k of ['players', 'riders', 'decals', 'customSkyboxes', 'workouts']) { const list = into(k); if (list.length || !['players', 'riders'].includes(k)) state[k] = list; }
+  const bikes = into('bikes'); if (bikes.length) state.garage.bikes = bikes;
   const bundled = state.routes.filter((r) => r.bundled);
-  state.routes = [...bundled, ...merged.routes.filter((r) => !bundled.some((b) => b.id === r.id))];
-
-  state.activities = merged.activities.map(repairLapDistance);
-  if (state.activities.length > MAX_ACTIVITIES) state.activities.length = MAX_ACTIVITIES;
+  state.routes = [...bundled, ...into('routes').filter((r) => !bundled.some((b) => b.id === r.id))];
+  const took = new Set(rides.map((a) => a.id)), lost = new Set(gone.map((a) => a.id)), now = new Set(state.activities.map((a) => a.id));
+  state.activities = byDate([...state.activities.filter((a) => !lost.has(a.id)).map((a) => (took.has(a.id) ? { ...rides.find((r) => r.id === a.id), ...(a.samples && { samples: a.samples }) } : a)), ...rides.filter((a) => !now.has(a.id))]);
+  const prefs = live('prefs');
+  for (const { id, value, updatedAt } of prefs) {
+    if (updatedAt) state.stamps[id] = updatedAt;
+    if (!SYNCED_PREFS.includes(id) || value === undefined) continue;
+    const cur = state.settings[id];
+    if (cur && value && typeof cur === 'object' && typeof value === 'object') Object.assign(cur, value); else state.settings[id] = value;
+  }
+  state.settings.dismissedRouteIds = prefs.filter((r) => r.id.startsWith(DISMISSED)).map((r) => r.id.slice(DISMISSED.length));
+  state.routes = state.routes.filter((r) => !r.bundled || !state.settings.dismissedRouteIds.includes(r.id));
+  for (const k of KINDS) state.deleted[k] = merged[k].filter((r) => r.deleted);
 
   // Active selections are device-local; make sure they still point at something.
   if (!state.players.some((p) => p.id === state.activePlayerId)) state.activePlayerId = state.players[0].id;
   if (!state.riders.some((r) => r.id === state.activeRiderId)) state.activeRiderId = state.riders[0].id;
   if (!state.garage.bikes.some((b) => b.id === state.garage.activeBikeId)) state.garage.activeBikeId = state.garage.bikes[0].id;
-
-  const stored = save();
-  return { stored, activities: state.activities.length, routes: state.routes.length };
+  base = snapshot();
+  return persist();
 }
+
+// The cloud file of older versions, recordings inside. Returns whether it had anything.
+export async function importV1(doc, mergeRecords) {
+  const known = new Set([...state.activities, ...(state.deleted.activities || [])].map((a) => a.id));
+  const rides = (Array.isArray(doc.activities) ? doc.activities : []).filter((a) => a?.id && !known.has(a.id)).map(repairLapDistance);
+  if (store) await store.put(rides.filter((a) => Array.isArray(a.samples)));
+  const up = upgradeV1({ ...doc, activities: rides.map(({ samples, ...a }) => a) }, defaultLists());
+  await importSyncable(up, mergeRecords);
+  return true;
+}
+const defaultLists = () => { const f = freshState(); return Object.fromEntries(KINDS.map((k) => [k, listOf(f, k)])); };
 
 // ---- decals ----
 export function addDecal(decal) { state.decals.push(decal); save(); }
@@ -313,3 +460,6 @@ export function deleteWorkout(id) { state.workouts = state.workouts.filter((w) =
 // ---- custom skyboxes ----
 export function addCustomSkybox(sky) { state.customSkyboxes.push(sky); save(); }
 export function deleteCustomSkybox(id) { state.customSkyboxes = state.customSkyboxes.filter((s) => s.id !== id); save(); }
+
+state = load();
+base = snapshot();

@@ -8,7 +8,7 @@ const assert = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${m}`); if (!c) 
 
 const data = new Map(Object.entries({
   'bmbr.state.v1': '{}', 'bmbr.ride.inprogress': '{}', 'bmbr-coach-reply': 'hi',
-  'maker-font': 'atkinson', 'gymtracker.state': '{}', 'bmbrother': 'x', 'portal-activity': '[]',
+  'maker-sync:BlackMirrorBikeRide:bmbr-doc.json': '{}', 'maker-sync:Other:x.json': '{}', 'maker-font': 'atkinson', 'gymtracker.state': '{}', 'bmbrother': 'x', 'portal-activity': '[]',
   'portal-installed': JSON.stringify({ BlackMirrorBikeRide: 1, GymTracker: 2 })
 }));
 const ls = {
@@ -17,7 +17,7 @@ const ls = {
 };
 
 const gone = eraseLocalKeys(ls);
-assert(gone.length === 3 && ![...data.keys()].some((k) => /^bmbr[.-]/.test(k)), `all three bmbr keys removed (got ${gone.join(', ')})`);
+assert(gone.length === 4 && ![...data.keys()].some((k) => /^bmbr[.-]/.test(k)), `all four keys of this app removed (got ${gone.join(', ')})`);
 assert(data.get('maker-font') === 'atkinson' && data.has('gymtracker.state') && data.has('bmbrother') && data.has('portal-activity'), 'sibling apps and shared keys survive');
 assert(data.get('portal-installed') === JSON.stringify({ GymTracker: 2 }), 'only this app leaves the portal install registry');
 

@@ -1,5 +1,5 @@
-import { div, el, btn, screen, table, select, field } from './dom.js';
-import { getState, activePlayer, addWorkout, deleteWorkout } from '../state.js';
+import { div, el, btn, screen, table, select, field, toast } from './dom.js';
+import { getState, activePlayer, addWorkout, deleteWorkout, restore } from '../state.js';
 import { BUILTIN_WORKOUTS, parseZwo, totalDuration, avgIntensity } from '../game/workouts.js';
 import { formatTime } from '../game/units.js';
 import { t } from '../i18n.js';
@@ -32,7 +32,11 @@ export function renderWorkouts(ctx) {
     { label: t('Blocks'), align: 'right', cell: (w) => String(w.steps.length) },
     { label: '', cell: (w) => div({ class: 't-actions' }, [
       btn(t('Ride ▷'), () => ctx.router.go('ride', { routeId, reverse: false, workoutId: w.id }), 'btn small'),
-      !w.builtin ? btn('✕', () => { if (confirm(t('Delete "{name}"?', { name: w.name }))) { deleteWorkout(w.id); ctx.router.go('workouts', { routeId }); } }, 'btn small icon danger') : null
+      !w.builtin ? btn('✕', () => {
+        const redraw = () => ctx.router.go('workouts', { routeId });
+        deleteWorkout(w.id); redraw();
+        toast(t('{name} deleted', { name: w.name }), 8000, { label: t('Undo'), onClick: () => { restore('workouts', w.id); redraw(); } });
+      }, 'btn small icon danger') : null
     ]) }
   ];
 

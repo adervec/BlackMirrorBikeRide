@@ -1,8 +1,8 @@
 {
-  "schema": 2,
+  "schema": 3,
   "localStorage": ["bmbr.state.v1", "bmbr.ride.inprogress", "bmbr-coach-reply"],
-  "indexedDB": [],
-  "drive": ["bmbr-sync.json"],
+  "indexedDB": ["bmbr"],
+  "drive": ["bmbr-doc.json", "bmbr-ride-*", "bmbr-sync.json"],
   "caches": [],
-  "export": "History > ⤓ TCX per ride; Routes > Export all; Skyboxes > Export all; About > Back up my data"
+  "export": "History > More > Save as a TCX file; Routes > Save all to a file; Skyboxes > Export all; About > Back up my data"
 }

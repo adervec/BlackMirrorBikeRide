@@ -1,185 +1,108 @@
-// Google Drive appData sync — fully client-side, no backend, no bundled SDK.
+// Keeps this device and the reader's own cloud in step, through the house door
+// (appFont.cloud in font.js: sign-in, files, safe merging). Nothing here talks
+// to a vendor.
 //
-// Auth: Google Identity Services (loaded from Google's CDN only when the user
-// opts in) gives a short-lived OAuth access token for the `drive.appdata` scope.
-// Storage: the Drive v3 REST API (plain fetch) reads/writes a single JSON file
-// in the user's hidden appDataFolder. Data never touches any server we operate.
+//   bmbr-doc.json        everything but recordings, merged record by record
+//   bmbr-ride-<id>.json  one ride's recording; written once, never changed
+//   bmbr-sync.json       the file older versions kept. Read, never written, so
+//                        a device still on an old version loses nothing.
+import { getState, save, exportSyncable, importSyncable, importV1, rideStoreOpen, recordings, setOnChange } from '../state.js';
+import { mergeSyncable, DAY, TRASH_DAYS } from './merge.js';
 
-import { getState, save, exportSyncable, importSyncable } from '../state.js';
-import { DRIVE_SCOPE, SYNC_FILENAME, driveClientId } from './config.js';
-import { t } from '../i18n.js';
+const DOC = 'bmbr-doc.json', V1 = 'bmbr-sync.json', RIDE = 'bmbr-ride-';
+const cloud = () => globalThis.appFont?.cloud || null;
+const cfg = () => getState().settings.sync;
 
-const DRIVE = 'https://www.googleapis.com/drive/v3';
-const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
-// Drive's simple/multipart uploads cap out at 5 MB. Activities carry ~1 Hz
-// telemetry samples (~200 KB for an hour-long ride), so a full history sails
-// past that — anything larger goes via the resumable protocol instead.
-const RESUMABLE_OVER = 4 * 1024 * 1024;
+export const syncAvailable = () => !!cloud() && rideStoreOpen();
+export const isSignedIn = () => !!cloud()?.signedIn();
+export const cloudLabel = () => cloud()?.label() || '';
+export const lastSync = () => cfg().lastAt || 0;
 
-let _gis = null;      // promise resolving once the GIS script is loaded
-let _token = null;    // current access token
-let _tokenExp = 0;    // epoch ms when it expires
-let _profile = null;  // { name, email, picture } of the connected account (cosmetic)
-
-const syncCfg = () => getState().settings.sync;
-
-function clientId() { return driveClientId(syncCfg().driveClientId); }
-export function syncConfigured() { return !!clientId(); }
-export function isSignedIn() { return !!_token && Date.now() < _tokenExp; }
-export function account() { return _profile; }
-export function lastSync() { return syncCfg().lastAt || 0; }
-
-function loadGIS() {
-  if (window.google?.accounts?.oauth2) return Promise.resolve();
-  if (_gis) return _gis;
-  _gis = new Promise((resolve, reject) => {
-    const s = document.createElement('script');
-    s.src = 'https://accounts.google.com/gsi/client';
-    s.async = true; s.defer = true;
-    s.onload = () => resolve();
-    s.onerror = () => { _gis = null; reject(new Error(t("Couldn't load Google sign-in (offline?)"))); };
-    document.head.appendChild(s);
-  });
-  return _gis;
-}
-
-function requestToken(prompt) {
-  return new Promise((resolve, reject) => {
-    const client = window.google.accounts.oauth2.initTokenClient({
-      client_id: clientId(),
-      scope: DRIVE_SCOPE,
-      callback: (resp) => {
-        if (resp.error) return reject(new Error(resp.error_description || resp.error));
-        _token = resp.access_token;
-        _tokenExp = Date.now() + (Number(resp.expires_in) || 3600) * 1000;
-        resolve(_token);
-      },
-      // Without this a dismissed or blocked popup never settles the promise.
-      error_callback: (err) => reject(new Error(err?.message || t('Sign-in was cancelled'))),
-    });
-    client.requestAccessToken({ prompt });
-  });
-}
-
-// Obtain an access token. `interactive` may open the Google account chooser;
-// otherwise it only ever reuses an existing grant silently, so the auto-sync
-// path can never pop a window at the user.
-async function getToken(interactive) {
-  if (!syncConfigured()) throw new Error(t('Cloud sync is not configured here.'));
-  if (_token && Date.now() < _tokenExp - 60000) return _token;
-  await loadGIS();
-  // Try silent first even when interactive: a returning user with a live Google
-  // session gets reconnected with no popup at all.
-  let token = null;
-  try { token = await requestToken('none'); }
-  catch (e) { if (!interactive) throw e; }
-  if (!token) token = await requestToken('consent');
-  if (!_profile) await fetchProfile(token);
-  return token;
-}
-
-// Best-effort: which Google account is connected, for display in Settings only.
-async function fetchProfile(token) {
-  try {
-    const r = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: `Bearer ${token}` } });
-    if (r.ok) { const j = await r.json(); _profile = { name: j.name || j.email || t('Google account'), email: j.email || '', picture: j.picture || '' }; window.appFont?.setAccount(_profile); }
-  } catch { /* cosmetic only — never fails a sync */ }
-  return _profile;
-}
-
-async function api(url, opts = {}) {
-  const token = await getToken(false);
-  const res = await fetch(url, { ...opts, headers: { Authorization: `Bearer ${token}`, ...(opts.headers || {}) } });
-  if (res.status === 401) { _token = null; throw new Error(t('Google session expired — connect again.')); }
-  if (!res.ok) throw new Error(t('Drive error {status}: {detail}', { status: res.status, detail: (await res.text()).slice(0, 140) }));
-  return res;
-}
-
-async function findFileId() {
-  const q = encodeURIComponent(`name='${SYNC_FILENAME}' and trashed=false`);
-  const res = await api(`${DRIVE}/files?spaces=appDataFolder&fields=files(id,modifiedTime)&q=${q}`);
-  const json = await res.json();
-  return json.files?.[0]?.id || null;
-}
-
-async function downloadPayload(id) {
-  const res = await api(`${DRIVE}/files/${id}?alt=media`);
-  try { return await res.json(); }
-  catch { throw new Error(t('The cloud sync file is corrupt — run Sync now from a device that has your data.')); }
-}
-
-// Big payloads (a full ride history with telemetry) use the resumable protocol:
-// initiate, then a single PUT of the bytes. Multipart would 413 at 5 MB.
-async function uploadResumable(id, body) {
-  const meta = id ? {} : { name: SYNC_FILENAME, parents: ['appDataFolder'] };
-  const init = await api(
-    id ? `${UPLOAD}/files/${id}?uploadType=resumable` : `${UPLOAD}/files?uploadType=resumable`,
-    { method: id ? 'PATCH' : 'POST',
-      headers: { 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': 'application/json' },
-      body: JSON.stringify(meta) });
-  const session = init.headers.get('Location');
-  if (!session) throw new Error(t('Drive upload session was not created.'));
-  // No auth header here on purpose — the session URL carries its own credentials.
-  const put = await fetch(session, { method: 'PUT', body });
-  if (!put.ok) throw new Error(t('Drive upload failed ({status}).', { status: put.status }));
-  return id || (await put.json()).id;
-}
-
-async function uploadPayload(id, payload) {
-  const body = JSON.stringify(payload);
-  if (body.length > RESUMABLE_OVER) return uploadResumable(id, body);
-  if (id) {
-    await api(`${UPLOAD}/files/${id}?uploadType=media`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body });
-    return id;
-  }
-  // create: multipart (metadata + media) so we can set parents=appDataFolder
-  const boundary = 'bmbrsync' + String(payload.savedAt || 0);
-  const meta = { name: SYNC_FILENAME, parents: ['appDataFolder'] };
-  const multipart =
-    `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n` +
-    `--${boundary}\r\nContent-Type: application/json\r\n\r\n${body}\r\n--${boundary}--`;
-  const res = await api(`${UPLOAD}/files?uploadType=multipart&fields=id`, {
-    method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${boundary}` }, body: multipart,
-  });
-  return (await res.json()).id;
-}
-
-// Public: prompt the account chooser and do a first sync.
 export async function signIn() {
-  await getToken(true);
+  await cloud().signIn();
+  cfg().auto = true; save();
   return syncNow();
 }
+export function signOut() { cloud()?.signOut(); }
 
-export function signOut() {
-  if (_token && window.google?.accounts?.oauth2) {
-    try { window.google.accounts.oauth2.revoke(_token); } catch {}
+let running = null, again = false;
+export function syncNow() {
+  if (running) { again = true; return running; }
+  running = run().finally(() => { running = null; if (again) { again = false; autoSync(); } });
+  return running;
+}
+
+async function run() {
+  const c = cloud(), got = { pulled: false, rides: 0 };
+  const old = await c.stat(V1);
+  if (old && old.version !== cfg().v1) {
+    const doc = globalThis.appFont.parseJSON(await c.read(V1));
+    await c.whenFree();
+    if (doc?.app === 'bmbr' && await importV1(doc, c.mergeRecords)) got.pulled = true;
+    cfg().v1 = old.version; save();
   }
-  _token = null; _tokenExp = 0; _profile = null; window.appFont?.setAccount(null);
-}
-
-// Pull remote → merge into local → push merged back. Returns a small summary.
-export async function syncNow() {
-  const id = await findFileId();
-  const remote = id ? await downloadPayload(id) : null;
-  // The sibling apps share this appDataFolder, so check the tag before trusting it.
-  let merged = null;
-  if (remote && remote.app === 'bmbr') merged = importSyncable(remote);
-  const payload = exportSyncable();
-  const newId = await uploadPayload(id, payload);
-  getState().settings.sync.lastAt = Date.now();
+  // A browser can drop the ride database and keep the settings. Then this device
+  // holds fewer rides than it last synced (deleted ones still count), and must
+  // read the cloud first instead of uploading the shorter list over it.
+  if (exportSyncable().activities.length < (cfg().rides || 0)) forgetSeen();
+  const r = await c.syncDoc(DOC, {
+    load: () => exportSyncable(),
+    save: (doc) => importSyncable(doc),
+    merge: (a, b) => (b?.app === 'bmbr' ? mergeDocs(a, b, c.mergeRecords) : a)
+  });
+  got.pulled ||= r.pulled;
+  await syncRecordings(c);
+  cfg().lastAt = Date.now(); cfg().rides = exportSyncable().activities.length;
   save();
-  return {
-    at: lastSync(), fileId: newId, pulled: !!merged,
-    activities: payload.activities.length, routes: payload.routes.length,
-    stored: merged ? merged.stored : true
-  };
+  got.rides = getState().activities.length;
+  if (got.pulled) globalThis.dispatchEvent?.(new Event('bmbr-pulled'));
+  return got;
+}
+const mergeDocs = (a, b, mergeRecords) => mergeSyncable(a, b, mergeRecords);
+
+function forgetSeen() {
+  const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
+  for (const k of keys) if (k?.startsWith('maker-sync:') && k.endsWith(':' + DOC)) localStorage.removeItem(k);
 }
 
-// Fire-and-forget sync for boot / post-ride. Never prompts, never throws: if
-// there's no live grant the user simply syncs manually from Settings.
+// Recordings go up and down one ride at a time, newest first, and wait while
+// the reader rides. One that fails is simply tried again next time.
+async function syncRecordings(c) {
+  const there = new Set((await c.list(RIDE)).map((f) => f.name.slice(RIDE.length, -5)));
+  const here = new Set(await recordings.ids());
+  for (const { id } of getState().activities) {
+    if (there.has(id) === here.has(id)) continue;
+    await c.whenFree();
+    try {
+      if (here.has(id)) await c.write(RIDE + id + '.json', JSON.stringify({ id, samples: await recordings.get(id) }));
+      else {
+        const doc = globalThis.appFont.parseJSON(await c.read(RIDE + id + '.json'));
+        if (doc?.id === id && Array.isArray(doc.samples)) await recordings.put(id, doc.samples);
+      }
+    } catch (e) { console.warn('Recording not synced:', id, e.message); }
+  }
+  // a ride deleted more than a month ago takes its recording with it
+  for (const d of getState().deleted.activities || []) {
+    if (there.has(d.id) && Date.now() - d.updatedAt > TRASH_DAYS * DAY) await c.remove(RIDE + d.id + '.json').catch(() => {});
+  }
+}
+
+// Start-up, coming back to the app, after a change: never prompts, never throws.
 export async function autoSync() {
-  const cfg = syncCfg();
-  if (!cfg.auto || !syncConfigured()) return null;
-  try { return await syncNow(); }
-  catch (e) { console.warn('Auto-sync skipped:', e.message); return null; }
+  if (!cfg().auto || !syncAvailable() || globalThis.navigator?.onLine === false) return null;
+  try {
+    if (!isSignedIn()) await cloud().signIn({ silent: true });
+    return await syncNow();
+  } catch (e) { console.warn('Sync skipped:', e.message); return null; }
+}
+
+export function startAutoSync() {
+  let timer = 0, last = 0;
+  const soon = (ms) => { clearTimeout(timer); timer = setTimeout(() => { last = Date.now(); autoSync(); }, ms); };
+  setOnChange(() => soon(4000));
+  addEventListener('online', () => soon(500));
+  const back = () => { if (document.visibilityState === 'visible' && Date.now() - last > 60000) soon(300); };
+  addEventListener('focus', back);
+  document.addEventListener('visibilitychange', back);
+  soon(0);
 }
