@@ -38,7 +38,7 @@ const sync = (d) => d.do(async (m) => { // what syncDoc does
   cloud = JSON.parse(JSON.stringify(m.exportSyncable()));
 });
 const tick = () => new Promise((r) => setTimeout(r, 3)); // so change times differ
-const ride = (id, daysAgo = 1, o = {}) => ({ id, routeId: 'r1', routeName: 'Test', reverse: false, date: new Date(Date.now() - daysAgo * DAY).toISOString(), durationS: 600, distanceM: 5000, total: 5000, lapTimeS: 600, samples: [{ t: 0, d: 0 }, { t: 300, d: 2500 }, { t: 600, d: 5000 }], ...o });
+const ride = (id, daysAgo = 1, o = {}) => ({ id, routeId: 'r1', routeName: 'Test', reverse: false, date: new Date(Date.now() - daysAgo * DAY).toISOString(), durationS: 600, distanceM: 5000, total: 5000, lapTimeS: 600, samples: [{ t: 0, d: 0, p: 150 }, { t: 300, d: 2500, p: 150 }, { t: 600, d: 5000, p: 150 }], ...o });
 
 // ---- old rides move into the database ----
 {
@@ -61,6 +61,18 @@ const ride = (id, daysAgo = 1, o = {}) => ({ id, routeId: 'r1', routeName: 'Test
   assert(again.opened && (await again.store.all()).length === 1 && again.disk().activities.length === 0, 'and moves in once the database opens');
   await d.do((m) => m.resetState());
   assert(d.m.getState().activities.length === 201, 'resetting the settings keeps every ride');
+}
+
+// ---- practice rides leave History ----
+{
+  const d = await device({ activities: [ride('real', 1, { source: 'Bike' }), ride('sim', 2, { source: 'Simulator (manual)' }), ride('old', 3)] });
+  const ids = () => d.m.getState().activities.map((a) => a.id).join();
+  assert(await d.do((m) => m.sweepPractice()) === 1 && ids() === 'real,old', 'simulator rides go to the trash; rides with no known source stay');
+  await d.do((m) => m.restore('activities', 'sim'));
+  assert(await d.do((m) => m.sweepPractice()) === 0 && ids() === 'real,sim,old' && !d.m.isBestRide(d.m.getState().activities[1]), 'one you bring back stays, but is never a best time');
+  await d.do((m) => m.setBody([{ date: '2020-01-01', kg: 70 }]));
+  assert(d.m.getState().players[0].weightKg === 75, 'a weigh-in changes nobody who is not marked as you');
+  assert(await d.do((m) => m.fillIdeal()) === 2 && d.m.getState().activities[0].ideal.est && (await d.store.all()).find((a) => a.id === 'old').ideal.mid > 0, 'older rides get an ideal distance, marked as an estimate');
 }
 
 // ---- two devices ----

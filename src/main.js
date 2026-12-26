@@ -6,6 +6,8 @@ import { getState, getActivity, save, mergeBundledRoutes, addActivity, openRides
 import { openRideStore } from './rideStore.js';
 import { loadBundledRoutes } from './routes/bundled.js';
 import * as state from './state.js';
+import { sensors } from './sensors/sensorManager.js';
+import { renderDevices } from './ui/devices.js';
 import * as sync from './cloud/sync.js';
 import { pushCoworkFolder } from './cloud/coworkFolder.js';
 import { createActivity } from './game/activity.js';
@@ -34,6 +36,7 @@ router
   .register('real', renderGpxImport)
   .register('garage', renderGarage)
   .register('settings', renderSettings)
+  .register('devices', renderDevices)
   .register('history', renderHistory)
   .register('skyboxes', renderSkyboxes)
   .register('workouts', renderWorkouts)
@@ -51,7 +54,7 @@ try {
     let snap = null;
     try { snap = JSON.parse(raw); } catch { /* cut off mid-write */ }
     await ridesOpen;
-    if (snap?.samples?.length > 5 && !(snap.id && getActivity(snap.id))) {
+    if (snap?.samples?.length > 5 && !/^Simulator/.test(snap.source || '') && !(snap.id && getActivity(snap.id))) {
       const act = createActivity({ ...snap, route: { id: snap.routeId, name: snap.routeName, version: snap.routeV } });
       act.date = new Date(snap.savedAt || Date.now()).toISOString();
       await addActivity(act);
@@ -71,10 +74,15 @@ loadBundledRoutes().then((routes) => {
 // Keep in step with the reader's other devices (never prompts). A screen that
 // only shows things is drawn again when something new arrived.
 const refresh = () => { if (['menu', 'routes', 'history'].includes(router.current)) router.go(router.current, router.params); };
-addEventListener('bmbr-pulled', refresh);
+addEventListener('bmbr-pulled', () => { refresh(); state.fillIdeal(); });
 ridesOpen.then((ok) => {
   if (!ok) toast(t('Your ride database could not be opened. New rides are still saved, but older ones may be missing until you reload.'), 12000);
-  else { refresh(); sync.startAutoSync(); }
+  else {
+    const n = state.sweepPractice();
+    if (n) toast(t.n('{n} practice ride moved out of History. You can bring it back for 30 days.', '{n} practice rides moved out of History. You can bring them back for 30 days.', n), 12000);
+    refresh(); sync.startAutoSync();
+    setTimeout(async () => { if (await state.fillIdeal() && router.current === 'history') refresh(); }, 1500);
+  }
   pushCoworkFolder(); // the cowork folder (if one was ever connected) reflects today's state
 });
 
@@ -89,4 +97,9 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 // The home-screen install is recorded by font.js (portal-installed) for every app.
 
 // Expose for quick debugging in the console.
+// Bikes and sensors: remember what connects, and look for it at launch.
+sensors.prefer = getState().settings.sources;
+sensors.onRemember = state.rememberDevice;
+if (getState().settings.autoPair) sensors.autoConnect(getState().devices);
+
 window.__bmbr = { router, state, sync }; // sync-recipe.mjs drives the two-device test through this

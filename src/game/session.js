@@ -24,6 +24,7 @@ import { createPhysics, computeCdA, totalMass } from '../physics/engine.js';
 import { computeBikeSpec } from '../profile/garage.js';
 import { createActivity, distanceAtTime, timeAtDistance, sampleAtTime, bestLap, lapSamples, lapsOf, uid } from './activity.js';
 import { nextBend } from './bends.js';
+import { idealMeter } from './ideal.js';
 import { stepAt, targetWatts, zoneOf, ZONES, estimateFtp } from './workouts.js';
 import { formatTime } from './units.js';
 import { t } from '../i18n.js';
@@ -85,6 +86,8 @@ export class Session {
     this.finished = false;
     this._raf = null;
     this._last = 0;
+    this.practice = false;   // ridden on the simulator: never saved
+    this.source = null;      // the bike's name; kept when it drops out
     this.rideId = uid(); // known from the start, so a ride recovered after a crash is never saved twice
     this._recorded = false;
     this._idleFor = 0;
@@ -124,6 +127,8 @@ export class Session {
   }
 
   _resetState() {
+    this.sources = {};                    // reading -> the device that gave it
+    this.ideal = idealMeter(this.player);
     this.distance = 0;
     this.pos = 0;
     this.dir = 1;
@@ -174,6 +179,13 @@ export class Session {
     this.climb = null; this.climbStartT = 0; this.climbDelta = null; this.lastClimb = null;
   }
 
+  // A real bike was connected during practice: a new ride, from zero.
+  restart() {
+    this._resetState();
+    this.practice = false; this.source = null; this.rideId = uid(); this._recorded = false;
+    this.autoPaused = false; this.resume();
+  }
+
   start() {
     this._last = performance.now();
     const loop = (now) => {
@@ -195,7 +207,7 @@ export class Session {
   // Stop pedalling on a real trainer and the clock stops with you; pedal and it
   // resumes. Never for the simulator (its power starts at zero on purpose).
   _autoPause(dt) {
-    if (!this.settings.autoPause || this.sensors.simulatorActive || !this.sensors.powerSource) return;
+    if (!this.settings.autoPause || this.sensors.simulatorActive || (!this.sensors.powerSource && !this.sensors.lost)) return;
     const p = this.sensors.power || 0;
     if (this.autoPaused) {
       if (p > 10) { this.autoPaused = false; this.resume(); this.onCue('resume'); }
@@ -377,6 +389,10 @@ export class Session {
 
   _tickRide(dt) {
     const power = Math.max(0, this.sensors.power || 0);
+    if (this.sensors.simulatorActive) this.practice = true;
+    this.source = this.sensors.powerSource || this.source;
+    const from = this.sensors.sources?.(); if (from) Object.assign(this.sources, from);
+    this.ideal.add(power, dt);
     const st = profileAt(this.profile, this.pos);
     const grade = st.gradient * this.dir;
     const crr = Math.max(0.0015, surfaceCrr(st.surfaceId) + this.bikeSpec.crr - REF_TYRE_CRR);
@@ -432,7 +448,7 @@ export class Session {
       this._sample();
     }
     // crash insurance
-    if (this.onAutosave) {
+    if (this.onAutosave && !this.practice) {
       this._saveAccum += dt;
       if (this._saveAccum >= AUTOSAVE_S && this.distance >= 30) { this._saveAccum = 0; this.onAutosave(this._snapshot()); }
     }
@@ -508,7 +524,8 @@ export class Session {
     return {
       routeId: this.route.id, routeName: this.route.name, reverse: this.startReverse,
       samples: this.samples, laps: this.laps, marks: this.marks, id: this.rideId, lapLen: this.lapLen, routeV: this.route.version || 1,
-      source: this.sensors.powerSource || null, workoutName: this.workout?.name || null,
+      source: this.source, sources: this.sources, workoutName: this.workout?.name || null,
+      player: { weightKg: this.player.weightKg, heightCm: this.player.heightCm },
       summary: this.summary(), total: this.total, savedAt: Date.now()
     };
   }
@@ -592,14 +609,14 @@ export class Session {
   }
 
   _finalizeRecording() {
-    if (this.mode !== 'ride' || this._recorded || this.distance < 30) return;
+    if (this.mode !== 'ride' || this._recorded || this.practice || this.distance < 30) return;
     this._recorded = true;
     this._sample();
     const activity = createActivity({
       id: this.rideId,
       route: this.route, reverse: this.startReverse,
       samples: this.samples, summary: this.summary(), total: this.total, laps: this.laps, marks: this.marks, lapLen: this.lapLen,
-      source: this.sensors.powerSource || null, workoutName: this.workout?.name || null
+      source: this.source, sources: this.sources, workoutName: this.workout?.name || null, player: this.player
     });
     this.onRecord(activity);
   }
@@ -634,6 +651,7 @@ export class Session {
       cadence: isPreview ? null : this.curCadence,
       heartRate: isPreview ? null : this.curHR,
       distance: this.distance,
+      idealDistance: this.mode === 'ride' ? this.ideal.metres : this.replayActivity?.ideal ? this.replayActivity.ideal.mid * (this.replayTime / (this.replayActivity.durationS || 1)) : null,
       distanceRemaining: remaining,
       time: this.time,
       timeRemaining: usableSpeed > 0.3 ? remaining / usableSpeed : null,

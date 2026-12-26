@@ -1,6 +1,7 @@
 import { div, el, btn, screen, table, sheet, toast } from './dom.js';
 import { getState, getRoute, deleteActivity, restore, samplesOf, isBestRide, save, setActivityReview } from '../state.js';
-import { formatTime, formatString } from '../game/units.js';
+import { formatTime, formatString, idealText } from '../game/units.js';
+import { trashButton } from './trash.js';
 import { lapsOf } from '../game/activity.js';
 import { buildProfile } from '../routes/virtualRoute.js';
 import { activityToTcx, tcxFilename } from '../game/tcx.js';
@@ -123,13 +124,14 @@ export function renderHistory(ctx) {
       el('span', {}, a.reverse ? t('{route}, reversed', { route: a.routeName }) : a.routeName),
       isPB(a) ? el('span', { class: 'badge badge-pb' }, t('Best')) : null,
       a.workoutName ? el('span', { class: 'badge badge-virtual', title: t('Structured workout') }, a.workoutName) : null,
-      div({ class: 't-sub' }, fmtDateTime(a.date) + (a.source ? `, ${a.source}` : '')),
+      div({ class: 't-sub' }, fmtDateTime(a.date) + ([...new Set([a.source, ...Object.values(a.sources || {})])].filter(Boolean).map((x) => `, ${x}`).join(''))),
       a.aiReview ? aiReviewBlock(a.aiReview) : null
     ]) },
     { id: 'laps', desc: true, sort: lapCount, label: t('Laps'), align: 'right', cell: (a) => String(lapCount(a)) },
     { id: 'lap', sort: (a) => a.lapTimeS, label: t('Best lap'), align: 'right', cell: (a) => (a.lapTimeS != null ? formatTime(a.lapTimeS) : '–') },
     { id: 'time', desc: true, sort: (a) => a.durationS, label: t('Duration'), align: 'right', cell: (a) => formatTime(a.durationS) },
     { id: 'distance', desc: true, sort: (a) => a.distanceM, label: t('Distance'), align: 'right', cell: (a) => formatString('distance', a.distanceM, u) },
+    { id: 'ideal', desc: true, sort: (a) => a.ideal?.mid, label: t('Ideal distance'), align: 'right', cell: (a) => { if (!a.ideal) return '–'; const i = idealText(a.ideal, u); return el('span', {}, [i.text + (a.ideal.est ? ' *' : ''), div({ class: 't-sub' }, i.range)]); } },
     { id: 'power', desc: true, sort: (a) => a.avgPower, label: t('Avg Power'), align: 'right', cell: (a) => formatString('power', a.avgPower, u) },
     { id: 'speed', desc: true, sort: (a) => a.avgSpeed, label: t('Avg Speed'), align: 'right', cell: (a) => formatString('speed', a.avgSpeed, u) },
     { id: 'climb', desc: true, sort: (a) => a.ascentM, label: t('Climb'), align: 'right', cell: (a) => formatString('altitude', a.ascentM, u) },
@@ -148,6 +150,8 @@ export function renderHistory(ctx) {
     route ? div({ class: 'hint' }, t('Your best is your fastest full lap in each direction.')) : null,
     acts.length ? div({ class: 'table-note' }, t.n('{n} ride, {dist} in all', '{n} rides, {dist} in all', acts.length, { dist: formatString('distance', acts.reduce((sum, a) => sum + a.distanceM, 0), u) })) : null,
     table(COLS, rows, { empty: t('Your rides will show up here. Pick a route to start one.'), sort: s.settings.sort.history || { by: 'date', desc: true }, onSort: (v) => { s.settings.sort.history = v; save(); } }),
+    acts.some((a) => a.ideal?.est) ? div({ class: 'hint' }, t('* Worked out with your weight today, since none was saved with this ride.')) : null,
+    route ? null : trashButton('activities', (d) => d.routeName && `${d.routeName}, ${fmtDateTime(d.date)}`, () => ctx.router.go('history', ctx.params)),
     route ? null : coachSection(s)
   ], { backTo: route ? 'routes' : 'menu' });
 }

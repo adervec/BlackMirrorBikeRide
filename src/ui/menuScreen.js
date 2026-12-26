@@ -1,6 +1,7 @@
 import { div, h, el } from './dom.js';
 import { getState, activePlayer } from '../state.js';
 import { ftpWkg } from '../profile/player.js';
+import { deviceLine } from './devices.js';
 import { t, num } from '../i18n.js';
 
 export function renderMenu(ctx) {
@@ -12,6 +13,7 @@ export function renderMenu(ctx) {
     { id: 'builder',  title: t('Virtual Routes'),  sub: t('Build segment-based worlds'),        go: 'builder' },
     { id: 'real',     title: t('Real Routes'),     sub: t('Ride a GPX file in 3D'),             go: 'real' },
     { id: 'garage',   title: t('Garage & Rider'),  sub: t('Bike build, body & avatar'),         go: 'garage' },
+    { id: 'devices',  title: t('Devices'),         sub: t('Bike, heart rate and other sensors'), go: 'devices' },
     { id: 'history',  title: t('History & PBs'),   sub: t('Past rides, bests, replays & TCX'),  go: 'history' },
     { id: 'settings', title: t('Settings'),        sub: t('Units, HUD, trainer, sound, ghost'), go: 'settings' }
   ];
@@ -27,6 +29,7 @@ export function renderMenu(ctx) {
       h(1, 'BLACK MIRROR BIKE RIDE', { class: 'hero-title' }),
       div({ class: 'hero-sub' }, t('A homebrew indoor cycling sim — bring your own watts.'))
     ]),
+    deviceLine(ctx),
     grid,
     div({ class: 'menu-footer' }, [
       div({}, t('Player: {name} · {kg} kg · FTP {ftp} W ({wkg} W/kg)', { name: player.name, kg: player.weightKg, ftp: player.ftpW, wkg: num(ftpWkg(player), 2) })),

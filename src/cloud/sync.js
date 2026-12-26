@@ -6,8 +6,9 @@
 //   bmbr-ride-<id>.json  one ride's recording; written once, never changed
 //   bmbr-sync.json       the file older versions kept. Read, never written, so
 //                        a device still on an old version loses nothing.
-import { getState, save, exportSyncable, importSyncable, importV1, rideStoreOpen, recordings, setOnChange } from '../state.js';
+import { getState, save, exportSyncable, importSyncable, setBody, importV1, rideStoreOpen, recordings, setOnChange } from '../state.js';
 import { mergeSyncable, DAY, TRASH_DAYS } from './merge.js';
+import { parseBody } from '../profile/body.js';
 
 const DOC = 'bmbr-doc.json', V1 = 'bmbr-sync.json', RIDE = 'bmbr-ride-';
 const cloud = () => globalThis.appFont?.cloud || null;
@@ -52,6 +53,7 @@ async function run() {
   });
   got.pulled ||= r.pulled;
   await syncRecordings(c);
+  await readBody(c);
   cfg().lastAt = Date.now(); cfg().rides = exportSyncable().activities.length;
   save();
   got.rides = getState().activities.length;
@@ -59,6 +61,15 @@ async function run() {
   return got;
 }
 const mergeDocs = (a, b, mergeRecords) => mergeSyncable(a, b, mergeRecords);
+
+async function readBody(c) {
+  try {
+    const text = await c.read('shared-body.json');
+    const days = text ? parseBody(globalThis.appFont.parseJSON(text)) : [];
+    await c.whenFree();
+    if (days.length) setBody(days);
+  } catch (e) { console.warn('Weigh-ins not read:', e.message); }
+}
 
 function forgetSeen() {
   const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));

@@ -7,7 +7,8 @@ import { Minimap } from '../world/minimap.js';
 import { HUD } from '../game/hud.js';
 import { Session } from '../game/session.js';
 import { CAMERA_MODES, CAMERA_LABELS } from '../world/cameras.js';
-import { formatString, formatTime } from '../game/units.js';
+import { formatString, formatTime, idealText } from '../game/units.js';
+import { idealDistance } from '../game/ideal.js';
 import { pushCoworkFolder } from '../cloud/coworkFolder.js';
 import { RideAudio } from '../game/audio.js';
 import { ZONES } from '../game/workouts.js';
@@ -18,6 +19,7 @@ import { lapLength } from '../routes/course.js';
 import { ghostFromHistory, lapsOf, lapTable, bestLap, lapSamples, GHOST_KINDS } from '../game/activity.js';
 import { paceGhost } from '../game/paceGhost.js';
 import { ghostOptions, ghostLabel } from './ghosts.js';
+import { ridePanel } from './devices.js';
 // Camera labels (world/cameras.js) and zone names (game/workouts.js) are translated where shown:
 // i18n-keys: Chase | Oncoming (rear) | Left Pan | Right Pan | Cockpit
 
@@ -64,10 +66,9 @@ export function renderRide(ctx) {
   const hudEl = div({ class: 'hud' });
   const minimapCanvas = el('canvas', { class: 'minimap' });
   const camPanel = el('details', { class: 'cam-panel' });
-  const sensorPanel = el('details', { class: 'sensor-panel' });
   // On a phone the panels start folded, so they never cover the map or the stats.
   const roomy = matchMedia('(min-width: 701px) and (min-height: 501px)').matches;
-  sensorPanel.open = camPanel.open = roomy;
+  camPanel.open = roomy;
   const ghostReadout = div({ class: 'ghost-readout', style: { display: 'none' } });
   const climbReadout = div({ class: 'climb-readout', style: { display: 'none' } });
   const overlay = div({ class: 'ride-overlay', style: { display: 'none' } });
@@ -75,17 +76,19 @@ export function renderRide(ctx) {
   const controlsRegion = div({ class: 'ride-controls-region' });
   const workoutBar = workout ? buildWorkoutBar(workout) : null;
 
+  const devicesHost = div();
   const topRight = div({ class: 'ride-top-right' }, [
     div({ class: 'minimap-wrap' }, [minimapCanvas]),
     ghostReadout,
     climbReadout,
-    mode === 'ride' ? sensorPanel : null
+    devicesHost
   ]);
 
+  const practiceBadge = div({ class: 'mode-badge practice', style: { display: 'none' } }, t('Practice: not saved'));
   const root = div({ class: 'ride-root' }, [
     sceneContainer,
     div({ class: 'ride-top-left' }, [
-      mode !== 'ride' ? div({ class: 'mode-badge ' + mode }, mode === 'preview' ? t('PREVIEW') : t('REPLAY')) : null,
+      mode !== 'ride' ? div({ class: 'mode-badge ' + mode }, mode === 'preview' ? t('PREVIEW') : t('REPLAY')) : practiceBadge,
       hudEl
     ]),
     topRight,
@@ -100,52 +103,18 @@ export function renderRide(ctx) {
   const audio = mode === 'ride' && s.settings.audio?.enabled ? new RideAudio(s.settings.audio.volume) : null;
 
   // ---------- panels ----------
-  // One device per slot. The words always say what is true now: nothing paired,
-  // pairing, paired but silent, live, dropped or failed.
-  const openSlots = new Set();
-  function deviceSlot(st, { slot, name, connectLabel, connect, disconnect, extra }) {
-    const busy = st.busy[slot], err = st.error[slot], sim = slot === 'power' && st.simulator;
-    if (busy) return div({ class: 'device' }, [el('span', { class: 'device-state' }, t('Connecting...'))]);
-    if (!name || sim) {
-      const lost = slot === 'power' && st.lost;
-      return div({ class: 'device' }, [
-        err ? el('span', { class: 'device-state err' }, err) : lost ? el('span', { class: 'device-state err' }, t('Lost the connection to your bike')) : null,
-        btn(err || lost ? t('Try again') : connectLabel, connect, 'btn small')
-      ]);
-    }
-    const silent = slot === 'power' && st.silent;
-    const d = el('details', { class: 'device on' }, [
-      el('summary', {}, [el('span', { class: 'device-state' }, silent ? t('{name}: connected, start pedalling', { name }) : t('{name}: connected', { name })), el('span', { class: 'tick', 'aria-hidden': 'true' }, ' ✓')]),
-      extra ? div({ class: 'small' }, extra) : null,
-      div({ class: 'sensor-buttons' }, [btn(t('Change'), connect, 'btn small ghost'), btn(t('Disconnect'), disconnect, 'btn small ghost')])
-    ]);
-    if (openSlots.has(slot)) d.open = true;
-    d.addEventListener('toggle', () => (d.open ? openSlots.add(slot) : openSlots.delete(slot)));
-    return d;
-  }
-  function renderSensorPanel() {
-    sensorPanel.innerHTML = '';
-    const st = sensors.status();
-    sensorPanel.append(el('summary', {}, t('Sensors')),
-      deviceSlot(st, { slot: 'power', name: st.powerSource === 'Power Source' ? t('Power Source') : st.powerSource, connectLabel: t('Connect Trainer'),
-        connect: () => sensors.connectPower(), disconnect: () => sensors.disconnectPower(),
-        extra: st.controllable ? t('The app sets the resistance.') : t('You set the resistance on the bike.') }),
-      deviceSlot(st, { slot: 'hr', name: st.hrSource === 'Heart Rate' ? t('Heart Rate') : st.hrSource, connectLabel: t('Connect heart rate'),
-        connect: () => sensors.connectHeartRate(), disconnect: () => sensors.disconnectHeartRate() }));
-    if (sensors.simulatorActive) {
-      sensorPanel.append(
-        div({ class: 'sensor-row sim-target' }, [el('span', {}, sensors.simulator.mode === 'auto' ? t('Simulator (auto)') : t('Simulator (manual)')),
-          el('strong', { id: 'sim-target' }, `${sensors.simulator.targetWatts} W`)]),
-        div({ class: 'sensor-buttons' }, [
-          btn('−25 W', () => sensors.setSimulatorTarget(sensors.simulator.targetWatts - 25), 'btn small ghost'),
-          btn('+25 W', () => sensors.setSimulatorTarget(sensors.simulator.targetWatts + 25), 'btn small ghost'),
-          btn(sensors.simulator.mode === 'manual' ? t('Vary the watts by itself') : t('Hold steady watts'), () => sensors.startSimulator(sensors.simulator.mode === 'manual' ? 'auto' : 'manual'), 'btn small ghost')
-        ]));
-    } else if (!st.powerSource && !st.busy.power) {
-      sensorPanel.append(btn(t('Use Simulator'), () => sensors.startSimulator('manual'), 'btn small ghost'));
-    }
-    if (!st.bleSupported) sensorPanel.append(div({ class: 'warn small' }, t('This browser cannot connect to bikes. Use Chrome or Edge.')));
-  }
+  const devices = mode !== 'ride' ? null : ridePanel({ simulatorPart: (st) => {
+    if (sensors.simulatorActive) return [
+      div({ class: 'sensor-row sim-target' }, [el('span', {}, t('Practice watts')), el('strong', { id: 'sim-target' }, `${sensors.simulator.targetWatts} W`)]),
+      div({ class: 'sensor-buttons' }, [
+        btn('−25 W', () => sensors.setSimulatorTarget(sensors.simulator.targetWatts - 25), 'btn small ghost'),
+        btn('+25 W', () => sensors.setSimulatorTarget(sensors.simulator.targetWatts + 25), 'btn small ghost'),
+        btn(sensors.simulator.mode === 'manual' ? t('Vary the watts by itself') : t('Hold steady watts'), () => sensors.startSimulator(sensors.simulator.mode === 'manual' ? 'auto' : 'manual'), 'btn small ghost')
+      ])];
+    // practice never takes over a real ride
+    return !st.powerSource && !st.lost && (!session || session.practice || session.distance < 30) ? [btn(t('Practise without a bike'), () => sensors.startSimulator('manual'), 'btn small ghost')] : [];
+  } });
+  const renderSensorPanel = () => devices?.draw();
 
   function renderCamPanel() {
     camPanel.innerHTML = '';
@@ -242,7 +211,8 @@ export function renderRide(ctx) {
 
   function showSummary(sum) {
     release?.(); // the ride is over: sync may run
-    const u = s.settings.units;
+    const u = s.settings.units, practice = !sum.replay && session.practice;
+    const ideal = sum.replay ? replayActivity.ideal : practice ? null : idealDistance(session.samples, activePlayer());
     overlay.style.display = '';
     overlay.innerHTML = '';
     const isPB = !sum.replay && savedActivityId && getPB(route.id, reverse)?.id === savedActivityId;
@@ -250,11 +220,13 @@ export function renderRide(ctx) {
     const zMax = Math.max(1, ...zt);
     const zTotal = zt.reduce((a, b) => a + b, 0) || 1;
     const card = div({ class: 'summary-card' }, [
-      h(1, sum.replay ? t('Replay Finished') : t('Ride Complete')),
+      h(1, sum.replay ? t('Replay Finished') : practice ? t('Practice finished') : t('Ride Complete')),
+      practice ? div({ class: 'hint' }, t('Practice rides are not saved and do not count for best times.')) : null,
       isPB ? div({ class: 'pb-flash' }, t('★ NEW PERSONAL BEST ★')) : null,
       h(2, sum.routeName), sum.workoutName ? div({}, sum.workoutName) : null,
       div({ class: 'summary-grid' }, [
         stat(t('Distance'), formatString('distance', sum.distance, u)),
+        ideal ? stat(t('Ideal distance'), idealText(ideal, u).text) : null,
         stat(t('Time'), formatTime(sum.time)),
         stat(t('Avg Power'), formatString('power', sum.avgPower, u)),
         stat(t('Avg Speed'), formatString('speed', sum.avgSpeed, u)),
@@ -266,7 +238,8 @@ export function renderRide(ctx) {
         div({ class: 'zone-bar', title: t('{zone}: {time}', { zone: t(z.name), time: formatTime(zt[i]) }), style: { background: z.color, height: `${Math.max(3, (zt[i] / zMax) * 100)}%` } },
           [el('span', {}, `Z${z.z} ${Math.round((zt[i] / zTotal) * 100)}%`)]))) : null
     ]);
-    if (sum.ftpEstimate) {
+    if (ideal) card.querySelector('.summary-grid').after(div({ class: 'hint' }, t('Ideal distance: how far these watts would take you on a freshly waxed aero bike, on a flat smooth road with no wind.') + ` (${idealText(ideal, u).range})`));
+    if (sum.ftpEstimate && !practice) {
       const ftpBox = div({ class: 'ftp-estimate' }, [
         div({}, [t('Estimated FTP:'), ' ', el('strong', {}, `${sum.ftpEstimate} W`), ' ', el('span', { class: 'dim' }, t('(currently {ftp} W)', { ftp: sum.ftp }))]),
         btn(t('Set as my FTP'), (e) => { upsertPlayer({ ...activePlayer(), ftpW: sum.ftpEstimate }); e.target.textContent = t('FTP set to {ftp} W ✓', { ftp: sum.ftpEstimate }); e.target.disabled = true; }, 'btn small')
@@ -331,6 +304,7 @@ export function renderRide(ctx) {
       const tgt = document.getElementById('sim-target');
       if (tgt) tgt.textContent = `${sensors.simulator.targetWatts} W`;
     }
+    practiceBadge.style.display = mode === 'ride' && session.practice ? '' : 'none';
     if (pauseBtn) pauseBtn.textContent = telem.paused ? t('▶ Resume') : t('⏸ Pause');
 
     if (stopBtn) { const label = telem.hold ? t('Go') : t('Stop'); if (stopBtn.textContent !== label) stopBtn.textContent = label; }
@@ -369,7 +343,7 @@ export function renderRide(ctx) {
   // records the activity. Closing or reloading the tab never runs cleanup at
   // all, though, so the whole ride would vanish — hence the unload guards, plus
   // the periodic autosave for the cases nothing can intercept (a crash).
-  const rideInProgress = () => mode === 'ride' && session && !session.finished && session.distance >= 30;
+  const rideInProgress = () => mode === 'ride' && session && !session.finished && !session.practice && session.distance >= 30;
 
   const onBeforeUnload = (e) => {
     if (!rideInProgress()) return;
@@ -456,7 +430,7 @@ export function renderRide(ctx) {
 
     if (mode === 'ride' && (!sensors.powerSource || ctx.params.practice)) {
       sensors.startSimulator('manual');
-      flashBanner(workout ? t('Simulator on. It follows the workout.') : t('Simulator on. Use the up and down keys, or connect your trainer.'), 6000);
+      flashBanner(workout ? t('Simulator on. It follows the workout.') : t('Practice, without a bike. Change the watts with the up and down keys.'), 6000);
     } else if (mode === 'ride') {
       ghostsReady.then(() => {
         const g = ghosts.find((x) => x.want === ghostKinds()[0]);
@@ -467,16 +441,22 @@ export function renderRide(ctx) {
 
     renderControls();
     renderCamPanel();
-    if (mode === 'ride') renderSensorPanel();
+    if (devices) { devicesHost.append(devices.root); renderSensorPanel(); }
     world.resize();
     minimap.setProfile(session.profile, rider.mapIconColor, session.type);
   });
 
+  let wasLost = false;
   let hadBike = !!sensors.powerSource && !sensors.simulatorActive;
   const unsub = sensors.onStatus((st) => {
     if (mode !== 'ride') return;
     const bike = !!st.powerSource && !st.simulator;
-    if (bike && !hadBike) flashBanner(t('{name}: connected', { name: st.powerSource }), 2500); // replaces "connect your trainer"
+    if (bike && !hadBike) {
+      if (session?.practice && !session.finished) { session.restart(); flashBanner(t('{name} connected. Your ride starts now, from zero.', { name: st.powerSource }), 4000); }
+      else flashBanner(t('{name}: connected', { name: st.powerSource }), 2500);
+    }
+    if (st.lost && !wasLost) flashBanner(t('Lost the connection to your bike. Trying to get it back...'), 5000);
+    wasLost = st.lost;
     hadBike = bike;
     renderSensorPanel();
   });
@@ -493,6 +473,7 @@ export function renderRide(ctx) {
     try { wakeLock?.release(); } catch {}
     release?.();
     unsub();
+    devices?.destroy();
     if (session) session.stop();
     sensors.stopSimulator();
     audio?.stop();

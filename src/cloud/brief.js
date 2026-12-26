@@ -12,7 +12,7 @@
 // All numbers are SI (seconds, metres, m/s, watts, kJ) unless the key says
 // otherwise. Same content in BRIEF.md (for reading) and brief.json (for code).
 
-import { pbForRoute, activityStats } from '../game/activity.js';
+import { pbForRoute, activityStats, isPractice } from '../game/activity.js';
 
 export const COWORK_APP = 'blackmirrorbikeride';
 const DAY = 86400000;
@@ -65,7 +65,7 @@ function totals(list, ftp) {
 }
 
 const sortedActivities = (state) => (state.activities || [])
-  .filter((a) => a && a.date && Number.isFinite(Date.parse(a.date)))
+  .filter((a) => a && !isPractice(a) && a.date && Number.isFinite(Date.parse(a.date)))
   .sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
 
 // One ride as the brief and the coach channel describe it. `acts` is the whole
@@ -75,7 +75,7 @@ export function rideRow(a, acts, ftp) {
   const same = acts.filter((x) => x.routeId === a.routeId && !!x.reverse === !!a.reverse);
   return {
     id: a.id, date: a.date, route: a.routeName, reverse: !!a.reverse, source: a.source || null, workout: a.workoutName || null,
-    durationS: round(a.durationS), lapTimeS: round(a.lapTimeS), distanceM: round(a.distanceM), ascentM: round(a.ascentM),
+    durationS: round(a.durationS), lapTimeS: round(a.lapTimeS), distanceM: round(a.distanceM), idealDistanceM: a.ideal ? { low: a.ideal.lo, likely: a.ideal.mid, high: a.ideal.hi } : null, ascentM: round(a.ascentM),
     avgPower: round(a.avgPower), normPower: round(st.normPower), maxPower: round(st.maxPower), avgSpeedMs: round(a.avgSpeed, 2),
     avgHr: round(st.avgHr), kJ: round((a.energyJ || 0) / 1000), tss: round(tssOf(a, ftp)),
     pb: pbForRoute(acts, a.routeId, a.reverse)?.id === a.id, firstRide: same.length === 1,
@@ -171,8 +171,6 @@ export function buildBrief(state, now = Date.now()) {
   if (!acts.length) gaps.push('No recorded rides yet.');
   else if (consistency.daysSinceLastRide >= 14) gaps.push(`No ride in the last ${consistency.daysSinceLastRide} days.`);
   if (last28.length && last28.every((a) => activityStats(a).avgHr == null)) gaps.push('No heart-rate data in the last 28 days (no HR strap paired).');
-  const simRides = last28.filter((a) => /^Simulator/i.test(a.source || '')).length;
-  if (last28.length && simRides) gaps.push(`${simRides} of ${last28.length} rides in the last 28 days used the keyboard simulator, not a real power source.`);
   if (last28.length && last28.some((a) => !a.source)) gaps.push('Some older rides predate power-source tracking (sensor vs simulator unknown).');
   if (!lastTest) gaps.push(ftp === DEFAULT_FTP ? `FTP is the app default (${DEFAULT_FTP} W) — never tested or set; zones and TSS are only as good as that.` : 'FTP was set by hand, never tested in-app.');
   else if (age(lastTest) > 42) gaps.push(`Last FTP test was ${Math.floor(age(lastTest))} days ago.`);
@@ -265,13 +263,13 @@ export const COACH_INSTRUCTIONS = `# Black Mirror Bike Ride — coach channel
 
 Start with \`BRIEF.md\` (one page: totals, trend, last ride, consistency, routes & PBs, workouts,
 zones, FTP, data gaps). Then read \`coach/request.json\`: \`payload.rider\` is the human (weight, FTP)
-and \`payload.rides\` the last 40 rides — route, date, source (real trainer vs simulator), workout,
+and \`payload.rides\` the last 40 rides — route, date, source (the bike), workout, idealDistanceM (metres the same watts would cover on an ideal flat course),
 duration s, lap s, distance m, ascent m, avg / normalized / max power W, avg speed m/s, avg HR, kJ,
 TSS, time-in-zone s (Z1–Z7), FTP test result, personal-best flag. Write \`coach/reply.json\`:
 
 \`\`\`json
 { "requestHash": "<copy the request's requestHash verbatim>",
-  "reply": "<short, specific training notes in markdown: what the numbers say is improving, one or two rides from the list worth repeating and why, a realistic week. Encouraging, no lectures. Treat simulator rides as practice, not fitness data.>" }
+  "reply": "<short, specific training notes in markdown: what the numbers say is improving, one or two rides from the list worth repeating and why, a realistic week. Encouraging, no lectures.>" }
 \`\`\`
 
 If you cannot answer, write \`coach/reply-error.json\` containing \`{ "reason": "..." }\` instead.
@@ -314,7 +312,6 @@ Grade each ride A–F on this rubric:
 - **Pacing**: an even effort, or a hard start that fell away?
 - **Load**: is the TSS sensible against the last two weeks in \`history\`?
 - **Progress**: better or worse than comparable rides (same route, same workout)?
-A simulator ride (source contains "Simulator") is practice: grade the pacing only and say so.
 
 Write \`ride-review/reply.json\`:
 

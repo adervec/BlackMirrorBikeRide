@@ -231,6 +231,14 @@ export function formatString(type, baseValue, prefs, override = null) {
   return f.symbol ? `${f.value} ${f.symbol}` : f.value;
 }
 
+// "34.0 km (33.1 to 35.0)"
+// { text: '34.0 km', range: '33.1 to 35.0 km' }
+export function idealText(ideal, prefs) {
+  const f = (m) => { const x = format('distance', m, prefs); return x.symbol === 'km' || x.symbol === 'mi' ? { ...x, value: Number(x.value).toFixed(1) } : x; };
+  const mid = f(ideal.mid);
+  return { text: `${mid.value} ${mid.symbol}`, range: t('{low} to {high} {unit}', { unit: mid.symbol, low: f(ideal.lo).value, high: f(ideal.hi).value }) };
+}
+
 // Time is special: stored as seconds, displayed hh:mm:ss.
 export function formatTime(seconds) {
   if (seconds === null || seconds === undefined || !Number.isFinite(seconds)) return '—';

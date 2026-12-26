@@ -1,4 +1,4 @@
-import { div, h, el, field, select, numberInput, textInput, colorInput, btn, screen } from './dom.js';
+import { div, h, el, field, select, numberInput, textInput, colorInput, btn, screen, checkbox } from './dom.js';
 import {
   getState, save, activePlayer, setActivePlayer, upsertPlayer, deletePlayer,
   activeRider, setActiveRider, upsertRider, deleteRider,
@@ -12,7 +12,8 @@ import { FRAMES, WHEELS, TIRES, POSITIONS, VEHICLE_TYPES, computeBikeSpec, makeB
 import { makeDecal } from '../profile/decals.js';
 import { computeCdA, totalMass } from '../physics/engine.js';
 import { GaragePreview } from '../world/garagePreview.js';
-import { t, num } from '../i18n.js';
+import { applyWeighIn, typedWeight } from '../profile/body.js';
+import { t, num, fmtDate } from '../i18n.js';
 
 const optObj = (obj) => Object.entries(obj).map(([value, v]) => ({ value, label: t(v.label) }));
 // Option lists whose English labels live in the profile modules (keys listed there).
@@ -61,6 +62,20 @@ export function renderGarage(ctx) {
   }
 
   // ---------------- PLAYERS ----------------
+  // Where the weight came from, a small trend, and the link to the scale.
+  function weighIns(p) {
+    const last = s.body.slice(-60), kg = last.map((d) => d.kg), lo = Math.min(...kg), span = Math.max(...kg) - lo || 1;
+    const line = last.map((d, i) => `${(i / Math.max(1, last.length - 1)) * 118 + 1},${27 - ((d.kg - lo) / span) * 24}`).join(' ');
+    return div({ class: 'weigh-ins' }, [
+      checkbox(t('This is me: use the weight from my scale'), !!p.isMe, (v) => { p.isMe = v; if (v) { p.weightDate = ''; applyWeighIn(p, s.body); } upsertPlayer(p); renderTab(); }),
+      p.isMe && !last.length ? div({ class: 'hint' }, t('No weigh-ins yet. They arrive through your cloud once you are signed in under Settings.')) : null,
+      p.isMe && last.length ? div({ class: 'row' }, [
+        el('span', { class: 'hint' }, p.weightFrom === 'scale' ? t('{kg} kg from your scale, {date}', { kg: num(p.weightKg, 1), date: fmtDate(p.weightDate + 'T00:00:00') }) : t('You typed this weight. A newer weigh-in will replace it.')),
+        last.length > 1 ? el('span', { html: `<svg class="spark" viewBox="0 0 120 30" aria-hidden="true"><polyline points="${line}" /></svg>` }) : null
+      ]) : null
+    ]);
+  }
+
   function playersTab() {
     const p = activePlayer();
     const bind = (k, parse = (v) => v) => (v) => { p[k] = parse(v); upsertPlayer(p); refreshSpec(); };
@@ -69,7 +84,8 @@ export function renderGarage(ctx) {
       div({ class: 'hint' }, t('The player pedals: weight & body size drive the physics. Separate from the in-game rider/avatar.')),
       field(t('Active player'), select(s.players.map((x) => ({ value: x.id, label: x.name })), s.activePlayerId, (id) => { setActivePlayer(id); renderTab(); })),
       field(t('Name'), textInput(p.name, bind('name'))),
-      field(t('Weight (kg)'), numberInput(p.weightKg, bind('weightKg', Number), { min: 30, max: 200, step: 0.5 })),
+      field(t('Weight (kg)'), numberInput(p.weightKg, (v) => { if (!(v > 0)) return; typedWeight(p, v); upsertPlayer(p); refreshSpec(); }, { min: 30, max: 200, step: 0.1 })),
+      weighIns(p),
       field(t('Height (cm)'), numberInput(p.heightCm, bind('heightCm', Number), { min: 120, max: 230 })),
       field(t('Age'), numberInput(p.age, bind('age', Number), { min: 10, max: 100 })),
       field(t('Shoulder width (cm)'), numberInput(p.shoulderWidthCm, bind('shoulderWidthCm', Number), { min: 30, max: 70 })),

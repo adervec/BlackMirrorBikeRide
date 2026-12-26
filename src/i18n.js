@@ -15,3 +15,5 @@ export const num = (n, digits = 0) => (af()?.fmt ? af().fmt.number(n, { min: dig
 export const signed = (n, digits = 1) => (n >= 0 ? '+' : '') + num(n, digits);
 export const fmtDate = (d) => (af()?.fmt ? af().fmt.date(d) : new Date(d).toLocaleDateString()); // iso-ok: only when font.js did not load
 export const fmtDateTime = (d) => (af()?.fmt ? af().fmt.dateTime(d) : new Date(d).toLocaleString()); // iso-ok: the same
+// The reader's calendar day, for storing: 2026-11-21.
+export const isoDay = (d) => { const x = new Date(d), p = (n) => String(n).padStart(2, '0'); return `${x.getFullYear()}-${p(x.getMonth() + 1)}-${p(x.getDate())}`; };

@@ -34,7 +34,8 @@ assert(sp.normPower > 200 && sp.normPower < 300 && sp.maxPower === 300 && sp.avg
 const acts = [
   ride({ daysAgo: 0.2, mins: 45, power: 230, lap: 2400, workoutName: 'Sweet Spot 3×12', zoneTime: [300, 600, 900, 800, 100, 0, 0] }), // today, PB on Loop
   ride({ daysAgo: 1.5, mins: 60, power: 190, lap: 2600 }),                                   // yesterday
-  ride({ daysAgo: 3, mins: 30, power: 150, hr: null, source: 'Simulator (manual)', route: 'Alp', id: 'r2' }),
+  ride({ daysAgo: 3, mins: 30, power: 150, hr: null, route: 'Alp', id: 'r2' }),
+  ride({ daysAgo: 0.1, mins: 60, power: 400, source: 'Simulator (manual)' }), // practice: must not show up anywhere
   ride({ daysAgo: 9, mins: 90, power: 180, lap: 2500 }),                                     // previous week
   ride({ daysAgo: 20, mins: 40, power: 210, workoutName: 'Ramp Test (FTP)', ftpEstimate: 236 }),
   ride({ daysAgo: 40, mins: 60, power: 170 })                                                 // outside 28 d
@@ -56,7 +57,7 @@ assert(b.recentPBs.length === 1 && b.recentPBs[0].lapTimeS === 2400, 'new PB thi
 assert(b.workouts.length === 2 && b.workouts.some((w) => w.ftpEstimate === 236), 'workouts in 28 days incl. the FTP test result');
 assert(b.zones7 && b.zones7.ridesWithZones === 1 && b.zones7.percentPerZone.reduce((a, c) => a + c, 0) >= 99, 'zone split from the ride that has zones');
 assert(b.ftp.lastTest && b.ftp.lastTest.applied === true, 'last FTP test found and marked applied');
-assert(b.meta.gaps.some((g) => /simulator/i.test(g)) && !b.meta.gaps.some((g) => /heart-rate/i.test(g)), `gaps flag the simulator ride but not HR (got: ${b.meta.gaps.join(' | ')})`);
+assert(!JSON.stringify(b).includes('Simulator') && !b.meta.gaps.some((g) => /heart-rate/i.test(g)), `practice rides are left out, and no HR gap (got: ${b.meta.gaps.join(' | ')})`);
 assert(b.anomalies.length === 0, 'no anomalies in sane data');
 assert(b.recent.length === 6 && b.recent[0].normPower === 230 && b.recent[0].tss > 0, 'recent rows carry NP and TSS');
 
@@ -76,7 +77,7 @@ for (const h of ['# Black Mirror Bike Ride — brief data', '## Data gaps', '## 
 assert(!/undefined|NaN|\[object/.test(md), 'markdown leaks no placeholders');
 assert(/\| 2026-11-08 \d\d:\d\d \| Loop/.test(md), 'ride timestamps render as local YYYY-MM-DD HH:MM');
 assert(!/undefined|NaN|\[object/.test(briefMarkdown(empty)), 'empty-history markdown leaks no placeholders');
-assert(md.includes('★ PB') && md.includes('Sweet Spot 3×12') && md.includes('Simulator'), 'markdown mentions the PB, the workout and the simulator source');
+assert(md.includes('★ PB') && md.includes('Sweet Spot 3×12') && !md.includes('Simulator'), 'markdown mentions the PB and the workout, never practice');
 
 // ---- folder file set ----
 const files = coworkFiles(state, now);

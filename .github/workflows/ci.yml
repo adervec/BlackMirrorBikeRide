@@ -59,6 +59,10 @@ jobs:
       - name: Bundled route library
         run: node scripts/routestest.mjs
 
+      - name: Devices, ideal distance and practice rides
+
+        run: node scripts/devicetest.mjs && node scripts/idealtest.mjs
+
       - name: Workouts, zones, climbs, TCX, FTMS
         run: node scripts/trainingtest.mjs
 

@@ -11,10 +11,12 @@
 //   hr heart rate bpm (or null)
 //   c  cadence rpm (or null)
 
+import { idealDistance } from './ideal.js';
+
 let _id = 0;
 export const uid = () => `act-${Date.now().toString(36)}-${(_id++).toString(36)}`;
 
-export function createActivity({ route, reverse, samples, summary, total, source = null, workoutName = null, laps = null, marks = null, lapLen = null, id = null }) {
+export function createActivity({ route, reverse, samples, summary, total, source = null, workoutName = null, laps = null, marks = null, lapLen = null, id = null, player = null, sources = null }) {
   const stats = statsFromSamples(samples);
   const best = bestLap(laps || [], !!reverse);
   return {
@@ -36,16 +38,21 @@ export function createActivity({ route, reverse, samples, summary, total, source
     marks: marks?.length ? marks : undefined, // laps marked by hand: [{ t0, t1, d0, d1 }]
     lapTimeS: laps ? (best ? best.t1 - best.t0 : null) : lapTime(samples, total), // best full lap
     // context a brief wants without re-deriving it
-    source,                             // 'Simulator (manual)' or the trainer's name
+    source,                             // the name of what gave the watts
+    sources: sources && Object.keys(sources).length ? sources : undefined, // reading -> device
     workoutName,
     zoneTime: Array.isArray(summary.zoneTime) ? summary.zoneTime.map((z) => Math.round(z)) : null,
     ftpEstimate: summary.ftpEstimate || null,
     normPower: stats.normPower,
     maxPower: stats.maxPower,
     avgHr: stats.avgHr,
+    weightKg: player?.weightKg, heightCm: player?.heightCm, // as on the day, so later weigh-ins never change this ride
+    ideal: player ? idealDistance(samples, player) || undefined : undefined,
     samples
   };
 }
+// Ridden on the simulator: practice, never a best time or a ghost.
+export const isPractice = (a) => /^Simulator/.test(a?.source || '');
 
 // ---- laps -------------------------------------------------------------------
 export function bestLap(laps, reverse) {
@@ -192,7 +199,7 @@ export function sampleAtTime(samples, t) {
 // compare like with like: the same lap length and the same version of the
 // course. Without `lap` ({ len, v }) the newest ride's own kind of lap is used.
 export function pbForRoute(activities, routeId, reverse, lap = null) {
-  const all = (activities || []).filter((a) => a.routeId === routeId && !!a.reverse === !!reverse && a.lapTimeS != null);
+  const all = (activities || []).filter((a) => a.routeId === routeId && !!a.reverse === !!reverse && a.lapTimeS != null && !isPractice(a));
   if (!all.length) return null;
   const kind = lap || lapKind(all.reduce((n, a) => (Date.parse(a.date) > Date.parse(n.date) ? a : n)));
   const cands = all.filter((a) => sameLap(a, kind));
@@ -218,7 +225,7 @@ const localDay = (ms) => { const d = new Date(ms); return new Date(d.getFullYear
 // ride inside 90 days falls back to the all-time best and says so (`kind`).
 export function ghostFromHistory(activities, kind, routeId, reverse, lap, now = Date.now()) {
   const rides = (activities || [])
-    .filter((a) => a.routeId === routeId && sameLap(a, lap) && !/^Simulator/.test(a.source || ''))
+    .filter((a) => a.routeId === routeId && sameLap(a, lap) && !isPractice(a))
     .map((a) => ({ a, at: Date.parse(a.date), best: bestLap(lapsOf(a), reverse) }))
     .filter((r) => r.best);
   if (!rides.length) return null;

@@ -10,9 +10,11 @@ import { defaultBike } from './profile/garage.js';
 import { defaultRider } from './profile/customize.js';
 import { defaultDecalLibrary } from './profile/decals.js';
 import { sampleRoutes } from './routes/sampleRoutes.js';
-import { pbForRoute, lapKind, repairLapDistance } from './game/activity.js';
+import { pbForRoute, lapKind, repairLapDistance, isPractice } from './game/activity.js';
 import { lapLength } from './routes/course.js';
 import { DEFAULT_QUALITY } from './world/quality.js';
+import { idealDistance, IDEAL_V } from './game/ideal.js';
+import { applyWeighIn, weightOn } from './profile/body.js';
 import { KINDS, DAY, TRASH_DAYS, mergeSyncable, upgradeV1, markOld, fade } from './cloud/merge.js';
 
 const MAX_ACTIVITIES = 200; // only where the ride database cannot open (see openRides)
@@ -44,9 +46,13 @@ function freshState() {
       autoPause: true,        // stop the clock when a real trainer goes quiet at a standstill
       audio: { enabled: true, volume: 0.5 },
       dismissedRouteIds: [],  // bundled routes the user deleted; never re-merged
-      sync: { auto: false, lastAt: 0 }
+      sync: { auto: false, lastAt: 0 },
+      autoPair: true,         // look for this computer's devices at launch
+      sources: {}             // reading -> slot, where the reader chose one
     },
     deleted: {},              // kind -> [{ ...record, deleted: true, updatedAt }], kept so a deletion syncs and can be undone
+    devices: [],              // bikes and sensors this computer has used: { slot, id, name, alias, maker, model, battery, lastSeen }
+    body: [],                 // weigh-ins read from shared-body.json; stays on this device
     stamps: {}                // when each synced setting last changed
   };
 }
@@ -178,7 +184,7 @@ function persist() {
 
 export function getState() { return state; }
 // Back to the defaults for everything except the rides.
-export function resetState() { const { activities, deleted } = state; state = { ...freshState(), activities, deleted }; save(); return state; }
+export function resetState() { const { activities, deleted, devices, body } = state; state = { ...freshState(), activities, deleted, devices, body }; save(); return state; }
 
 // ---- the ride database (rideStore.js) ----
 // Moves rides out of localStorage the first time, and only lets go of the old
@@ -203,6 +209,37 @@ export async function openRides(opened) {
     persist();
     return true;
   } catch (err) { console.warn('Ride database unavailable:', err); return false; }
+}
+// Rides from the simulator are practice. Older versions saved them, so they go
+// to the trash (30 days) unless the reader brought them back. Returns how many.
+export function sweepPractice() {
+  const list = state.activities.filter((a) => isPractice(a) && !a.kept);
+  for (const a of list) deleteActivity(a.id);
+  return list.length;
+}
+// Work out the ideal distance of rides that lack it, a few at a time.
+export async function fillIdeal() {
+  let done = 0;
+  for (const { id } of [...state.activities]) {
+    const a = getActivity(id);
+    if (!a || a.ideal?.v === IDEAL_V || isPractice(a)) continue;
+    const samples = await samplesOf(id); if (!samples) continue;
+    const player = activePlayer(), w = weightOn(a, player, state.body);
+    const ideal = idealDistance(samples, { weightKg: w.kg, heightCm: a.heightCm || player.heightCm });
+    if (!ideal) continue;
+    a.ideal = w.est ? { ...ideal, est: true } : ideal;
+    await store?.put([a]);
+    if (++done % 5 === 0) await new Promise((r) => setTimeout(r)); // let the screen breathe
+  }
+  if (done) persist();
+  return done;
+}
+// New weigh-ins from the shared file (cloud/sync.js reads it).
+export function setBody(body) {
+  if (JSON.stringify(body) === JSON.stringify(state.body)) return;
+  state.body = body;
+  for (const p of state.players) applyWeighIn(p, body);
+  save();
 }
 export const rideStoreOpen = () => !!store;
 const byDate = (list) => list.sort((x, y) => (Date.parse(y.date) || 0) - (Date.parse(x.date) || 0));
@@ -354,7 +391,7 @@ export function restore(kind, id) {
   state.deleted[kind] = state.deleted[kind].filter((x) => x !== d);
   const { deleted, ...r } = d;
   if (kind === 'activities') {
-    r.updatedAt = Date.now();
+    r.updatedAt = Date.now(); r.kept = true;
     state.activities = byDate([...state.activities, r]);
     store?.put([r]); persist(); onChange?.();
   } else { listOf(state, kind).push(r); save(); }
@@ -460,6 +497,18 @@ export function deleteWorkout(id) { state.workouts = state.workouts.filter((w) =
 // ---- custom skyboxes ----
 export function addCustomSkybox(sky) { state.customSkyboxes.push(sky); save(); }
 export function deleteCustomSkybox(id) { state.customSkyboxes = state.customSkyboxes.filter((s) => s.id !== id); save(); }
+
+// ---- devices this computer knows (never synced: another computer has its own) ----
+// Returns the reader's own name for it, if any.
+export function rememberDevice(info) {
+  const d = state.devices.find((x) => x.slot === info.slot && (x.id === info.id || x.name === info.name));
+  const seen = { ...info, lastSeen: Date.now() };
+  if (d) Object.assign(d, seen); else state.devices.push(seen);
+  persist();
+  return d?.alias || null;
+}
+export function renameDevice(d, alias) { d.alias = alias || undefined; persist(); }
+export function forgetDevice(d) { state.devices = state.devices.filter((x) => x !== d); persist(); return () => { state.devices.push(d); persist(); }; }
 
 state = load();
 base = snapshot();

@@ -1,3 +1,4 @@
+import { trashButton } from './trash.js';
 import { div, el, btn, screen, table, select, field, toast } from './dom.js';
 import { getState, activePlayer, addWorkout, deleteWorkout, restore } from '../state.js';
 import { BUILTIN_WORKOUTS, parseZwo, totalDuration, avgIntensity } from '../game/workouts.js';
@@ -47,7 +48,7 @@ export function renderWorkouts(ctx) {
       div({ class: 'hint' }, t('Targets scale from your FTP ({ftp} W — set it under Garage & Rider → Player). On an FTMS smart trainer the target is held in ERG mode; on a read-only trainer it shows on the HUD, and the simulator follows it.', { ftp }))
     ]),
     table(COLS, all, { empty: t('No workouts.') }),
-    div({ class: 'row' }, [btn(t('⤓ Import .zwo'), () => fileInput.click(), 'btn ghost'), fileInput]),
+    div({ class: 'row' }, [btn(t('⤓ Import .zwo'), () => fileInput.click(), 'btn ghost'), fileInput, trashButton('workouts', (d) => d.name, () => ctx.router.go('workouts', { routeId }))]),
     div({ class: 'hint' }, t('Zwift workout files import as-is: warm-ups, ramps, intervals, free-ride blocks and text cues. In the ride, [ and ] change intensity by 5% and N skips a block. Finish a test and the summary offers to set your FTP.'))
   ]);
 }

@@ -1,3 +1,4 @@
+import { trashButton } from './trash.js';
 import { div, el, btn, screen, table, sheet, toast } from './dom.js';
 import { getState, save, undeleteRoute, deleteRoute, upsertRoute, getPB, activityCountForRoute } from '../state.js';
 import { courseType, endsMeet, lapLength } from '../routes/course.js';
@@ -117,6 +118,7 @@ export function renderRoutes(ctx) {
       btn(t('Import a GPX file'), () => ctx.router.go('real'), 'btn ghost'),
       btn(t('Import from file'), () => fileInput.click(), 'btn ghost'),
       s.routes.length ? btn(t('Save all to a file'), () => exportAllRoutes(s.routes), 'btn ghost') : null,
+      trashButton('routes', (d) => d.name, () => ctx.router.go('routes')),
       fileInput
     ]),
     div({ class: 'hint' }, t('Your routes are kept in this browser. Save them to a file to back them up or share them.'))

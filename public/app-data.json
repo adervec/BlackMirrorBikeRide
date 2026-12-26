@@ -1,5 +1,5 @@
 {
-  "schema": 3,
+  "schema": 4,
   "localStorage": ["bmbr.state.v1", "bmbr.ride.inprogress", "bmbr-coach-reply"],
   "indexedDB": ["bmbr"],
   "drive": ["bmbr-doc.json", "bmbr-ride-*", "bmbr-sync.json"],

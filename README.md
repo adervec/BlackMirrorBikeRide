@@ -34,9 +34,18 @@ npm run dev      # opens http://localhost:5173 in your browser
 > Use **Chrome or Edge** for real sensors — Web Bluetooth isn't in Firefox/Safari.
 > `localhost` counts as a secure context, so pairing works in dev with no HTTPS setup.
 
-**No trainer handy?** Every ride auto-starts a **sensor simulator**. Pedal with the
-**▲ / ▼** keys (target watts), or switch it to auto mode. Click *Connect Trainer* /
-*Connect HR* any time to use real hardware.
+**No bike connected?** The ride starts as practice, with watts you set with the **▲ / ▼** keys.
+Practice is never saved and never counts as a best time. Connect a bike at any moment and a real
+ride starts from zero.
+
+**Devices.** The Devices screen holds a bike or trainer, a power meter, a cadence sensor and a heart
+rate strap or watch, all at once, and names what gives each number. A device that drops out is taken
+back by itself. To have your devices found when the app opens, Chrome needs
+`chrome://flags/#enable-web-bluetooth-new-permissions-backend` switched on; without it, each device
+takes one tap.
+
+**Ideal distance.** Every ride shows how far the same watts would go on a freshly waxed aero bike, on
+a flat smooth road with no wind, with a likely range (`src/game/ideal.js`).
 
 ### Install it (PWA)
 
@@ -130,7 +139,7 @@ npm run build                # production build / import-resolution check
 ```
 src/
   state.js                 persistent app state (localStorage)
-  sensors/                 ble.js (Web Bluetooth) · simulator.js · sensorManager.js
+  sensors/                 ble.js (Web Bluetooth), models.js (makers), sensorManager.js (four slots, reconnecting, launch search), simulator.js
   physics/                 engine.js (power→motion) · surfaces.js (Crr per material)
   profile/                 rider.js (biometrics→aero) · garage.js (bike build) · customize.js
   routes/                  virtualRoute.js · gpx.js · geo.js · biomes.js · skyboxes.js · bundled.js

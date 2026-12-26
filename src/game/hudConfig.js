@@ -8,7 +8,7 @@
 //   'text'  -> raw string (e.g. surface name)
 
 // Labels stay English here (translations load after import); hud.js translates them when shown.
-// i18n-keys: Power | Power (3s) | Avg Power | Norm. Power | Max Power | Speed | Avg Speed | Max Speed | Cadence | Heart Rate | Distance | Dist. Remaining | Elapsed | Time Left (est) | Gradient | Altitude | Ascent | Descent | Energy | Surface | Air Temp | Progress | Next Turn | Target | Workout | Zone | Lap | Lap Time | Lap Distance | Last Lap | Best Lap
+// i18n-keys: Power | Power (3s) | Avg Power | Norm. Power | Max Power | Speed | Avg Speed | Max Speed | Cadence | Heart Rate | Distance | Ideal distance | Dist. Remaining | Elapsed | Time Left (est) | Gradient | Altitude | Ascent | Descent | Energy | Surface | Air Temp | Progress | Next Turn | Target | Workout | Zone | Lap | Lap Time | Lap Distance | Last Lap | Best Lap
 export const READINGS = {
   power:           { label: 'Power',          type: 'power',       field: 'power' },
   power3s:         { label: 'Power (3s)',      type: 'power',       field: 'power3s' },
@@ -22,6 +22,7 @@ export const READINGS = {
   cadence:         { label: 'Cadence',         type: 'cadence',     field: 'cadence' },
   heartRate:       { label: 'Heart Rate',      type: 'heartRate',   field: 'heartRate' },
   distance:        { label: 'Distance',        type: 'distance',    field: 'distance' },
+  idealDistance:   { label: 'Ideal distance',  type: 'distance',    field: 'idealDistance' },
   distanceRemaining:{ label: 'Dist. Remaining', type: 'distance',   field: 'distanceRemaining' },
   time:            { label: 'Elapsed',         type: 'time',        field: 'time' },
   timeRemaining:   { label: 'Time Left (est)', type: 'time',        field: 'timeRemaining' },
@@ -53,6 +54,7 @@ export const DEFAULT_HUD_LAYOUT = [
   { id: 'cadence',           visible: true,  unit: null },
   { id: 'heartRate',         visible: true,  unit: null },
   { id: 'distance',          visible: true,  unit: null },
+  { id: 'idealDistance',     visible: true,  unit: null },
   { id: 'distanceRemaining', visible: true,  unit: null },
   { id: 'time',              visible: true,  unit: null },
   { id: 'timeRemaining',     visible: true,  unit: null },
