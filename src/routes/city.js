@@ -2,10 +2,15 @@
 // junctions, buildings, water, trees and the height of the ground. In free ride
 // there is no course: the road ahead is laid a few streets at a time and laid
 // again whenever the rider picks another way (Roam).
+// i18n-keys: Grand Station | Seaside Promenade | Glass Tunnel | World’s Fair | Velodrome | Night Quarter | Lighthouse | Lavender Hill | Clockwork Works | Cave Railway | Bridal Falls | Observatory | Sky Bridge | Mushroom Isle | Chess Isle | Mirror Isle | Station Avenue | Glass Road | Bay Road | East Shore | Velodrome Lane | Cypress Road | Vineyard Road | Sunflower Road | Orchard Road | Mill Road | Mountain Road | Long Climb | Sky Road
 // Places are [x, z, y] in metres, x to the east and z to the south.
 import { profileAt } from './virtualRoute.js';
+import { t } from '../i18n.js';
 
-export const CITIES = { newyork: { name: 'New York', v: 1, skybox: 'golden-hour' } };
+export const CITIES = {
+  newyork: { name: 'New York', v: 1, skybox: 'golden-hour' },
+  mirror: { name: 'Mirror Island', v: 1, skybox: 'golden-hour', made: true, start: { x: 40, z: 900 } } // invented: scripts/make-island.mjs
+};
 export const freeId = (city) => 'city~' + city;
 export const freeRoute = (id) => { const c = /^city~(\w+)$/.exec(id || '')?.[1], o = CITIES[c]; return o && { id, name: o.name, type: 'real', course: 'free', city: c, skybox: o.skybox, airDensity: 1.22, bundled: true, segments: [{ surface: 'asphalt', gradient: 0, length: 1000, biome: 'urban', turn: 0 }] }; };
 
@@ -37,12 +42,13 @@ function rounded(p, times = 2) {
 }
 
 export function decode(raw) {
+  const said = raw.kind === 'island' ? (k) => k && t(k) : (k) => k; // real names stay as they are, invented ones are in the reader's language
   const nodes = Array.from({ length: raw.nodes }, () => ({ at: null, out: [] }));
-  const edges = raw.edges.map(([name, a, b, wide, park, p, air], id) => {
+  const edges = raw.edges.map(([name, a, b, wide, park, p, air, spans, door], id) => {
     const rough = unpack(p, 3), high = air.map((i) => rough[i]), pts = rounded(rough), s = [0]; for (let i = 1; i < pts.length; i++) s.push(s[i - 1] + gap(pts[i - 1], pts[i]));
     nodes[a].at = pts[0]; nodes[b].at = pts[pts.length - 1];
     nodes[a].out.push({ e: id, d: 1, to: b, heading: heading(pts, 1) }); nodes[b].out.push({ e: id, d: -1, to: a, heading: heading(pts, -1) });
-    return { id, name, a, b, wide: wide / 10, park: !!park, pts, s, len: s[s.length - 1], air: pts.map((q) => high.some((h) => gap(h, q) < 8)) };
+    return { id, get name() { return said(name); }, a, b, wide: wide / 10, park: !!park, pts, s, len: door ? 0.1 : s[s.length - 1], door: !!door, spans: spans || [[Infinity, park ? 'park' : 'urban', 'asphalt']], air: pts.map((q) => high.some((h) => gap(h, q) < 8)) };
   });
   const D = raw.dem, high = []; D.d.reduce((v, d) => { high.push((v + d) / 5); return v + d; }, 0);
   const dem = (x, z) => {
@@ -50,16 +56,18 @@ export function decode(raw) {
     return (high[k] * (1 - a) + high[k + 1] * a) * (1 - b) + (high[k + D.w] * (1 - a) + high[k + D.w + 1] * a) * b;
   };
   const xs = nodes.map((n) => n.at[0]), zs = nodes.map((n) => n.at[1]), ys = nodes.map((n) => n.at[2]);
-  return { id: raw.id, name: raw.name, credit: raw.credit, raw, nodes, edges, dem, places: raw.places.map(([name, x, z]) => ({ name, x, z })),
+  return { id: raw.id, name: raw.name, credit: raw.credit, made: raw.kind === 'island', raw, nodes, edges, dem, places: raw.places.map(([name, x, z]) => ({ get name() { return said(name); }, key: name, x, z })), // key: its name in English, whatever it is shown as
     bounds: { minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs), minY: Math.min(...ys), maxY: Math.max(...ys) } };
 }
+// What a street is at a distance along it: [up to, biome, surface, built].
+export const spanAt = (e, at) => e.spans.find((x) => at <= x[0] + 0.5) || e.spans[e.spans.length - 1];
 // Which way a street sets off, measured a little way in so a kink at the corner does not decide.
 function heading(pts, d) { const p = d > 0 ? pts : [...pts].reverse(); let i = 1; while (i < p.length - 1 && gap(p[0], p[i]) < 14) i++; return dir(p[0], p[i]); }
 
 // The street nearest to a place: { e, at: metres along it }.
 export function nearest(city, x, z) {
   let best = null, d = Infinity;
-  for (const e of city.edges) e.pts.forEach((p, i) => { const q = gap(p, [x, z]); if (q < d) { d = q; best = { e: e.id, at: e.s[i] }; } });
+  for (const e of city.edges) if (!e.door) e.pts.forEach((p, i) => { const q = gap(p, [x, z]); if (q < d) { d = q; best = { e: e.id, at: e.s[i] }; } });
   return best;
 }
 // The shortest way over the streets from a node to another: [{ e, d }], or null. avoid: not back over this edge first.
@@ -79,7 +87,8 @@ export function way(city, from, to, avoid = -1) {
 }
 
 // A point at least every 5 m, so the bike's direction is right all the way along a straight.
-const dense = (list, step = 5) => list.flatMap((p, i) => { if (!i) return [p]; const a = list[i - 1], n = Math.ceil(gap(a, p) / step); return Array.from({ length: Math.max(1, n) }, (_, k) => mix(a, p, (k + 1) / Math.max(1, n))); });
+const leap = (a, b) => b[3] - a[3] < 0.05 && gap(a, b) > 20; // [x, z, y, distance]: a doorway between two places
+const dense = (list, step = 5) => list.flatMap((p, i) => { if (!i || leap(list[i - 1], p)) return [p]; const a = list[i - 1], n = Math.ceil(gap(a, p) / step); return Array.from({ length: Math.max(1, n) }, (_, k) => mix(a, p, (k + 1) / Math.max(1, n))); });
 const AHEAD = 700, CUT = 12;
 export class Roam {
   // start: { e, at, d }: a street, metres along it, and which way
@@ -90,12 +99,13 @@ export class Roam {
   }
 
   // ---- laying road
-  _add(x, z, y, more) {
+  _add(x, z, y, E, at, d = 1) {
     const P = this.profile.points, q = P[P.length - 1], s = q ? q.s + Math.hypot(x - q.x, z - q.z) : 0;
     if (q && s - q.s < 0.05) return;
     const h = q ? (q.in == null ? Math.atan2(z - q.z, x - q.x) : q.in + swing(q.in, Math.atan2(z - q.z, x - q.x))) : null; // the direction of this bit of road
     if (q) { q.gradient = (y - q.y) / (s - q.s); if (!q.turned) q.heading = q.in == null ? h : (q.in + h) / 2; }
-    P.push({ s, x, y, z, in: h, heading: h ?? 0, gradient: q?.gradient || 0, surfaceId: 'asphalt', biomeId: more.park ? 'park' : 'urban', leg: this.legs.length - 1, at: more.at });
+    const k = spanAt(E, at == null ? (d > 0 ? 0 : E.len) : d > 0 ? at : E.len - at);
+    P.push({ s, x, y, z, in: h, heading: h ?? 0, gradient: q?.gradient || 0, surfaceId: k[2], biomeId: k[1], built: k[3], leg: this.legs.length - 1, at });
     this.profile.totalLength = s;
   }
   // The part of a street between two distances, as seen by somebody riding it in direction d.
@@ -106,12 +116,18 @@ export class Roam {
   }
   _leg(e, d, from = null) {
     const E = this.city.edges[e], c = Math.min(CUT, E.len * 0.4), last = this.legs[this.legs.length - 1], node = this.city.nodes[d > 0 ? E.a : E.b].at, P = this.profile.points;
-    const body = this._body(e, d, from == null ? c : Math.max(0, Math.min(E.len - c - 1, from)), E.len - c);
-    this.legs.push({ e, d, to: d > 0 ? E.b : E.a });
-    if (last && from == null) { // round the corner
-      const a = P[P.length - 1], b = body[0], A = [a.x, a.z, a.y]; for (let i = 1; i < 8; i++) { const f = i / 8, [x, z, y] = mix(mix(A, node, f), mix(node, b, f), f); this._add(x, z, y, { park: E.park, at: null }); }
+    this.profile.rev = (this.profile.rev || 0) + 1;
+    if (E.door) { // through a doorway: the road goes on elsewhere, same height, same direction, no distance
+      const q = P[P.length - 1], [x, z, y] = d > 0 ? E.pts[E.pts.length - 1] : E.pts[0], k = spanAt(E, 0);
+      this.legs.push({ e, d, to: d > 0 ? E.b : E.a, end: P.length }); P.push({ ...q, x, y, z, in: null, turned: true, gap: true, surfaceId: k[2], biomeId: k[1], leg: this.legs.length - 1, at: null }); this.profile.gaps.push(q.s); return;
     }
-    for (const [x, z, y, at] of body) this._add(x, z, y, { park: E.park, at });
+    const sill = (n) => this.city.nodes[n].out.some((o) => this.city.edges[o.e].door), a0 = sill(d > 0 ? E.a : E.b) ? 0 : c, b0 = sill(d > 0 ? E.b : E.a) ? 0 : c; // right up to a doorway
+    const body = this._body(e, d, from == null ? a0 : Math.max(0, Math.min(E.len - c - 1, from)), E.len - b0);
+    this.legs.push({ e, d, to: d > 0 ? E.b : E.a });
+    if (last && from == null && a0) { // round the corner
+      const a = P[P.length - 1], b = body[0], A = [a.x, a.z, a.y]; for (let i = 1; i < 8; i++) { const f = i / 8, [x, z, y] = mix(mix(A, node, f), mix(node, b, f), f); this._add(x, z, y, E, null, d); }
+    }
+    for (const [x, z, y, at] of body) this._add(x, z, y, E, at, d);
     this.legs[this.legs.length - 1].end = P.length - 1; // the last point before the next corner
   }
   // Which leg a place on the road belongs to; a corner belongs to the street after it.
@@ -127,7 +143,9 @@ export class Roam {
     return all.sort((a, b) => a.turn - b.turn);
   }
   _auto(i) {
-    const exits = this._exits(i);
+    const exits = this._exits(i), l = this.legs[i];
+    // being led, but no way on without turning round first (a dead end, or a track with one way in): ask again from here
+    if (this.target && !this.plan?.length && !this.legs.slice(this._k || 0).some((q) => q.to === this.target.node)) this.plan = way(this.city, l.to, this.target.node, l.e);
     if (this.plan?.length) { const p = this.plan[0], x = exits.find((o) => o.e === p.e && o.d === p.d); if (x) { this.plan.shift(); return x; } this.plan = null; }
     if (this.surprise) { const worn = (o) => (this.ridden.get(o.e) || 0) + (this.legs.slice(i).some((l) => l.e === o.e) ? 1 : 0) + this.random() * 0.9; return exits.reduce((a, b) => (worn(b) < worn(a) ? b : a)); }
     return exits.find((o) => o.side === 'straight') || exits.reduce((a, b) => (Math.abs(b.turn) < Math.abs(a.turn) ? b : a));
@@ -138,16 +156,17 @@ export class Roam {
     for (let n = 0; n < 60 && this.profile.totalLength < pos + AHEAD; n++) { const x = this._auto(this.legs.length - 1); this._leg(x.e, x.d); }
   }
   _near(pos) { const p = this.profile.points[Math.min(this.profile.points.length - 1, this.legs[this._at(pos)].end)]; return p.s - pos < 40 && this.legs[this._at(pos)].to === this.target.node; }
-  _cutAfter(i) { this.profile.points.length = this.legs[i].end + 1; this.legs.length = i + 1; const P = this.profile.points; this.profile.totalLength = P[P.length - 1].s; }
+  _cutAfter(i) { this.profile.points.length = this.legs[i].end + 1; this.legs.length = i + 1; const P = this.profile.points; this.profile.totalLength = P[P.length - 1].s; this.profile.gaps = this.profile.gaps.filter((g, n) => P.some((p) => p.gap && p.s === g)); this.profile.rev++; }
 
   // ---- what the rider can do
   // The next junction: { dist, exits, taken } with taken the exit the road takes now.
   next(pos) {
-    const i = this._at(pos), dist = this.profile.points[this.legs[i].end].s - pos, exits = this._exits(i), n = this.legs[i + 1];
+    let i = this._at(pos), exits = this._exits(i); while (exits.length === 1 && exits[0].side !== 'back' && this.legs[i + 1]) exits = this._exits(++i); // where the road only goes on, there is nothing to choose
+    const dist = this.profile.points[this.legs[i].end].s - pos, n = this.legs[i + 1];
     return { dist: Math.max(0, dist), exits, taken: n && exits.find((o) => o.e === n.e && o.d === n.d), leg: i };
   }
   take(pos, exit) {
-    const i = this._at(pos); if (this.profile.points[this.legs[i].end].s - pos < 1) return false;
+    const i = this.next(pos).leg; if (this.profile.points[this.legs[i].end].s - pos < 1) return false;
     this.plan = null; this._cutAfter(i); this._leg(exit.e, exit.d); if (this.target) this._route(i + 1); this.grow(pos); return true;
   }
   // 'left' | 'right' | 'straight': at the next junction that has one, close enough to be meant.
@@ -163,7 +182,7 @@ export class Roam {
     const a = P[j - 1], b = P[j]; if (a.at == null || b.at == null || a.leg !== b.leg) return false;
     const i = this._at(pos), l = this.legs[i], E = this.city.edges[l.e], f = (pos - a.s) / (b.s - a.s || 1), off = a.at + (b.at - a.at) * f;
     const here = { ...b, s: pos, x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, z: a.z + (b.z - a.z) * f, heading: a.heading + (b.heading - a.heading) * f, turned: false };
-    P.length = j; if (pos - a.s < 0.05) P.pop(); P.push(here); this.legs.length = i + 1; l.end = P.length - 1;
+    this.profile.gaps = this.profile.gaps.filter((g) => g < pos); P.length = j; if (pos - a.s < 0.05) P.pop(); P.push(here); this.legs.length = i + 1; l.end = P.length - 1;
     P.push({ ...here, heading: here.heading + Math.PI, in: here.heading + Math.PI, turned: true, leg: i + 1 });
     this.plan = null; this._leg(l.e, -l.d, E.len - off); this._k = i + 1; if (this.target) this._route(i + 1); this.grow(pos); return true;
   }
@@ -187,7 +206,7 @@ export class Roam {
     const all = []; for (let i = K.at; i < P.length && P[i].s < pos; i++) all.push(P[i]); all.push(end); all.forEach((p, i) => { all[i] = [p.x, p.z, p.y, p.s]; });
     const out = K.out.length ? [...K.out] : [all[0]], base = K.at;
     for (let i = 1, from = 0; i < all.length; i++) {
-      const a = all[from], b = all[i + 1]; if (b && b[3] - a[3] < 400) { let off = 0; for (let k = from + 1; k <= i; k++) { const q = mix(a, b, (all[k][3] - a[3]) / (b[3] - a[3] || 1)); off = Math.max(off, gap(q, all[k]), Math.abs(q[2] - all[k][2])); } if (off < 0.25) continue; }
+      const a = all[from], b = all[i + 1]; if (b && b[3] - a[3] < 400 && !leap(all[i], b) && !leap(all[i - 1], all[i])) { let off = 0; for (let k = from + 1; k <= i; k++) { const q = mix(a, b, (all[k][3] - a[3]) / (b[3] - a[3] || 1)); off = Math.max(off, gap(q, all[k]), Math.abs(q[2] - all[k][2])); } if (off < 0.25) continue; }
       out.push(all[i]); from = i; if (i < all.length - 2) { K.out = [...out]; K.at = base + i; }
     }
     return pack(out);
@@ -196,12 +215,14 @@ export class Roam {
 }
 
 // ---- set courses in the same streets
-// A line [[x, z, y]] with where it runs through a park, as a route the rest of the app understands.
-export function lineRoute({ id, name, city, line, park = () => false, more = {} }) {
+// What a street is at a place: [biome, surface].
+export function kindAt(city, x, z) { const at = nearest(city, x, z), k = spanAt(city.edges[at.e], at.at); return [k[1], k[2]]; }
+// A line [[x, z, y]] with what it runs through, as a route the rest of the app understands.
+export function lineRoute({ id, name, city, line, kind = () => ['urban', 'asphalt'], more = {} }) {
   const segments = []; let from = 0, len = 0;
   for (let i = 1; i < line.length; i++) {
     len += gap(line[i - 1], line[i]); if (len < 60 && i < line.length - 1) continue;
-    const a = line[from], b = line[i], h = dir(line[from], line[Math.min(i, from + 1)]); segments.push({ surface: 'asphalt', gradient: +((b[2] - a[2]) / len).toFixed(5), length: +len.toFixed(3), biome: park(line[(from + i) >> 1]) ? 'park' : 'urban', turn: +((swing(h, dir(line[i - 1], line[i])) * 180) / Math.PI).toFixed(1) });
+    const a = line[from], b = line[i], h = dir(line[from], line[Math.min(i, from + 1)]), [biome, surface] = kind(line[(from + i) >> 1]); segments.push({ surface, gradient: +((b[2] - a[2]) / len).toFixed(5), length: +len.toFixed(3), biome, turn: +((swing(h, dir(line[i - 1], line[i])) * 180) / Math.PI).toFixed(1) });
     from = i; len = 0;
   }
   return { id, name, type: 'real', city, skybox: CITIES[city].skybox, airDensity: 1.22, segments, line: pack(line), ...more };
@@ -210,12 +231,13 @@ export function lineRoute({ id, name, city, line, park = () => false, more = {} 
 export function linePoints(line, { reverse = false, biomes = null, at = null } = {}) {
   const L = dense((reverse ? [...line].reverse() : line).map((p, i) => [p[0], p[1], p[2], at ? at[i] : 0])), points = []; let s = 0;
   L.forEach((p, i) => {
-    if (i) { const d = at ? p[3] - L[i - 1][3] : gap(L[i - 1], p); if (d < 0.05) return; s += d; }
-    points.push({ s, x: p[0], y: p[2], z: p[1], heading: 0, gradient: 0, surfaceId: 'asphalt', biomeId: 'urban' });
+    const door = i && at && leap(L[i - 1], p);
+    if (i && !door) { const d = at ? p[3] - L[i - 1][3] : gap(L[i - 1], p); if (d < 0.05) return; s += d; }
+    points.push({ s, x: p[0], y: p[2], z: p[1], heading: 0, gradient: 0, surfaceId: 'asphalt', biomeId: 'urban', ...(door ? { gap: true } : {}) });
   });
   let into = null; const n = points.length;
   points.forEach((p, i) => {
-    const q = points[i + 1]; if (!q) { p.heading = into ?? 0; p.gradient = points[i - 1]?.gradient || 0; return; }
+    const q = points[i + 1]; if (!q || q.gap) { p.heading = into ?? 0; p.gradient = points[i - 1]?.gradient || 0; return; }
     const raw = Math.atan2(q.z - p.z, q.x - p.x), out = into == null ? raw : into + swing(into, raw);
     p.heading = into == null ? out : (into + out) / 2; p.gradient = (q.y - p.y) / (q.s - p.s); into = out;
   });
@@ -225,5 +247,31 @@ export function linePoints(line, { reverse = false, biomes = null, at = null } =
 // A free ride seen again: its road as it was ridden (the first sample of a recording carries it).
 export function pathProfile(path) {
   const line = unpack(path, 4), points = linePoints(line, { at: line.map((p) => p[3]) }), at = (k) => points.map((p) => p[k]), least = (k) => at(k).reduce((a, b) => Math.min(a, b)), most = (k) => at(k).reduce((a, b) => Math.max(a, b));
-  return { points, totalLength: points[points.length - 1].s, gaps: [], segments: [], landmarks: [], airDensity: 1.22, bounds: { minX: least('x'), maxX: most('x'), minZ: least('z'), maxZ: most('z'), minY: least('y'), maxY: most('y') } };
+  return { points, totalLength: points[points.length - 1].s, gaps: points.filter((p) => p.gap).map((p) => p.s), segments: [], landmarks: [], airDensity: 1.22, bounds: { minX: least('x'), maxX: most('x'), minZ: least('z'), maxZ: most('z'), minY: least('y'), maxY: most('y') } };
+}
+// What the road runs through in an invented world, put back on a road that is only a line (a set course, or a ride seen again).
+export function dress(points, city) {
+  const C = 40, cells = new Map(), key = (x, z) => Math.floor(x / C) * 4096 + Math.floor(z / C);
+  for (const e of city.edges) if (!e.door) e.pts.forEach((p, i) => { const k = key(p[0], p[1]), v = [p, e, e.s[i]]; cells.has(k) ? cells.get(k).push(v) : cells.set(k, [v]); });
+  for (const p of points) {
+    let best = null, d = 900; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const v of cells.get(key(p.x + a * C, p.z + b * C)) || []) { const q = (v[0][0] - p.x) ** 2 + (v[0][1] - p.z) ** 2 + (v[0][2] - p.y) ** 2; if (q < d) { d = q; best = v; } }
+    if (best) [, p.biomeId, p.surfaceId, p.built] = spanAt(best[1], best[2]);
+  }
+}
+// Every road of an invented world end to end, with a break between them: what the scene is built from.
+export function wholeProfile(city) {
+  const points = [], landmarks = [], gaps = [], sill = (n) => city.nodes[n].out.some((o) => city.edges[o.e].door); let s = 0, last = null;
+  for (const e of city.edges) {
+    if (e.door) continue;
+    const on = last && last.b === e.a && city.nodes[e.a].out.length === 2; if (last && !on) s += 0.01; const from = s; last = e; // two roads that only lead into each other are one
+    dense(e.pts).forEach((p, i, all) => {
+      if (!i && on) return;
+      const a = all[i - 1], b = all[i + 1], at = (i ? (s += gap(a, p)) : s) - from, k = spanAt(e, at), u = a || p, v = b || p;
+      points.push({ s, x: p[0], z: p[1], y: p[2], heading: Math.atan2(v[1] - u[1], v[0] - u[0]), gradient: (v[2] - u[2]) / (gap(u, v) || 1), biomeId: k[1], surfaceId: k[2], built: k[3], e: e.id, ...(i ? {} : { gap: 'end' }) });
+      if ((!i && sill(e.a)) || (!b && sill(e.b))) { points[points.length - 1].sill = true; gaps.push(s); }
+    });
+    for (const [id, m, side] of city.raw.falls || []) if (id === e.id) landmarks.push({ kind: 'waterfall', at: from + m, side });
+  }
+  points[0].gap = undefined; for (let i = 1; i < points.length; i++) { const h = points[i - 1].heading; if (!points[i].gap) points[i].heading = h + swing(h, points[i].heading); }
+  return { points, totalLength: points[points.length - 1].s, gaps, segments: [], landmarks, airDensity: 1.22, bounds: city.bounds };
 }

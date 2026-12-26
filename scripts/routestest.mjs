@@ -79,7 +79,7 @@ assert(loops >= 19, `the circuits are real loops (${loops})`);
 
 // ---- the library is actually varied ----
 const all = index.routes.map((f) => JSON.parse(readFileSync(join(dir, f), 'utf8')));
-const usedBiomes = new Set(all.flatMap((r) => r.segments.map((s) => s.biome)));
+const usedBiomes = new Set([...all.flatMap((r) => r.segments.map((s) => s.biome)), ...JSON.parse(readFileSync(new URL('../public/cities/mirror.json', import.meta.url), 'utf8')).edges.flatMap((e) => e[7].map((s) => s[1]))]); // the island's side roads count too
 const usedSurfaces = new Set(all.flatMap((r) => r.segments.map((s) => s.surface)));
 const usedSkies = new Set(all.map((r) => r.skybox));
 const kms = stats.map((s) => s.km);

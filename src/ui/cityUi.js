@@ -2,7 +2,7 @@
 // the ride screen with the next junction's ways out.
 import { div, h, el, btn, tiles, sheet, screen, toast, askName } from './dom.js';
 import { getState, getRoute, getWorkout, save, upsertRoute } from '../state.js';
-import { CITIES, freeId, lineRoute, loadCity, nearest, unpack } from '../routes/city.js';
+import { CITIES, freeId, kindAt, lineRoute, loadCity, nearest, pathProfile, unpack } from '../routes/city.js';
 import { BUILTIN_WORKOUTS } from '../game/workouts.js';
 import { cityFrame, paintCity } from '../world/cityMap.js';
 import { courseImage } from './pictures.js';
@@ -15,18 +15,23 @@ export const cityCredit = () => t('Streets and buildings © OpenStreetMap contri
 export const streetsRidden = (city) => new Set(getState().activities.filter((a) => a.routeId === freeId(city)).flatMap((a) => a.streets || []));
 export const sharedKm = (city, seen) => Math.round((100 * city.edges.reduce((m, e, i) => m + (seen.has(i) ? e.len : 0), 0)) / city.edges.reduce((m, e) => m + e.len, 0));
 
+// i18n-keys: You have ridden {pct}% of its {dist} of road. It is orange on the map. | You have ridden {pct}% of its {dist} of streets. They are orange on the map.
+// Where the last free ride there set out from, and who picks the turns.
+export function startOf(id) { const c = getState().settings.city, p = CITIES[id].start ? c.starts?.[id] || CITIES[id].start : c; return { x: p.x, z: p.z, surprise: c.surprise }; }
+function keepStart(id, from) { const c = getState().settings.city, { x, z } = from; c.surprise = from.surprise; if (CITIES[id].start) c.starts = { ...c.starts, [id]: { x, z } }; else Object.assign(c, { x, z }); save(); }
+
 // At the top of the route picker.
 export function cityCards(ctx) {
   return Object.entries(CITIES).map(([id, c]) => {
     const course = getState().routes.find((r) => r.city === id && r.bundled), open = () => ctx.router.go('city', { city: id });
-    return el('button', { class: 'city-card', onclick: open }, [course ? courseImage(course) : null, el('span', { class: 'city-text' }, [el('strong', {}, c.name), el('span', {}, t('Free ride: the real streets, buildings and hills. Turn wherever you like.'))])]);
+    return el('button', { class: 'city-card', onclick: open }, [course ? courseImage(course) : null, el('span', { class: 'city-text' }, [el('strong', {}, c.name), el('span', {}, c.made ? t('Free ride: an island with a seaside, a world’s fair and one long climb. Turn wherever you like.') : t('Free ride: the real streets, buildings and hills. Turn wherever you like.'))])]);
   });
 }
 
 // Tap the map, or pick a place, to start there.
 export function renderCity(ctx) {
-  const s = getState(), id = CITIES[ctx.params.city] ? ctx.params.city : Object.keys(CITIES)[0], from = s.settings.city, u = s.settings.units, seen = streetsRidden(id);
-  const map = el('canvas', { class: 'city-map', role: 'img', 'aria-label': t('Map of {city}. Tap where you want to start.', { city: CITIES[id].name }) }), where = el('strong'), body = div({}, [div({ class: 'hint' }, t('Loading the city…'))]);
+  const s = getState(), id = CITIES[ctx.params.city] ? ctx.params.city : Object.keys(CITIES)[0], from = startOf(id), made = CITIES[id].made, u = s.settings.units, seen = streetsRidden(id);
+  const map = el('canvas', { class: 'city-map' + (made ? ' wide' : ''), role: 'img', 'aria-label': t('Map of {city}. Tap where you want to start.', { city: CITIES[id].name }) }), where = el('strong'), body = div({}, [div({ class: 'hint' }, t('Loading the map…'))]);
   let city = null, f = null;
   const ride = (extra = {}) => ctx.router.go('ride', { routeId: freeId(id), ...extra });
   const place = () => { const at = nearest(city, from.x, from.z), e = city.edges[at.e], near = city.places.find((p) => Math.hypot(p.x - from.x, p.z - from.z) < 5); return near ? near.name : e.name || t('A path in the park'); };
@@ -38,7 +43,7 @@ export function renderCity(ctx) {
     const [x, y] = px(from.x, from.z); g.beginPath(); g.arc(x, y - 14, 9, Math.PI * 0.85, Math.PI * 0.15); g.lineTo(x, y); g.closePath(); g.fillStyle = '#d9402b'; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke();
     where.textContent = t('Start: {place}', { place: place() });
   }
-  const start = (x, z) => { from.x = Math.round(x); from.z = Math.round(z); save(); draw(); };
+  const start = (x, z) => { from.x = Math.round(x); from.z = Math.round(z); keepStart(id, from); draw(); };
   map.addEventListener('click', (e) => { if (!f) return; const r = map.getBoundingClientRect(), at = nearest(city, (e.clientX - r.left) / f.scale + f.x0, (e.clientY - r.top) / f.scale + f.z0), E = city.edges[at.e], i = E.s.findIndex((v) => v >= at.at); start(...E.pts[Math.max(0, i)]); });
   const redraw = () => draw(); addEventListener('resize', redraw); ctx.onCleanup(() => removeEventListener('resize', redraw));
   const work = loadCity(id).then((c) => {
@@ -46,14 +51,14 @@ export function renderCity(ctx) {
     body.replaceChildren(...[
       where,
       div({ class: 'row' }, [btn(t('Free ride'), () => ride()), btn(t('Choose a place'), () => placeSheet(city, t('Where do you want to start?'), null, (p) => start(p.x, p.z)), 'btn ghost'), btn(t('Ride with a pacer'), () => pacerSheet(null, (pacer) => ride({ pacer })), 'btn ghost'), btn(t('Do a workout here'), () => sheet(t('Do a workout here'), [...s.workouts, ...BUILTIN_WORKOUTS.map((w) => getWorkout(w.id))].map((w) => ({ label: w.name, onClick: () => ride({ workoutId: w.id }) }))), 'btn ghost')]),
-      div({ class: 'field' }, [el('label', {}, t('At each junction')), tiles([{ value: false, label: t('I choose'), hint: t('Straight on unless you say otherwise') }, { value: true, label: t('Surprise me'), hint: t('Turns are picked for you, new streets first') }], from.surprise, (v) => { from.surprise = v; save(); })]),
-      div({ class: 'hint' }, seen.size ? t('You have ridden {pct}% of its {dist} of streets. They are orange on the map.', { pct: num(sharedKm(city, seen)), dist: formatString('distance', city.edges.reduce((m, e) => m + e.len, 0), u) }) : t('Every street you ride turns orange on this map.')),
+      div({ class: 'field' }, [el('label', {}, t('At each junction')), tiles([{ value: false, label: t('I choose'), hint: t('Straight on unless you say otherwise') }, { value: true, label: t('Surprise me'), hint: made ? t('Turns are picked for you, new roads first') : t('Turns are picked for you, new streets first') }], from.surprise, (v) => { from.surprise = v; keepStart(id, from); })]),
+      div({ class: 'hint' }, seen.size ? t(made ? 'You have ridden {pct}% of its {dist} of road. It is orange on the map.' : 'You have ridden {pct}% of its {dist} of streets. They are orange on the map.', { pct: num(sharedKm(city, seen)), dist: formatString('distance', city.edges.reduce((m, e) => m + e.len, 0), u) }) : made ? t('Every road you ride turns orange on this map.') : t('Every street you ride turns orange on this map.')),
       courses.length ? div({}, [h(2, t('Courses here')), div({ class: 'course-grid' }, courses.map((r) => el('button', { class: 'course-card course-open', onclick: () => ctx.router.go('course', { routeId: r.id }) }, [courseImage(r), el('strong', {}, r.name)])))]) : null,
-      div({ class: 'hint' }, cityCredit())
+      made ? null : div({ class: 'hint' }, cityCredit())
     ].filter(Boolean));
     draw();
-  }).catch((e) => { console.warn('City not loaded:', e.message); body.replaceChildren(div({ class: 'hint' }, t('The city could not be loaded. Check your connection and try again.')), btn(t('Try again'), () => ctx.router.go('city', ctx.params))); });
-  globalThis.appFont?.busy?.(work, t('Loading the city…'));
+  }).catch((e) => { console.warn('City not loaded:', e.message); body.replaceChildren(div({ class: 'hint' }, t('The map could not be loaded. Check your connection and try again.')), btn(t('Try again'), () => ctx.router.go('city', ctx.params))); });
+  globalThis.appFont?.busy?.(work, t('Loading the map…'));
   return screen(CITIES[id].name, ctx, [div({ class: 'city-page' }, [map, body])], { backTo: 'routes' });
 }
 
@@ -81,12 +86,12 @@ export function junctionPanel({ session, city, onLead }) {
 // A free ride kept as a course of your own, to ride again for a time.
 export async function saveAsCourse(act, samples) {
   const id = getRoute(act.routeId)?.city, path = samples?.[0]?.path; if (!id || !path) return;
-  const city = await loadCity(id), line = unpack(path, 4).map((p) => p.slice(0, 3));
-  askName(t('Name your course'), t('{city}: my course', { city: city.name }), (name) => { upsertRoute(lineRoute({ id: `city-${crypto.randomUUID()}`, name, city: id, line, park: (p) => city.edges[nearest(city, p[0], p[1]).e].park })); toast(t('Saved. {name} is in your routes.', { name })); });
+  const city = await loadCity(id), line = unpack(path, 4).map((p) => p.slice(0, 3)); if (pathProfile(path).gaps.length) { toast(t('This ride went through a doorway, so it cannot be kept as a course.')); return; }
+  askName(t('Name your course'), t('{city}: my course', { city: city.name }), (name) => { upsertRoute(lineRoute({ id: `city-${crypto.randomUUID()}`, name, city: id, line, kind: (p) => kindAt(city, p[0], p[1]) })); toast(t('Saved. {name} is in your routes.', { name })); });
 }
 
 // The ride screen needs the city before it can draw anything.
 export function awaitCity(ctx, id, again) {
-  const work = loadCity(id).then(() => { if (box.isConnected) again(); }).catch(() => { if (box.isConnected) { toast(t('The city could not be loaded. Check your connection and try again.')); ctx.router.go('routes'); } }), box = div({ class: 'screen' }, div({ class: 'screen-body hint' }, t('Loading the city…')));
-  globalThis.appFont?.busy?.(work, t('Loading the city…')); return box;
+  const work = loadCity(id).then(() => { if (box.isConnected) again(); }).catch(() => { if (box.isConnected) { toast(t('The map could not be loaded. Check your connection and try again.')); ctx.router.go('routes'); } }), box = div({ class: 'screen' }, div({ class: 'screen-body hint' }, t('Loading the map…')));
+  globalThis.appFont?.busy?.(work, t('Loading the map…')); return box;
 }

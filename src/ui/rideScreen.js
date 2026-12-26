@@ -28,7 +28,7 @@ import { met } from './companyScreen.js';
 import { earned } from './awardsScreen.js';
 import { profileAt } from '../routes/virtualRoute.js';
 import { Guide } from '../game/guide.js';
-import { awaitCity, junctionPanel, saveAsCourse, streetsRidden, sharedKm } from './cityUi.js';
+import { awaitCity, junctionPanel, saveAsCourse, startOf, streetsRidden, sharedKm } from './cityUi.js';
 import { cityNow } from '../routes/city.js';
 import { planned, intervalRows, blockColor } from './workoutUi.js';
 import { othersBox, pacerSheet, raceResults } from './raceUi.js';
@@ -94,12 +94,13 @@ export function renderRide(ctx) {
 
   // The course's name, and how much of it is done. Tap to count by distance, climbing or effort.
   const COUNTS = ['progress', 'climbDone', 'effortDone'];
+  // i18n-keys: {pct}% of the roads ridden | {pct}% of the streets ridden
   const courseFill = div(), courseText = el('span'), courseName = el('strong', {}, reverse ? t('{route}, reversed', { route: route.name }) : route.name), before = free ? streetsRidden(route.city) : null;
   const courseBar = el('button', { class: 'course-bar', title: t('Tap to count by distance, climbing or effort'), onclick: () => {
     s.settings.courseBar = COUNTS[(COUNTS.indexOf(s.settings.courseBar) + 1) % COUNTS.length]; save();
   } }, [courseName, div({ class: 'bar' }, [courseFill]), courseText]);
   function drawCourseBar(telem) {
-    if (free) { const j = telem.roam; if (!j) { courseText.textContent = ''; return; } courseName.textContent = `${route.name}: ${j.street || t('Path')}`; courseFill.parentNode.style.display = 'none'; courseText.textContent = j.target ? t('{dist} to {place}', { dist: formatString('distance', j.left, s.settings.units), place: j.target }) : t('{pct}% of the streets ridden', { pct: num(sharedKm(city, new Set([...before, ...j.ridden.keys()]))) }); return; }
+    if (free) { const j = telem.roam; if (!j) { courseText.textContent = ''; return; } courseName.textContent = `${route.name}: ${j.street || t('Path')}`; courseFill.parentNode.style.display = 'none'; courseText.textContent = j.target ? t('{dist} to {place}', { dist: formatString('distance', j.left, s.settings.units), place: j.target }) : t(city.made ? '{pct}% of the roads ridden' : '{pct}% of the streets ridden', { pct: num(sharedKm(city, new Set([...before, ...j.ridden.keys()]))) }); return; }
     const kind = s.settings.courseBar, v = telem[kind], pct = v == null ? '–' : num(v * 100);
     courseFill.style.width = `${typeof v === 'number' ? v * 100 : 0}%`;
     courseText.textContent = v === 'flat' ? t('No climbing here') : kind === 'climbDone' ? t('Climbing {pct}%', { pct }) : kind === 'effortDone' ? t('Effort {pct}%, estimated', { pct }) : t('Distance {pct}%', { pct });
@@ -605,7 +606,7 @@ export function renderRide(ctx) {
       sensors, world, minimap, hud, settings: s.settings,
       mode, replayActivity, ghosts, ghostKinds: ghostKinds(),
       laps: workout?.fit ? workoutLaps : ctx.params.laps ?? s.settings.rideLaps, onEndOfRoad: showEndOfRoad,
-      workout, ftp: player.ftpW, race, start: free ? s.settings.city : null,
+      workout, ftp: player.ftpW, race, start: free ? startOf(route.city) : null,
       onEnd: (sum) => showSummary(sum),
       onFrame,
       onCue,

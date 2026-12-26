@@ -36,6 +36,10 @@
     "static-and-ash.json",
     "cascade-folly.json",
     "newyork-central-park.json",
-    "newyork-midtown.json"
+    "newyork-midtown.json",
+    "mirror-seaside.json",
+    "mirror-country.json",
+    "mirror-climb.json",
+    "mirror-tour.json"
   ]
 }

@@ -182,7 +182,7 @@ export class Companions {
   update(dt, w, x) {
     this.time += dt; const st = w.pos; this.warm?.position.set(st.x, st.y + 0.3, st.z);
     if (!this.near.at || Math.hypot(st.x - this.near.at.x, st.z - this.near.at.z) > 12) this.near = { at: { x: st.x, z: st.z }, list: this.things ? this.things(st, 150) : [] };
-    const n0 = this.logic.now, news = x ? this.logic.update(dt, { ...x, clear: (rel, off, wide) => this._free(w, rel, off, wide), lane: (id, side) => this._far(w, id, side), sea: this.ground.sea ? this.ground.sea.side * w.way : 0 }) : null;
+    const n0 = this.logic.now, news = x ? this.logic.update(dt, { ...x, clear: (rel, off, wide) => this._free(w, rel, off, wide), lane: (id, side) => this._far(w, id, side), sea: this._shore(w) }) : null;
     if (this.warm && this.time > 1) { this.scene.remove(this.warm); this.warm.traverse((o) => o.geometry?.dispose()); this.warm = null; }
     const n = this.logic.now; this._show(n, n !== n0 || !this.shown); if (n) this._put(dt, w, n);
     return news && news !== 'gone' ? n.id : null;
@@ -195,6 +195,12 @@ export class Companions {
     n.v = speed; n.rel = placeOf(COMPANY[id], n.off, view); this._show(n, this.shown?.n !== n); this._put(dt, w, n);
   }
 
+  // Which side the water is on: the same all along a coast course, looked for now and then on an island.
+  _shore(w) {
+    const sea = this.ground.sea; if (!sea) return 0; if (sea.side) return sea.side * w.way; if (this.time < (this.look || 0)) return this.shore || 0; this.look = this.time + 1;
+    const wet = (s) => [22, 40, 58].some((o) => { const p = this._spot(w, 20, o * s); return (this.ground.heightAt(p.x, p.z) ?? 9) < sea.level - 0.9; });
+    return (this.shore = w.place(0).built ? 0 : wet(1) ? 1 : wet(-1) ? -1 : 0);
+  }
   _spot(w, rel, off) { const q = w.place(rel), h = q.heading + (w.way < 0 ? Math.PI : 0); return { q, h, x: q.x - Math.sin(h) * off, z: q.z + Math.cos(h) * off }; }
   _free(w, rel, off, wide) { const { q, x, z } = this._spot(w, rel, off); if (q.built || q.gap) return false; const y = this.ground.heightAt(x, z); if (this.ground.sea && y != null && y < this.ground.sea.level + 0.1) return false; if (y != null && Math.abs(y - q.y) > 2.5) return false; return !this.near.list.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + wide + 0.15); }
   // Can the rider see over the bank to a point that far ahead and out?

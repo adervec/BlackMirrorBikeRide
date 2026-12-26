@@ -4,14 +4,15 @@
 // every frame goes through Picture, which paints and inks it (paint.js).
 
 import * as THREE from 'three';
-import { cityNow } from '../routes/city.js';
+import { cityNow, dress, wholeProfile } from '../routes/city.js';
 import { buildCity } from './cityWorld.js';
 import { profileAt, ahead } from '../routes/virtualRoute.js';
 import { SURFACES, DEFAULT_SURFACE } from '../physics/surfaces.js';
 import { BIOMES } from '../routes/biomes.js';
 import { SKYBOXES, DEFAULT_SKYBOX } from '../routes/skyboxes.js';
 import { Companions } from './creatures.js';
-import { LIFT, buildStructures, builtRuns, lightAt, mouthPatches, roomAt } from './structures.js';
+import { buildIsland, moodOf, sites } from './island.js';
+import { LIFT, buildStructures, builtRuns, covered, lightAt, mouthPatches, roomAt } from './structures.js';
 import { buildAvatar } from './avatar.js';
 import { Peloton } from './peloton.js';
 import { buildArtifacts, buildLandmarks } from './artifacts.js';
@@ -73,7 +74,7 @@ export class WorldScene {
     this._dynamic = [];
 
     const sky = view.skyboxDef || SKYBOXES[route.skybox] || SKYBOXES[DEFAULT_SKYBOX];
-    const biome = this._mainBiome(profile);
+    this.city = route.city && cityNow(route.city); const biome = this._mainBiome(profile);
     this.sky = buildSky(sky, { far: biome.far || 'hills', land: biome.ground, detail: this.q.sky });
     this.scene.add(this.sky.group);
     this.renderer.setClearColor(this.sky.low);
@@ -83,12 +84,16 @@ export class WorldScene {
 
     // The road is drawn on past both ends, so it does not stop at your back wheel.
     const drawn = this.round ? profile : { ...profile, points: leadInOut(profile.points) };
-    this.runs = builtRuns(profile); this.sense = { inside: 0, fall: 0, toGap: Infinity }; this._eye = 0;
-    const city = (this.city = route.city && cityNow(route.city)); this.tiles = null; this.water = null;
-    if (city) { this.props = buildCity(this.scene, city, this.q); this.ground = this.props.ground; }
+    const city = this.city, whole = city?.made ? wholeProfile(city) : profile; if (city?.made && !profile.rev) { dress(profile.points, city); profile.sights = sightsOn(profile, city); }
+    const spot = city?.made && sites(city); if (spot) whole.clear = spot.clear;
+    this.runs = builtRuns(profile); this.rev = profile.rev; this.allRuns = city?.made ? builtRuns(whole) : this.runs; this.sense = { inside: 0, fall: 0, toGap: Infinity }; this._eye = 0;
+    this.tiles = null; this.water = null; this.island = null; this.mood = null;
+    if (city?.made) { this._buildTerrain(whole, city); this._buildRoad(whole); this.props = buildArtifacts(this.scene, whole, this.ground, this.q); }
+    else if (city) { this.props = buildCity(this.scene, city, this.q); this.ground = this.props.ground; }
     else { this._buildTerrain(drawn); this._buildRoad(drawn); this.props = buildArtifacts(this.scene, profile, this.ground, this.q); }
     if (route.course !== 'free') this.scene.add(startBanner(profile, route.name));
-    this.built = buildStructures(profile, this.ground, this.runs); this.scene.add(this.built.group);
+    this.built = buildStructures(whole, this.ground, this.allRuns); this.scene.add(this.built.group);
+    if (city?.made) { this.island = buildIsland(this.scene, city, whole, this.ground, this.allRuns, spot); this.scene.add(this.island.group); }
     if (profile.landmarks?.length) this.scene.add(buildLandmarks(profile, this.ground));
 
     this.sketch = { value: 0 };
@@ -97,7 +102,7 @@ export class WorldScene {
     this.tall = Math.max(1, new THREE.Box3().setFromObject(this.avatar.group).max.y / 1.85);
     this.trail = looseStrokes(); this.avatar.group.add(this.trail);
     this.others = null;
-    this.company = new Companions(this.scene, { ground: this.ground, things: this.props.things, often: getState().settings.company, city: !!city, road: ROAD_HALF }); this.met = null;
+    this.company = new Companions(this.scene, { ground: this.ground, things: this.props.things, often: getState().settings.company, city: !!city && !city.made, road: ROAD_HALF }); this.met = null;
 
     this._buildSkySpecials(sky);
     this._buildWeather(sky);
@@ -114,13 +119,14 @@ export class WorldScene {
 
   // The biome with the most road sets the horizon.
   _mainBiome(profile) {
+    if (this.city?.made) return { ...BIOMES.coastal, far: 'none' };
     if (this.route.city) return BIOMES.urban;
     const metres = new Map();
     for (const seg of profile.segments) metres.set(seg.biome, (metres.get(seg.biome) || 0) + (seg.length || 0));
     return BIOMES[[...metres].sort((a, b) => b[1] - a[1])[0]?.[0]] || BIOMES.mojave;
   }
   _biomeFogDensity(profile) {
-    const b = BIOMES[profile.points[0]?.biomeId] || BIOMES.mojave;
+    const b = this.city?.made ? BIOMES.coastal : BIOMES[profile.points[0]?.biomeId] || BIOMES.mojave;
     return b.fogDensity * 0.95;
   }
 
@@ -177,7 +183,7 @@ export class WorldScene {
       const surf = SURFACES[p.surfaceId] || SURFACES[DEFAULT_SURFACE];
       tmp.set(surf.color); if (PAVED.has(p.surfaceId)) tmp.lerp(PAINTED_ROAD, 0.6); else if (p.surfaceId === 'cobbles') tmp.lerp(PAINTED_ROAD, 0.75);
       // subtle per-vertex dither for the rough look
-      const lit = p.built && lightAt(this.runs, p.s); if (lit) { tmp.r *= lit[0]; tmp.g *= lit[1]; tmp.b *= lit[2]; }
+      const lit = p.built && lightAt(this.allRuns, p.s); if (lit) { tmp.r *= lit[0]; tmp.g *= lit[1]; tmp.b *= lit[2]; }
       const d = 1 + (Math.random() - 0.5) * surf.rough * 0.4;
       colors.set([tmp.r * d, tmp.g * d, tmp.b * d, tmp.r * d, tmp.g * d, tmp.b * d], i * 6);
     }
@@ -235,7 +241,7 @@ export class WorldScene {
       const latX = -Math.sin(p.heading), latZ = Math.cos(p.heading);
       const y = p.y + 0.09;
       positions.push(p.x + latX * W, y, p.z + latZ * W, p.x - latX * W, y, p.z - latZ * W);
-      if (i < n - 1 && (i % 4 < 2) && !pts[i + 1].gap && PAVED.has(p.surfaceId)) { // dashes
+      if (i < n - 1 && (i % 4 < 2) && !pts[i + 1].gap && !p.meets && PAVED.has(p.surfaceId)) { // dashes
         const a = v, b = v + 1, c = v + 2, d = v + 3;
         idx.push(a, c, b, b, c, d);
       }
@@ -249,8 +255,8 @@ export class WorldScene {
   }
 
   // Ground tiles (terrain.js) and the verge that ties the road to them.
-  _buildTerrain(profile) {
-    const pts = profile.points;
+  _buildTerrain(profile, city = null) {
+    const pts = profile.points; if (city) crossings(pts);
     const biomeOf = (p) => BIOMES[p.biomeId] || BIOMES.mojave;
     const colours = new Map();
     const pair = (p) => {
@@ -261,13 +267,13 @@ export class WorldScene {
     const mat = new PaintMaterial({ vertexColors: true, size: 5 });
     // Neon worlds: glowing lines painted on the ground, so they follow the hills.
     if (pts.some((p) => biomeOf(p).grid)) { mat.emissive.set(0xffffff); mat.emissiveMap = gridTexture(); }
-    const paving = new THREE.Color(0xcbb99c);
+    const paving = new THREE.Color(0xcbb99c), sand = new THREE.Color(0xe6d3a0), snow = new THREE.Color(0xf0ece2);
     const add = (positions, points, index, paved = null) => {
       const n = points.length, uv = new Float32Array(n * 2), col = new Float32Array(n * 3), c = new THREE.Color();
       for (let i = 0; i < n; i++) {
         const x = positions[i * 3], z = positions[i * 3 + 2], [low, high] = pair(pts[points[i]]);
         uv[i * 2] = x / GRID_M; uv[i * 2 + 1] = z / GRID_M;
-        (paved?.(i) ? paving : c.lerpColors(low, high, 0.5 + this.ground.roll(x, z) * 0.5)).toArray(col, i * 3);
+        (paved?.(i) ? paving : city && positions[i * 3 + 1] < 2.4 && positions[i * 3 + 1] > -6 ? sand : city && positions[i * 3 + 1] > 560 ? snow : c.lerpColors(low, high, 0.5 + this.ground.roll(x, z) * 0.5)).toArray(col, i * 3);
       }
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -280,21 +286,23 @@ export class WorldScene {
       return mesh;
     };
     const wet = pts.some((p) => biomeOf(p).water) ? (p) => !!biomeOf(p).water : null;
-    const mouths = this.runs.filter((r) => r.kind !== 'bridge').flatMap((r) => [[r.from, 0], [r.to, Math.PI]].map(([s, turn]) => { const st = profileAt(this.profile, s), { half, top } = roomAt(this.runs, s); return { x: st.x, y: st.y, z: st.z, heading: st.heading + turn, half, top }; }));
-    this.ground = buildGround(pts, (p) => (biomeOf(p).grid ? 0 : 1), wet, { lift: LIFT, mouths });
+    const mouths = this.allRuns.filter(covered).flatMap((r) => [[r.from, 0], [r.to, Math.PI]].map(([s, turn]) => { const st = profileAt(profile, s), { half, top } = roomAt([r], s); return { x: st.x, y: st.y, z: st.z, heading: st.heading + turn, half, top }; }));
+    this.ground = buildGround(pts, (p) => (biomeOf(p).grid ? 0 : 1), city ? null : wet, { lift: LIFT, mouths, ...(city ? { base: city.dem, dig: (x, z, y, d) => { const h = city.dem(x, z), k = Math.max(Math.min(1, Math.max(0, (h - 1) / 14)), 1 - Math.min(1, Math.max(0, (d - 24) / 36))); return h + (y - h) * k; } } : {}) });
+    if (city) this.ground.sea = { level: 0, side: 0 };
     this.tiles = this.ground.tiles.map((t) => { const m = add(t.positions, t.points, t.index); m.geometry.computeBoundingSphere(); return m; });
     joinNormals(this.tiles);
-    for (const { rows, s, flip } of mouthPatches(this.profile, this.runs, this.ground.heightAt)) {
+    for (const { rows, s, flip } of mouthPatches(profile, this.allRuns, this.ground.heightAt)) {
       const w = rows[0].length, n = Math.max(0, pts.findIndex((p) => p.s >= s)), index = [];
       rows.forEach((row, i) => row.forEach((_, k) => { if (!i || !k) return; const a = i * w + k, q = [a - w - 1, a - w, a - 1, a - 1, a - w, a]; index.push(...(flip ? q.reverse() : q)); }));
       add(rows.flat(2), rows.flat().map(() => n), index);
     }
     this.water = null;
     if (this.ground.sea) {
-      const sheet = new THREE.CircleGeometry(3000, 48); sheet.rotateX(-Math.PI / 2);
+      const sheet = city ? seaRound(profile, this.allRuns) : new THREE.CircleGeometry(3000, 48); sheet.rotateX(-Math.PI / 2);
       this.water = new THREE.Mesh(sheet, new PaintMaterial({ color: 0x1f9e97, kind: 'water' }));
       this.water.position.y = this.ground.sea.level; this.scene.add(this.water);
     }
+    if (city) this.scene.add(squares(city, this.ground));
 
     // The ground lies a little below the road; a shoulder slopes from one to the
     // other, or in towns a kerb and a pavement. Four corners across: [out, up].
@@ -304,7 +312,7 @@ export class WorldScene {
       const pos = [], points = [], index = [];
       pts.forEach((p, i) => {
         for (const [out, up] of biomeOf(p).kerb ? KERB : VERGE) { pos.push(p.x - Math.sin(p.heading) * out * side, p.y + up, p.z + Math.cos(p.heading) * out * side); points.push(i); }
-        if (!i || p.gap || p.built || pts[i - 1].built) return;
+        if (!i || p.gap || p.built || pts[i - 1].built || p.meets) return;
         for (let k = 0; k < 3; k++) {
           const a = i * 4 + k, b = a + 1, c = a - 4, d = b - 4; // c, d: the row behind
           if (side > 0) index.push(c, d, a, a, d, b); else index.push(c, a, d, d, a, b);
@@ -414,7 +422,8 @@ export class WorldScene {
     if (!this.still) paintTime.value += dt;
     const drawn = telem.practice && getState().settings.practiceLook !== false ? 1 : 0;
     this.sketch.value += (drawn - this.sketch.value) * Math.min(1, dt * 3); if (Math.abs(drawn - this.sketch.value) < 0.002) this.sketch.value = drawn;
-    this.props.update(st);
+    this.props.update(st); if (this.profile.rev !== this.rev) { this.rev = this.profile.rev; this.runs = builtRuns(this.profile); }
+    if (this.island) { this.island.update(st, this.still ? 0 : dt); this._setMood(st, dt); }
     if (this.avatar) {
       this.avatar.group.position.set(st.x, st.y, st.z);
       // Orient: yaw to heading, then pitch to gradient.
@@ -440,7 +449,7 @@ export class WorldScene {
 
     this._keepCompany(dt, distance, st, way, place, telem);
     this.sky.group.position.copy(this.camera.position); this.sky.update(paintTime.value);
-    if (this.water) { this.water.position.x = this.camera.position.x; this.water.position.z = this.camera.position.z; }
+    if (this.water && !this.island) { this.water.position.x = this.camera.position.x; this.water.position.z = this.camera.position.z; }
     for (const m of this.tiles || []) m.visible = m.geometry.boundingSphere.center.distanceTo(this.camera.position) < SEE + m.geometry.boundingSphere.radius;
 
     const t = this.clock.getElapsedTime();
@@ -458,12 +467,20 @@ export class WorldScene {
     const n = this.company.logic.now; this.sense.company = n && n.phase !== 'wait' && n.phase !== 'fade' ? { id: n.id, near: Math.max(0, 1 - Math.hypot(n.rel, n.off) / 45), v: n.v } : null;
   }
 
+  // Some places on the island have a light of their own: evening in the night quarter, green water under the bay.
+  _setMood(st, dt) {
+    const w = moodOf(st), fog = this.scene.fog, M = (this.mood ||= { light: 1, tint: new THREE.Color(1, 1, 1), fog: this.sky.low.clone(), dense: fog.density, day: fog.density, base: this.sky.group.children.filter((o) => o.material?.color).map((o) => [o.material, o.material.color.clone()]), fresh: true });
+    const k = M.fresh || Math.hypot(st.x - M.x, st.z - M.z) > 200 ? 1 : Math.min(1, dt / 1.6); M.fresh = false; M.x = st.x; M.z = st.z;
+    M.light += (w.light - M.light) * k; M.tint.lerp(new THREE.Color(w.tint), k); M.fog.lerp(w.fog == null ? this.sky.low : new THREE.Color(w.fog), k); M.dense += (M.day * w.haze * (1 - 0.6 * Math.min(1, Math.max(0, st.y) / 450)) - M.dense) * k;
+    fog.color.copy(M.fog); fog.density = M.dense; this.renderer.setClearColor(M.fog); for (const [m, c] of M.base) m.color.copy(c).multiply(M.tint);
+  }
+
   // What the rider notices: being indoors, a waterfall close by, a doorway coming up.
   _feel(distance, way, L, speed, st, dt) {
     const inside = roomAt(this.runs, distance), k = inside ? Math.min(1, inside.deep / 9 + 0.15) : 0, S = this.sense;
     S.inside = k; S.fall = this.built.falls.reduce((m, f) => Math.max(m, 1 - Math.hypot(f.x - st.x, f.z - st.z) / 110), 0);
     S.toGap = Math.min(Infinity, ...(this.profile.gaps || []).map((g) => { let d = (g - distance) * way; if (this.round && d < 0) d += L; return d < 0 || speed < 1 ? Infinity : d / speed; }));
-    this.sun.intensity = this._bright[0] * (1 - 0.45 * k); this.shade.intensity = this._bright[1] * (1 - 0.4 * k);
+    const mood = this.mood?.light ?? 1; this.sun.intensity = this._bright[0] * (1 - 0.45 * k) * mood; this.shade.intensity = this._bright[1] * (1 - 0.4 * k) * (0.35 + 0.65 * mood);
     this._eye = dt ? this._eye + (k - this._eye) * Math.min(1, dt / 0.9) : k; // eyes take a moment, going in and coming out
     this.picture.finish.uniforms.eye.value = 1 + 0.55 * Math.max(0, this._eye - k) - 0.3 * Math.max(0, k - this._eye) + 0.12 * k;
     this.built.update(); if (this.weather) this.weather.visible = !inside;
@@ -476,7 +493,7 @@ export class WorldScene {
     const target = new THREE.WebGLRenderTarget(w, h, { samples: 4 }), data = new Uint8Array(w * h * 4), was = [this.scene.fog.density, paintFar.value, paintNear.value, this.avatar.group.visible, (this.tiles || []).map((m) => m.visible)];
     this.scene.fog.density = 0; paintFar.value = paintNear.value = 1e6; this.avatar.group.visible = this.sky.group.visible = false; for (const m of this.tiles || []) m.visible = true;
     const sea = this.water, away = new THREE.Color(); r.getClearColor(away); r.setClearColor(this._mainBiome(this.profile).ground);
-    if (sea) { sea.scale.setScalar(20); sea.updateMatrixWorld(); }
+    if (sea && !this.island) { sea.scale.setScalar(20); sea.updateMatrixWorld(); }
     r.setRenderTarget(target); r.clear(); r.render(this.scene, cam); r.readRenderTargetPixels(target, 0, 0, w, h, data); r.setRenderTarget(null); target.dispose(); r.setClearColor(away); sea?.scale.setScalar(1);
     [this.scene.fog.density, paintFar.value, paintNear.value, this.avatar.group.visible] = was; this.sky.group.visible = true; (this.tiles || []).forEach((m, i) => { m.visible = was[4][i]; });
     const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), pic = g.createImageData(w, h);
@@ -561,4 +578,30 @@ function startBanner(profile, name) {
   cloth.computeVertexNormals(); const back = cloth.clone(); back.rotateY(Math.PI);
   for (const [geo, z] of [[cloth, 0.01], [back, -0.01]]) { const m = new THREE.Mesh(geo, new PaintMaterial({ map, amount: 0.3, local: true })); m.position.set(0, 5.7, z); m.castShadow = true; g.add(m); }
   g.position.set(p.x, p.y, p.z); g.rotation.y = -(p.heading + Math.PI / 2); return g;
+}
+
+// Where roads meet: no verge and no line there. Marks the points with `meets`.
+function crossings(pts) {
+  const cells = new Map(), key = (x, z) => Math.floor(x / 8) * 65536 + Math.floor(z / 8); for (const p of pts) { const k = key(p.x, p.z); cells.has(k) ? cells.get(k).push(p) : cells.set(k, [p]); }
+  for (const p of pts) for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const q of cells.get(key(p.x + a * 8, p.z + b * 8)) || []) if (q.e !== p.e && Math.hypot(q.x - p.x, q.z - p.z) < 7.5) p.meets = true;
+}
+// A round of paving where three or more roads come together, lying on the ground.
+// The places a course comes past: { at }, for its pictures.
+function sightsOn(profile, city) {
+  return city.places.map((p) => profile.points.reduce((b, q) => { const d = Math.hypot(q.x - p.x, q.z - p.z); return d < b.d ? { d, at: q.s } : b; }, { d: 160 })).filter((x) => x.at != null);
+}
+function squares(city, ground) {
+  const pos = [], index = [], R = 9, n = 28;
+  for (const N of city.nodes) if (N.out.length > 2) {
+    const [x, z] = N.at, y = (a, b) => (ground.heightAt(a, b) ?? N.at[2]) + 0.285, k = pos.length / 3; pos.push(x, y(x, z), z);
+    for (const r of [R / 2, R]) for (let i = 0; i < n; i++) { const a = x + Math.cos((i / n) * 6.2832) * r, b = z + Math.sin((i / n) * 6.2832) * r; pos.push(a, y(a, b), b); }
+    for (let i = 0; i < n; i++) { const j = (i + 1) % n, a = k + 1 + i, b = k + 1 + j, c = a + n, d = b + n; index.push(k, b, a, a, b, d, a, d, c); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(index); g.computeVertexNormals(); const m = new THREE.Mesh(g, new PaintMaterial({ color: 0xc4ab8c, size: 2.2 })); m.receiveShadow = true; return m;
+}
+// The sea round an island, left open where a tunnel goes down through its surface.
+function seaRound(profile, runs) {
+  const b = profile.bounds, sea = new THREE.Shape([[b.minX - 5000, b.minZ - 5000], [b.maxX + 5000, b.minZ - 5000], [b.maxX + 5000, b.maxZ + 5000], [b.minX - 5000, b.maxZ + 5000]].map(([x, z]) => new THREE.Vector2(x, -z)));
+  for (const r of runs) if (r.kind === 'tunnel') { const p = profile.points.filter((q) => q.s >= r.from && q.s <= r.to && q.y < 1 && q.y > -8), side = (k) => p.map((q) => new THREE.Vector2(q.x - Math.sin(q.heading) * 5 * k, -(q.z + Math.cos(q.heading) * 5 * k))); if (p.length > 1) sea.holes.push(new THREE.Path([...side(1), ...side(-1).reverse()])); }
+  const g = new THREE.ShapeGeometry(sea); return g;
 }

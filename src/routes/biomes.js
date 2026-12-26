@@ -106,6 +106,26 @@ export const BIOMES = {
       { type: 'boathouse', density: 0.25 }
     ]
   },
+  promenade: {
+    label: 'Promenade', ground: 0xe2cf9c, groundLow: 0xc9b684, fog: 0xdfeaf2, fogDensity: 0.0018, defaultSurface: 'smooth-asphalt',
+    artifacts: [{ type: 'palm', every: 26 }, { type: 'streetlamp', every: 34 }, { type: 'beachhut', every: 7 }, { type: 'parasol', density: 2.2 }, { type: 'dunegrass', density: 0.8 }]
+  },
+  nightquarter: {
+    label: 'Night quarter', ground: 0x6a6478, groundLow: 0x524d60, fog: 0x2c2f55, fogDensity: 0.0026, defaultSurface: 'cobbles',
+    artifacts: [{ type: 'building', every: 11 }, { type: 'streetlamp', every: 15 }, { type: 'bollard', density: 1 }]
+  },
+  fair: {
+    label: 'World’s fair', ground: 0xd9c08a, groundLow: 0x9fb56a, fog: 0xe8e4d4, fogDensity: 0.0018, defaultSurface: 'smooth-asphalt',
+    artifacts: [{ type: 'pavilion', density: 0.9 }, { type: 'flagpole', every: 14 }, { type: 'streetlamp', every: 28 }, { type: 'hedge', density: 1.2 }, { type: 'deciduous', density: 0.8 }]
+  },
+  velodrome: {
+    label: 'Velodrome', ground: 0x86a85a, groundLow: 0x6c8c48, fog: 0xe8e4d4, fogDensity: 0.0018, defaultSurface: 'wood-boards',
+    artifacts: [{ type: 'flagpole', every: 18 }, { type: 'deciduous', density: 1 }, { type: 'hedge', density: 0.8 }]
+  },
+  undersea: {
+    label: 'Under the sea', ground: 0x4f9a92, groundLow: 0x2f6f78, fog: 0x3f9fa8, fogDensity: 0.004, defaultSurface: 'smooth-asphalt',
+    artifacts: [{ type: 'kelp', density: 7 }, { type: 'coral', density: 6 }, { type: 'rock', density: 2 }]
+  },
   coastal: {
     label: 'Coastal',
     ground: 0xc9b98a,
@@ -836,11 +856,11 @@ export const BIOMES = {
 // water: the sea or a lake lies on the outer side of the road
 const LOOKS = {
   cover: {
-    grass: 'park alpine farmland lakeside vineyard suburban orchard windfarm sunflower cornfield terraces airfield fjord satellite moorland swamp mangrove',
+    grass: 'fair velodrome park alpine farmland lakeside vineyard suburban orchard windfarm sunflower cornfield terraces airfield fjord satellite moorland swamp mangrove',
     ferns: 'forest jungle redwood bamboo karst mushroom',
     dry: 'savanna prairie olivegrove lavender ruins badlands graveyard',
-    sand: 'mojave coastal oasis dunes canyon',
-    stones: 'volcanic quarry geothermal saltflat bonefield industrial harbour',
+    sand: 'mojave coastal oasis dunes canyon promenade',
+    stones: 'undersea volcanic quarry geothermal saltflat bonefield industrial harbour',
     leaves: 'autumnforest', petals: 'sakura temple', snow: 'tundra glacier snowforest',
   },
   far: {
@@ -851,7 +871,7 @@ const LOOKS = {
   },
 };
 for (const [look, kinds] of Object.entries(LOOKS)) for (const [kind, ids] of Object.entries(kinds)) for (const id of ids.split(' ')) BIOMES[id][look] = kind;
-for (const id of ['urban', 'oldtown', 'suburban', 'harbour', 'industrial']) BIOMES[id].kerb = true;
+for (const id of ['urban', 'oldtown', 'nightquarter', 'suburban', 'harbour', 'industrial']) BIOMES[id].kerb = true;
 for (const id of ['coastal', 'harbour', 'lakeside', 'fjord', 'mangrove']) BIOMES[id].water = true;
 
 export const DEFAULT_BIOME = 'mojave';

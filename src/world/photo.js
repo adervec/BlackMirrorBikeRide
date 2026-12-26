@@ -63,9 +63,10 @@ export function score(info, look, weight = 0) {
 // ---- where to look ----
 const hash = (n) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
 // Along a course: landmarks, summits, high points, bends, then an even spread.
-export function courseMoments(profile, most = 14) {
+export function courseMoments(profile, most = profile.sights ? 24 : 14) {
   const L = profile.totalLength, out = [], add = (pos, weight) => { pos = Math.max(15, Math.min(L - 15, pos)); if (out.length < most && !out.some((m) => Math.abs(m.pos - pos) < L / 40)) out.push({ pos, dir: 1, weight }); };
   for (const l of profile.landmarks || []) add(l.at - 14, 0.5);
+  for (const l of profile.sights || []) { add(l.at - 70, 0.8); add(l.at + 110, 0.8); }
   const n = 200, at = (i) => profileAt(profile, (i / n) * L), pts = Array.from({ length: n + 1 }, (_, i) => at(i));
   for (const c of detectClimbs(pts.slice(1).map((p) => ({ length: L / n, gradient: p.gradient })))) add(c.end - 20, 0.3);
   add((pts.reduce((best, p, i) => (p.y > pts[best].y ? i : best), 0) / n) * L, 0.2);
@@ -83,7 +84,7 @@ export function rideMoments(act, samples, profile, most = 12) {
   const when = (t) => samples.findIndex((s) => s.t >= t), most1 = (k) => samples.reduce((b, s, i) => ((s[k] || 0) > (samples[b][k] || 0) ? i : b), 0);
   for (const t of act.photos || []) add(when(t), 2, true);
   for (const m of act.met || []) add(when(m.t + 6), 1.4, true); // someone rode along
-  for (const l of profile.landmarks || []) { const i = samples.findIndex((s) => s.x != null && Math.abs(s.x - l.at) < 25); if (i > 0) add(i, 0.5); }
+  for (const l of [...(profile.landmarks || []), ...(profile.sights || [])]) { const i = samples.findIndex((s) => s.x != null && Math.abs(s.x - l.at) < 25); if (i > 0) add(i, 0.5); }
   let top = 0; samples.forEach((s, i) => { if (s.x != null && profileAt(profile, s.x).y > profileAt(profile, samples[top].x ?? 0).y) top = i; }); add(top, 0.3);
   add(most1('s'), 0.3); add(most1('p'), 0.3);
   for (const l of act.laps || []) if (l.ok && l.t1 - l.t0 === act.lapTimeS) add(when(l.t1) - 3, 0.3);

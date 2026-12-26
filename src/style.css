@@ -603,8 +603,10 @@ summary { min-height: 44px; display: list-item; align-content: center; cursor: p
 .city-text strong { font-size: 1.3rem; }
 .city-page { display: grid; grid-template-columns: minmax(280px, 460px) 1fr; gap: 1.2rem; align-items: start; }
 .city-map { width: 100%; aspect-ratio: 5 / 7; border-radius: 12px; cursor: pointer; }
+.city-map.wide { aspect-ratio: 6 / 5; }
+.city-page .field { margin-top: 14px; }
 .city-page .course-card { font: inherit; color: inherit; text-align: start; cursor: pointer; }
-@media (max-width: 760px) { .city-page { grid-template-columns: 1fr; } .city-map { aspect-ratio: auto; height: 56dvh; } .city-card { flex-direction: column; } .city-card .pic, .city-text { flex: none; } }
+@media (max-width: 760px) { .city-page { grid-template-columns: 1fr; } .city-map { aspect-ratio: auto; height: 56dvh; } .city-map.wide { aspect-ratio: 6 / 5; height: auto; } .city-card { flex-direction: column; } .city-card .pic, .city-text { flex: none; } }
 .junction { background: rgba(10,13,20,.78); color: #f3f6fc; border: 1px solid rgba(120,140,180,.3); border-radius: 10px; padding: .5rem; display: grid; gap: .4rem; }
 .junction-top { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
 .junction-head { flex: 1 1 130px; font-weight: 700; font-size: .9rem; }

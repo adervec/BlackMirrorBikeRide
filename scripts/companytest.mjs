@@ -6,7 +6,7 @@ import { seeded } from '../src/world/scatter.js';
 let fails = 0; const ok = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${m}`); if (!c) fails++; };
 const ids = Object.keys(COMPANY);
 ok(ids.every((k) => { const [a, b, c] = COMPANY[k].kmh; return a < b && b < c && COMPANY[k].hold > 0 && COMPANY[k].worlds.every((w) => BIOMES[w]); }), `${ids.length} kinds, each with three paces and worlds that exist`);
-const lonely = Object.keys(BIOMES).filter((b) => b !== 'satellite' && companyOf(b).length < 2); ok(!lonely.length, `two kinds or more in every world ${lonely}`);
+const lonely = Object.keys(BIOMES).filter((b) => !['satellite', 'velodrome', 'undersea'].includes(b) && companyOf(b).length < 2); ok(!lonely.length, `two kinds or more in every world ${lonely}`);
 const at = (biome, kmh) => ids.filter((k) => suits(k, { biome, speed: kmh / 3.6 }));
 ok(at('alpine', 9).includes('goats') && !at('alpine', 9).includes('eagle'), `up a pass at 9 km/h: ${at('alpine', 9)}`); ok(at('farmland', 36).includes('hare') && !at('farmland', 36).includes('carriage'), `farmland at 36 km/h: ${at('farmland', 36)}`);
 

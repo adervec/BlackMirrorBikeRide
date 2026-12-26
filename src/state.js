@@ -52,7 +52,7 @@ export const defaultSettings = () => ({
   picker: { view: 'tiles', length: '', climb: '', time: '', place: '', later: false }, // the route picker and its filters
   company: 'some',        // animals and contraptions beside the road: 'off', 'some' or 'often'
   voice: { mode: 'off', online: false }, // 'push', 'junction' or 'always'; online: the reader agreed to speech being sent to the browser's maker
-  city: { x: 32, z: -79, surprise: false }, // where the last free ride set out from, and who picks the turns
+  city: { x: 32, z: -79, surprise: false }, // where the last free ride set out from, and who picks the turns; starts: { id: { x, z } } for the other places
   plan: null,             // the training plan (game/plan.js)
   openAll: false,         // every ornament for the bike, whatever the level
   later: [],              // courses kept for another day

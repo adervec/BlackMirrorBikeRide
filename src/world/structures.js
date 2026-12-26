@@ -21,21 +21,23 @@ export function builtRuns(profile) {
 }
 
 // How wide and high it is inside at s, or null out of doors.
+// over: this kind of road has a hill on top, and so a mouth at each end
+export const covered = (r) => LIFT[r.kind] > 0;
 export function roomAt(runs, s) {
   const r = runs.find((x) => x.kind !== 'bridge' && s >= x.from && s <= x.to); if (!r) return null;
-  if (r.kind === 'tunnel') return { half: 4.6, top: 6.2, kind: 'tunnel', deep: Math.min(s - r.from, r.to - s) };
+  if (r.kind !== 'cave') return { half: 4.6, top: 6.2, kind: r.kind, deep: Math.min(s - r.from, r.to - s) };
   const deep = Math.min(s - r.from, r.to - s), k = Math.min(1, deep / 28); return { half: 5 + 3.4 * k * k * (3 - 2 * k), top: 6.2 + 3.4 * k, kind: 'cave', deep };
 }
 // The inside, from one edge of the road over the top to the other: [out, up].
 function crossSection(room, s, whole = true) {
-  const { half, top, kind } = room, wall = kind === 'tunnel' ? 1.6 : 1, out = [[half, 0.1], [half, wall]], n = 12, rough = kind === 'cave' ? Math.min(1, room.deep / 6) : 0;
+  const { half, top, kind } = room, wall = kind === 'cave' ? 1 : 1.6, out = [[half, 0.1], [half, wall]], n = 12, rough = kind === 'cave' ? Math.min(1, room.deep / 6) : 0;
   for (let i = 1; i < n; i++) { const a = (i / n) * Math.PI, k = 1 + rough * 0.16 * (rnd(i * 7.3 + Math.round(s / 4) * 1.9) - 0.55); out.push([Math.cos(a) * half * k, wall + Math.sin(a) * (top - wall) * k]); }
   out.push([-half, wall], [-half, 0.1]); return whole ? [[ROAD, 0.03], ...out, [-ROAD, 0.03]] : out;
 }
 
 // Light painted on by hand, since the sun stops at the mouth: daylight near it, then a pool under each lamp.
 export function lightAt(runs, s) {
-  const room = roomAt(runs, s); if (!room) return null;
+  const room = roomAt(runs, s); if (!room) return null; if (room.kind === 'glass') return [0.66, 0.92, 0.94];
   const day = Math.exp(-room.deep / 11), d = Math.abs((((s % LAMP_M) + LAMP_M) % LAMP_M) - LAMP_M / 2), pool = Math.exp(-((d / 5.5) ** 2));
   const [warm, base] = room.kind === 'tunnel' ? [[1.05, 0.78, 0.42], [0.2, 0.17, 0.2]] : [[0.36, 0.74, 0.72], [0.17, 0.19, 0.3]];
   return base.map((b, i) => Math.min(1.1, b + day * 0.85 + pool * warm[i] * 0.75));
@@ -80,6 +82,18 @@ function shell(profile, run, runs, group) {
   for (const [s, dir] of [[run.from, 1], [run.to, -1]]) mouth(profile, s, dir, run.kind, runs, group);
 }
 
+// A tunnel of glass on the bed of the sea: panes, iron ribs and a stone kerb.
+function glazed(profile, run, group) {
+  const at = steps(run.from, run.to, 4), room = { half: 4.6, top: 6.2, kind: 'glass', deep: 9 }, st = (s) => profileAt(profile, Math.min(s, run.to - 0.001)), shape = crossSection(room, 0, false);
+  const pane = skin(at.map((s) => shape.map(([b, y]) => place(st(s), 0, b, y))), at.map(() => [1, 1, 1]), new THREE.MeshBasicMaterial({ color: 0xbff0ec, transparent: true, opacity: 0.13, side: THREE.DoubleSide, depthWrite: false })); pane.castShadow = false; group.add(pane);
+  const stone = new PaintMaterial({ vertexColors: true, side: THREE.DoubleSide, size: 1.2 }), iron = new PaintMaterial({ vertexColors: true, side: THREE.DoubleSide, size: 0.8 });
+  for (const s of [1, -1]) group.add(skin(at.map((d) => [[ROAD * s, 0.03], [ROAD * s, 0.25], [4.7 * s, 0.25], [4.9 * s, -1.2]].map(([b, y]) => place(st(d), 0, b, y))), at.map(() => [0.72, 0.74, 0.66]), stone));
+  const pos = [], col = [], index = [], q = shape.map(([b, y]) => [b * 1.03, y * 1.02]);
+  for (const d of steps(run.from, run.to, 6)) { const o = st(d), k = pos.length / 3; for (const a of [-0.14, 0.14]) for (const [b, y] of q) pos.push(...place(o, a, b, y)); for (const a of [-0.14, 0.14]) for (const [b, y] of shape) pos.push(...place(o, a, b * 0.97, y * 0.97)); const n = shape.length; for (let i = 0; i < n * 4; i++) col.push(0.2, 0.44, 0.4); for (const [u, v] of [[0, n], [2 * n, 3 * n], [0, 2 * n], [n, 3 * n]]) for (let i = 1; i < n; i++) index.push(k + u + i - 1, k + u + i, k + v + i - 1, k + u + i, k + v + i, k + v + i - 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(index); g.computeVertexNormals(); group.add(new THREE.Mesh(g, iron));
+  for (const [b, y] of [[0, 6.25], [3.9, 3.8], [-3.9, 3.8]]) group.add(skin(at.map((s) => [[0.07, 0], [0, 0.09], [-0.07, 0], [0, -0.09], [0.07, 0]].map(([u, v]) => place(st(s), 0, b + u, y + v))), at.map(() => [0.2, 0.44, 0.4]), iron));
+}
+
 // The front of a tunnel, and the rock round the mouth of a cave.
 function mouth(profile, s, dir, kind, runs, group) {
   const st = profileAt(profile, s), g = new THREE.Group(), hole = crossSection({ ...roomAt(runs, s), deep: 0 }, s, false), H = LIFT[kind] + 1;
@@ -106,7 +120,7 @@ function mouth(profile, s, dir, kind, runs, group) {
 // Earth over a mouth, where the ground's own squares have been left out (terrain.js).
 export function mouthPatches(profile, runs, heightAt) {
   const out = [];
-  for (const run of runs) if (run.kind !== 'bridge') for (const [s, dir] of [[run.from, 1], [run.to, -1]]) {
+  for (const run of runs) if (covered(run)) for (const [s, dir] of [[run.from, 1], [run.to, -1]]) {
     const st = profileAt(profile, s), up = LIFT[run.kind];
     const front = [-15, -7, 0.1].map((a) => [-19, -7, 0, 7, 19].map((b) => place(st, a * dir, b, -0.3 + st.gradient * a * dir)));
     const roof = [0.2, 5, 10, 15, 20].map((a) => { const top = (b) => { const [x, , z] = place(st, a * dir, b, 0); return Math.max((heightAt(x, z) ?? st.y) - st.y, up + st.gradient * a * dir - Math.max(0, Math.abs(b) - 9) * 0.35); }; return [[-19.5, -4], ...[-19.5, -13, -6.5, 0, 6.5, 13, 19.5].map((b) => [b, top(b)]), [19.5, -4]].map(([b, y]) => place(st, a * dir, b, y)); });
@@ -170,8 +184,8 @@ export function buildStructures(profile, ground, runs) {
   const group = new THREE.Group(), moving = [], falls = (profile.landmarks || []).filter((l) => l.kind === 'waterfall');
   // one that cannot be built is left out, and the ride goes on
   const attempt = (f) => { try { const move = f(); if (typeof move === 'function') moving.push(move); } catch (e) { console.warn('Left out of the world:', e.message); } };
-  for (const r of runs) attempt(() => (r.kind === 'bridge' ? bridge(profile, r, ground, group) : shell(profile, r, runs, group)));
+  for (const r of runs) attempt(() => (r.kind === 'bridge' ? bridge(profile, r, ground, group) : r.kind === 'glass' ? glazed(profile, r, group) : shell(profile, r, runs, group)));
   for (const l of falls) attempt(() => waterfall(profile, l, ground, group));
-  profile.points.forEach((p, i) => { if (p.gap && i) for (const q of [profile.points[i - 1], p]) attempt(() => doorway(q, group)); });
+  profile.points.forEach((p, i) => { if (p.gap === true && i) for (const q of [profile.points[i - 1], p]) attempt(() => doorway(q, group)); if (p.sill) attempt(() => doorway(p, group)); });
   return { group, runs, falls: falls.map((l) => { const st = profileAt(profile, l.at); const [x, y, z] = place(st, 0, (l.side || 1) * FALL_OFF, 0); return { x, y, z }; }), update() { for (const f of moving) f(); } };
 }

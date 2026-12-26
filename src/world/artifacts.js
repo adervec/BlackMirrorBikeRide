@@ -825,9 +825,6 @@ const builders = {
   }
 };
 
-// Every prop type a biome may reference. buildArtifacts skips unknown types
-// silently, so scripts/biometest.mjs checks biome data against this list.
-export const ARTIFACT_TYPES = Object.keys(builders);
 export function buildArtifact(type) { return builders[type] ? builders[type]() : null; }
 
 // ---- landmarks: named points along a route (enriched GPX routes) ----------
@@ -850,6 +847,46 @@ function labelBoard(text) {
     new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })
   );
 }
+
+// ---- what only Mirror Island has ----
+Object.assign(builders, {
+  beachhut() { // striped, on a low step, facing the road
+    const g = new THREE.Group(), c = [0xc8482f, 0x2f7a86, 0xe0a83a, 0x5a8a5a][Math.floor(Math.random() * 4)], w = M(0xf6ecd4), s = M(c), W = 2.4, H = 2.3;
+    const put = (geo, m, x, y, z) => { const q = new THREE.Mesh(geo, m); q.position.set(x, y, z); g.add(q); return q; };
+    put(new THREE.BoxGeometry(W, H, 2.2), w, 0, H / 2 + 0.2, 0); put(new THREE.BoxGeometry(W + 0.3, 0.2, 3), M(0xb98a5a), 0, 0.1, 0.3);
+    for (let i = 0; i < 4; i++) put(new THREE.BoxGeometry(0.3, H, 2.24), s, -0.9 + i * 0.6, H / 2 + 0.2, 0);
+    const r = new THREE.Shape([[-W / 2 - 0.2, 0], [W / 2 + 0.2, 0], [0, 1]].map(([x, y]) => new THREE.Vector2(x, y))), roof = new THREE.ExtrudeGeometry(r, { depth: 2.7, bevelEnabled: false }); put(roof, s, 0, H + 0.2, -1.3);
+    put(new THREE.BoxGeometry(0.85, 1.75, 0.06), M(0x6a4632), 0, 1.1, 1.13); return g;
+  },
+  parasol() {
+    const g = new THREE.Group(), c = [0xc8482f, 0x2f7a86, 0xe0a83a][Math.floor(Math.random() * 3)], pole = new THREE.Mesh(cylinder(0.03, 0.03, 2.2, 6), M(0x8a5a36)); pole.position.y = 1.1; g.add(pole);
+    for (let i = 0; i < 8; i++) { const m = new THREE.Mesh(new THREE.ConeGeometry(1.3, 0.55, 3, 1, true, (i * Math.PI) / 4, Math.PI / 4), M(i % 2 ? 0xf6ecd4 : c, { side: THREE.DoubleSide })); m.position.y = 2.1; g.add(m); }
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.12, 1.7), M(0xf0dcb2)); bed.position.set(1, 0.35, 0); g.add(bed); return g;
+  },
+  flagpole() {
+    const g = new THREE.Group(), pole = new THREE.Mesh(cylinder(0.05, 0.08, 7, 7), M(0xf0e4c4)), ball = new THREE.Mesh(sphere(0.16), M(0xe0b040, { shine: 0.4 })); pole.position.y = 3.5; ball.position.y = 7.1; g.add(pole, ball);
+    const f = new THREE.Shape([[0, 0], [0, 1.1], [2.4, 0.55]].map(([x, y]) => new THREE.Vector2(x, y))), flag = new THREE.Mesh(new THREE.ShapeGeometry(f), M([0xc8482f, 0x2f7a86, 0xe0a83a, 0x5a4a8a][Math.floor(Math.random() * 4)], { side: THREE.DoubleSide, sway: 0.02 })); flag.position.y = 5.8; g.add(flag); return g;
+  },
+  pavilion() { // a little iron and glass palace under a dome
+    const g = new THREE.Group(), R = 5 + Math.random() * 2, glass = M([0x9cc8c4, 0xb4d0b8, 0xe4c890][Math.floor(Math.random() * 3)], { shine: 0.25 }), iron = M(0x2f6a62), gold = M(0xe0b040, { shine: 0.4 }), n = 12;
+    const add = (geo, m, x, y, z) => { const q = new THREE.Mesh(geo, m); q.position.set(x, y, z); g.add(q); return q; };
+    add(cylinder(R + 0.8, R + 1.2, 0.8, 24), M(0xe6d6b0), 0, 0.4, 0); add(cylinder(R, R, 5, 24), glass, 0, 3.2, 0); add(cylinder(R + 0.4, R + 0.4, 0.5, 24), M(0xf4e6c4), 0, 5.8, 0);
+    add(new THREE.SphereGeometry(R, 28, 12, 0, 6.2832, 0, Math.PI / 2), glass, 0, 6, 0); add(cylinder(1, 1.1, 1.6, 12), M(0xf4e6c4), 0, R + 6.6, 0); add(cone(1.3, 1.8, 12), gold, 0, R + 8.3, 0);
+    for (let i = 0; i < n; i++) { const a = (i / n) * 6.2832; add(cylinder(0.16, 0.2, 5.4, 7), iron, Math.cos(a) * R, 3.1, Math.sin(a) * R); const rib = add(new THREE.TorusGeometry(R + 0.05, 0.1, 5, 14, Math.PI / 2), iron, 0, 6, 0); rib.rotation.y = a; }
+    return g;
+  },
+  kelp() {
+    const g = new THREE.Group(); for (let i = 0; i < 6; i++) { const h = 3 + Math.random() * 5, m = new THREE.Mesh(new THREE.PlaneGeometry(0.35, h, 1, 8), M([0x3f7a4a, 0x5a8a3c, 0x2f6a56][i % 3], { side: THREE.DoubleSide, sway: 0.06 })); m.geometry.translate(0, h / 2, 0); m.position.set((Math.random() - 0.5) * 2, 0, (Math.random() - 0.5) * 2); m.rotation.y = Math.random() * 6; g.add(m); } return g;
+  },
+  coral() {
+    const g = new THREE.Group(), c = [0xe0705a, 0xf0a878, 0xd87a9a, 0xe8c060][Math.floor(Math.random() * 4)], mat = M(c);
+    const arm = (x, y, z, a, b, l, r, n) => { const X = x + Math.cos(b) * Math.sin(a) * l, Y = y + Math.cos(a) * l, Z = z + Math.sin(b) * Math.sin(a) * l, m = new THREE.Mesh(cylinder(r * 0.75, r, l, 6), mat); m.position.set((x + X) / 2, (y + Y) / 2, (z + Z) / 2); m.quaternion.setFromUnitVectors(_up, new THREE.Vector3(X - x, Y - y, Z - z).normalize()); g.add(m); if (n) for (let i = 0; i < 3; i++) arm(X, Y, Z, a * 0.5 + 0.35 + Math.random() * 0.3, b + (i * 6.28) / 3 + Math.random(), l * 0.72, r * 0.72, n - 1); };
+    arm(0, -0.2, 0, 0.05, 0, 0.9, 0.2, 3); return g;
+  },
+});
+// Every prop type a biome may reference. buildArtifacts skips unknown types
+// silently, so scripts/biometest.mjs checks biome data against this list.
+export const ARTIFACT_TYPES = Object.keys(builders);
 
 const landmarkProps = {
   town: cottageRow,
@@ -911,12 +948,13 @@ export function buildLandmarks(profile, ground = null) {
 // their own. Everything else spreads out by its size.
 const NEAR = {
   building: [7.4, 7.6], timberhouse: [6.5, 8.5], house: [9, 20], suburban: [9, 20], villa: [22, 60], barn: [18, 50], boathouse: [16, 40],
+  beachhut: [6, 7], parasol: [10, 24], flagpole: [2, 2.6], pavilion: [16, 60], kelp: [5, 40], coral: [4, 24],
   streetlamp: [1.6, 1.8], lantern: [1.8, 2.6], bollard: [1.4, 1.6], runwaylight: [1.2, 1.4], seapost: [1.4, 1.4],
   fence: [2.4, 4], hedge: [2.6, 7], stonewall: [2.2, 6], mailbox: [1.6, 2], ironfence: [2.6, 5], vinerow: [4, 60], lavenderrow: [3.4, 45], wheat: [2, 32], sunflower: [2, 34], cornstalk: [2, 34], factory: [16, 50], container: [5, 18],
   sailboat: [60, 420], fjordcliff: [45, 120], karsttower: [35, 160], mesa: [60, 240], windturbine: [40, 200], quarryface: [22, 60],
 };
 // These stand in line with the road, their front towards it.
-const FACING = new Set(['building', 'timberhouse', 'house', 'villa', 'boathouse', 'streetlamp', 'fence', 'hedge', 'stonewall', 'ironfence', 'vinerow', 'lavenderrow', 'seapost', 'factory', 'container', 'headstone', 'quarryface', 'torii']);
+const FACING = new Set(['beachhut', 'building', 'timberhouse', 'house', 'villa', 'boathouse', 'streetlamp', 'fence', 'hedge', 'stonewall', 'ironfence', 'vinerow', 'lavenderrow', 'seapost', 'factory', 'container', 'headstone', 'quarryface', 'torii']);
 const TREES = new Set(['deciduous', 'autumntree', 'cherrytree', 'olivetree', 'fruittree', 'jungletree', 'acacia', 'mangrove', 'cypresstree', 'palm', 'pine', 'snowpine', 'redwood', 'cypress', 'bamboo']);
 const FIELD = new Set(['wheat', 'sunflower', 'cornstalk', 'lavenderrow', 'vinerow']); // sown close, right up to the road
 const VARIANTS = 4, STRETCH = 40, ROAD_HALF = 2.6;
@@ -943,6 +981,7 @@ export function matrixAt(x, y, z, turn, scale) { return new THREE.Matrix4().comp
 function standing(profile, ground, lib, more) {
   // nothing in front of a tunnel, a doorway or a waterfall
   const keep = [...(profile.gaps || []).map((g) => [g, 7]), ...(profile.landmarks || []).filter((l) => l.kind === 'waterfall').map((l) => [l.at, 26]), ...profile.points.filter((p, i, all) => i && !!p.built !== !!all[i - 1].built).map((p) => [p.s, 9])], nearMouth = (s) => keep.some(([at, d]) => Math.abs(s - at) < d);
+  const taken = (x, z) => profile.clear?.some((c) => Math.hypot(c.x - x, c.z - z) < c.r); // a landmark stands there
   return (index, rnd) => {
     const out = [], from = Math.max(6, index * STRETCH), to = Math.min(profile.totalLength, (index + 1) * STRETCH);
     const st0 = profileAt(profile, (from + to) / 2), biome = BIOMES[st0.biomeId] || BIOMES.mojave;
@@ -957,15 +996,15 @@ function standing(profile, ground, lib, more) {
         else { let n = a.density * (STRETCH / 100) * crowd * more; n = Math.floor(n) + (rnd() < n % 1 ? 1 : 0); for (let i = 0; i < n; i++) spots.push(from + rnd() * (to - from)); }
         for (const s of spots) {
           const name = `${a.type}#${Math.floor(rnd() * VARIANTS)}`, wet = a.type === 'sailboat', facing = FACING.has(a.type), scale = a.every || NEAR[a.type] ? (wet ? 1 + rnd() : 1) : (TREES.has(a.type) ? 1.35 : 0.85) + rnd() * 0.75;
-          if ((wet || a.type === 'seapost') && side !== ground.sea.side) continue;
-          const st = profileAt(profile, s); if (st.built || nearMouth(s)) continue;
+          if ((wet || a.type === 'seapost') && ground.sea.side && side !== ground.sea.side) continue;
+          const st = profileAt(profile, s), under = st.built === 'glass'; if ((st.built && !under) || nearMouth(s)) continue;
           const lx = -Math.sin(st.heading), lz = Math.cos(st.heading), near = NEAR[a.type], size = lib.size(name), tall = size.tall * scale, room = size.wide * scale * (TREES.has(a.type) ? 0.5 : 1) + 0.7;
-          const off = ROAD_HALF + (near ? near[0] + rnd() * (near[1] - near[0]) : Math.max(room, Math.min(1.6 + tall * 0.4, 9)) + Math.pow(rnd(), 1.7) * Math.min(130, 8 + tall * 13)), x = st.x + lx * off * side, z = st.z + lz * off * side;
+          const off = ROAD_HALF + (near ? near[0] + rnd() * (near[1] - near[0]) : Math.max(room, Math.min(1.6 + tall * 0.4, 9)) + Math.pow(rnd(), 1.7) * Math.min(130, 8 + tall * 13)), x = st.x + lx * off * side, z = st.z + lz * off * side; if (taken(x, z)) continue;
           if (ground && ground.roadDistance(x, z) < Math.min(off - 0.6, near ? near[0] + 1 : 6)) continue; // the course comes past here again
           // Stand on the lowest ground under it, so nothing hovers on a slope.
           const r = Math.min(3, tall / 3);
           let y = off < ROAD_HALF + 3 ? st.y - 0.05 : ground ? Math.min(...[[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].map(([p, q]) => ground.heightAt(x + p, z + q) ?? st.y)) : st.y;
-          if (ground?.sea) { if (wet) { if (y > ground.sea.level - 1.5) continue; y = ground.sea.level - 0.25; } else if (y < ground.sea.level + 0.15) continue; }
+          if (ground?.sea) { if (wet) { if (y > ground.sea.level - 1.5) continue; y = ground.sea.level - 0.25; } else if (y < ground.sea.level + 0.15 && !under) continue; }
           out.push({ model: name, matrix: matrixAt(x, y, z, facing ? Math.atan2(side * Math.sin(st.heading), -side * Math.cos(st.heading)) : rnd() * Math.PI * 2, scale), x, y, z, tall, thick: size.thin * scale, tree: TREES.has(a.type) });
         }
       }

@@ -3,6 +3,20 @@ import { t } from '../i18n.js';
 
 // Two facts each, taken in turn, so a second visit brings something new. The names are the ones in cities/<id>.json.
 const FACTS = {
+  // Mirror Island: all invented
+  'Grand Station': () => [t('Every road on the island leads back here in the end.'), t('The two clocks have never agreed. The trains go by the left one.')],
+  'Seaside Promenade': () => [t('The huts are painted again every spring, each in the colour of its neighbour.'), t('In summer the band plays until the tide reaches the drum.')],
+  'Glass Tunnel': () => [t('Thirteen metres down. Look out for the whale.'), t('The glass is as thick as your arm, and volunteers clean it from the outside.')],
+  'World’s Fair': () => [t('It was meant to last one summer. Nobody has had the heart to close it.'), t('The great wheel takes just under two minutes to go round.')],
+  'Velodrome': () => [t('The boards are larch. Hold your speed through the bends.'), t('The lap record here belongs to somebody who will not give their name.')],
+  'Night Quarter': () => [t('It is always half past nine in the evening here.'), t('The lamplighters retired long ago. There was never a morning to put the lamps out.')],
+  'Lighthouse': () => [t('The keeper counts passing riders in a ledger. You are in it now.')],
+  'Lavender Hill': () => [t('Three roads meet in the lavender. The bees have right of way.')],
+  'Clockwork Works': () => [t('Everything that turns on the island is wound up here on a Monday.'), t('The road runs between the wheels, so mind your sleeves.')],
+  'Cave Railway': () => [t('The little train runs to and fro in the dark. It has only ever had one ticket collector.')],
+  'Bridal Falls': () => [t('The water comes from the snow at the top.')],
+  'Observatory': () => [t('The highest place on the island, a little over six hundred metres up.'), t('They built the telescope to look for the mainland, and found the moon first.')],
+  'Sky Bridge': () => [t('The highest bridge on the island. Do not look down.')],
   'Rockefeller Center': () => [t('It went up in the depression of the 1930s, paid for by one man after the opera house backed out.'), t('The builders put up the first Christmas tree here in 1931.')],
   'Bryant Park': () => [t('In 1853 a great hall of iron and glass stood here, the Crystal Palace. It burned down five years later.'), t('Under the lawn are the shelves of the public library, two floors deep.')],
   'Empire State Building': () => [t('102 floors, built in a little over a year.'), t('The mast on top was meant for mooring airships.')],
@@ -29,10 +43,10 @@ export class Guide {
   update(dt, { x, z, heading }) {
     this.wait -= dt; if (this.wait > 0) return null;
     let best = null, d0 = NEAR;
-    for (const p of this.places) { const d = Math.hypot(p.x - x, p.z - z); if (d < d0 && !this.told.has(p.name) && FACTS[p.name]) { best = p; d0 = d; } }
+    for (const p of this.places) { const d = Math.hypot(p.x - x, p.z - z); if (d < d0 && !this.told.has(p.name) && FACTS[p.key || p.name]) { best = p; d0 = d; } }
     if (!best) return null;
     this.told.add(best.name); this.wait = GAP;
-    const dx = best.x - x, dz = best.z - z, on = dx * Math.cos(heading) + dz * Math.sin(heading), out = -dx * Math.sin(heading) + dz * Math.cos(heading), f = factsOf(best.name);
+    const dx = best.x - x, dz = best.z - z, on = dx * Math.cos(heading) + dz * Math.sin(heading), out = -dx * Math.sin(heading) + dz * Math.cos(heading), f = factsOf(best.key || best.name);
     return { name: best.name, side: on > 0 && Math.abs(out) < on * 0.5 ? 0 : Math.sign(out) || 1, fact: f[this.turn % f.length] };
   }
 }

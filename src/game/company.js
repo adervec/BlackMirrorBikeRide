@@ -4,7 +4,7 @@
 import { t } from '../i18n.js';
 
 const COUNTRY = ['farmland', 'vineyard', 'orchard', 'prairie', 'lavender', 'sunflower', 'cornfield', 'olivegrove', 'windfarm', 'airfield', 'terraces'], WOODS = ['forest', 'redwood', 'autumnforest', 'sakura', 'bamboo'], HILLS = ['alpine', 'moorland', 'karst', 'geothermal', 'volcanic', 'quarry'];
-const TOWN = ['urban', 'suburban', 'oldtown', 'park', 'industrial'], SEA = ['lakeside', 'coastal', 'mangrove', 'harbour', 'fjord'], SNOW = ['tundra', 'glacier', 'snowforest'], DRY = ['mojave', 'canyon', 'badlands', 'saltflat', 'dunes', 'oasis'], OLD = ['ruins', 'temple'];
+const TOWN = ['urban', 'suburban', 'oldtown', 'park', 'industrial', 'nightquarter', 'fair'], SEA = ['lakeside', 'coastal', 'promenade', 'mangrove', 'harbour', 'fjord'], SNOW = ['tundra', 'glacier', 'snowforest'], DRY = ['mojave', 'canyon', 'badlands', 'saltflat', 'dunes', 'oasis'], OLD = ['ruins', 'temple'];
 const ODD = ['bonefield', 'origami', 'chessboard', 'mushroom', 'clockwork', 'servers', 'staticfield', 'mirrorfield', 'graveyard', 'void', 'flesh', 'neongrid'];
 const ROADS = [...COUNTRY, ...TOWN, ...SEA, ...OLD, 'sakura', 'autumnforest'], OPEN = [...COUNTRY, ...DRY, ...SEA, 'savanna', 'moorland', 'alpine', 'sakura', 'ruins'];
 
