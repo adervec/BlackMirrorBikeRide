@@ -28,6 +28,7 @@ export function suited(shots, now) {
   if (now.gradient > 0.03) like(4, 'helicopter', 'drone', 'front', 'rear');
   if (now.bend) like(4, 'helicopter', 'roadside', 'drone');
   if (now.landmark) like(5, 'orbit', 'helicopter');
+  if (now.room?.(0)) like(0, 'helicopter', 'drone', 'roadside', 'left', 'right');
   if (now.speed < 2) { like(4, 'orbit'); like(0, 'roadside'); }
   return w;
 }
@@ -93,6 +94,7 @@ export class CameraRig {
   //      tall, hidden (preview), and for the cinematic choice bend, landmark, hard, sprint }
   update(camera, r, dt) {
     this.age += dt; const calm = this.options.calm;
+    if (this._p && Math.hypot(r.pos.x - this._p.x, r.pos.z - this._p.z) > 40) { this.stand = null; this._cut = true; } // through a doorway
     if (this.mode === 'cinematic') {
       // steady while the legs are busy, and always for a reader who wants calm
       if (calm || r.hard) { if (this.shot !== 'chase') this._start('chase'); this.until = this.age + 2; }
@@ -106,12 +108,18 @@ export class CameraRig {
       if (first) turn(at, pos.clone()); else { const mid = p.clone().addScaledVector(UP, 1); turn(pos, mid); at.lerp(mid, Math.min(1, Math.abs(l.yaw) * 1.5)); }
     }
     if (!first && !this.free && !this.stand && r.clear) { const f = r.clear(p, pos); if (f < 1) { const mid = p.clone().addScaledVector(UP, 1.2); pos.sub(mid).multiplyScalar(Math.max(0.25, f)).add(mid); } }
+    // Indoors the camera stays between the walls and under the roof.
+    if (r.room && !this.stand) {
+      const f = V(Math.cos(r.heading), 0, Math.sin(r.heading)); let a = pos.clone().sub(p).dot(f); const here = r.room(0); if (here) a = Math.max(-6.5, Math.min(6.5, a));
+      const room = r.room(a) || here;
+      if (room) { const q = r.along(a), turn = q.heading + (Math.cos(q.heading - r.heading) < 0 ? Math.PI : 0), s = V(-Math.sin(turn), 0, Math.cos(turn)), o = V(q.x, q.y, q.z), b = Math.max(0.7 - room.half, Math.min(room.half - 0.7, pos.clone().sub(o).dot(s))), up = Math.min(room.top - 1.4, Math.max(0.35, pos.y - q.y)); pos.copy(o).addScaledVector(s, b).addScaledVector(UP, up); }
+    }
     // Follow in the rider's own frame, so speed never leaves the camera behind.
     pos.sub(p); at.sub(p);
     const still = this.stand && this.shot === 'roadside', k = this._cut || still ? 1 : 1 - Math.exp(-dt * (first ? 12 : 5));
     this.pos.sub(this._p || p).lerp(pos, k); this.at.sub(this._p || p).lerp(at, this._cut ? 1 : still ? 1 - Math.exp(-dt * 9) : k); this.wide += ((calm && !this.free && this.shot === 'chase' ? 64 : wide) - this.wide) * (this._cut ? 1 : 1 - Math.exp(-dt * 3));
     this.pos.add(p); this.at.add(p); this._p = p; this._cut = false;
-    const floor = r.ground?.(this.pos.x, this.pos.z); if (floor != null && this.pos.y < floor + 0.35) this.pos.y = floor + 0.35;
+    const inside = r.room && (r.room(0) || r.room((this.pos.x - p.x) * Math.cos(r.heading) + (this.pos.z - p.z) * Math.sin(r.heading))), floor = inside ? null : r.ground?.(this.pos.x, this.pos.z); if (floor != null && this.pos.y < floor + 0.35) this.pos.y = floor + 0.35;
     camera.position.copy(this.pos); camera.lookAt(this.at);
     // Lean into a bend, a few degrees at most.
     const lean = calm || (this.shot !== 'chase' && this.shot !== 'cockpit') ? 0 : Math.max(-0.06, Math.min(0.06, (r.turn || 0) * (r.speed || 0) * 0.35));

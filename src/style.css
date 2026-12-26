@@ -592,3 +592,7 @@ summary { min-height: 44px; display: list-item; align-content: center; cursor: p
 .chart-read .key.b::before { border-top: 3px dashed var(--dim); }
 .hold-box { background: rgba(10,13,20,.78); color: #f3f6fc; border-radius: 10px; padding: .5rem .7rem; display: grid; gap: .3rem; }
 .hold-box .btn.ghost { color: #f3f6fc; border-color: rgba(170,190,225,.45); background: rgba(35,42,60,.9); }
+/* going through a doorway: a turn of paint across the picture */
+.doorway { position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: 0; transition: opacity .5s ease-out; background: repeating-conic-gradient(from 0deg at 50% 55%, #2f9a96 0 12deg, #f1e6c8 12deg 24deg, #b8402b 24deg 36deg, #26304a 36deg 48deg, #e0b040 48deg 60deg); }
+.doorway.on { opacity: 1; transition-duration: .3s; }
+@media (prefers-reduced-motion: reduce) { .doorway { background: #26304a; } }

@@ -2,7 +2,7 @@
 
 A homebrew alternative to Zwift — an indoor cycling simulator that reads your real
 power (and heart rate) over Bluetooth, runs a proper physics model, and rides you
-through low-poly 3D worlds you build yourself, or real-world routes imported from
+through painted 3D worlds you build yourself, or real-world routes imported from
 GPX files.
 
 Built as a web app so it can read sensors with **zero drivers** and run anywhere
@@ -20,7 +20,7 @@ Chrome/Edge does. Wraps cleanly into Electron/Tauri later for a desktop build.
 | Requirement | Choice |
 |---|---|
 | Read a Schwinn 130 / any trainer + HR strap | **Web Bluetooth API** (Cycling Power `0x1818`, FTMS `0x1826`, Heart Rate `0x180D`, CSC `0x1816`) |
-| GameCube/PS1-tier 3D | **Three.js**, rendered slightly under-res for a retro look |
+| Painted Belle Epoque look | **Three.js**, with brush strokes, flat light and ink lines drawn by shaders |
 | Real routes | **GPX import** (native DOMParser) + optional Claude-authored scenery enrichment |
 | Build tooling | **Vite**, vanilla ES modules (no framework — keeps the render loop tight) |
 
@@ -173,7 +173,7 @@ src/
   profile/                 rider.js (biometrics→aero) · garage.js (bike build) · customize.js
   routes/                  virtualRoute.js · gpx.js · geo.js · biomes.js · skyboxes.js · bundled.js
   cloud/                   config.js (OAuth gate) · sync.js (Drive REST) · merge.js (pure merge)
-  world/                   scene.js (road, light, loop) · sky.js · terrain.js · paint.js (the painted look: brush, ink, grade)
+  world/                   scene.js (road, light, loop) · sky.js · terrain.js · structures.js (bridges, tunnels, caves, waterfalls, doorways) · paint.js (the painted look: brush, ink, grade)
                            scenery.js (models) · artifacts.js (what stands where) · scatter.js (draws thousands of them cheaply)
                            avatar.js · textures.js · quality.js · cameras.js · minimap.js
   game/                    session.js (game loop) · hud.js · hudConfig.js · units.js
@@ -277,7 +277,7 @@ device via the repo (`public/routes/`).
 - **Menu themes**: Midnight, Arcade, CRT Terminal, Pastel, Vaporwave, Graphite, Wasteland.
 
 ### Routes & skyboxes
-- **34 routes ship with the app** (~660 km), covering every biome and surface: warm-ups and
+- **35 routes ship with the app** (~660 km), covering every biome and surface: warm-ups and
   recovery spins, sweet-spot rollers, VO2 sawtooths and hill repeats, an 80 km endurance
   haul, alpine hairpins, a volcano ascent and a fjord wall, a cobbled classic, a gravel
   grinder, a wooden velodrome, a desert time trial, and the strange ones — the Void Run,

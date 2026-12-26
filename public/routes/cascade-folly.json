@@ -1,0 +1,175 @@
+{
+ "id": "bundled-cascade-folly",
+ "name": "Cascade Folly",
+ "type": "virtual",
+ "course": "loop",
+ "skybox": "golden-hour",
+ "airDensity": 1.25,
+ "segments": [
+  {
+   "surface": "asphalt",
+   "gradient": 0,
+   "length": 130,
+   "biome": "orchard",
+   "turn": 0
+  },
+  {
+   "surface": "asphalt",
+   "gradient": 0,
+   "length": 190,
+   "biome": "karst",
+   "turn": 0
+  },
+  {
+   "surface": "asphalt",
+   "gradient": 0.02,
+   "length": 150,
+   "biome": "karst",
+   "turn": 45.2335
+  },
+  {
+   "surface": "asphalt",
+   "gradient": 0.015,
+   "length": 160,
+   "biome": "alpine",
+   "turn": 48.2491,
+   "built": "tunnel"
+  },
+  {
+   "surface": "asphalt",
+   "gradient": 0.03,
+   "length": 200,
+   "biome": "alpine",
+   "turn": 60.3113
+  },
+  {
+   "surface": "asphalt",
+   "gradient": 0.01,
+   "length": 200,
+   "biome": "orchard",
+   "turn": 60.3113
+  },
+  {
+   "surface": "asphalt",
+   "gradient": 0,
+   "length": 185.354,
+   "biome": "orchard",
+   "turn": 55.8947
+  },
+  {
+   "surface": "asphalt",
+   "gradient": 0,
+   "length": 130,
+   "biome": "orchard",
+   "turn": 0
+  },
+  {
+   "surface": "asphalt",
+   "gradient": 0,
+   "length": 120,
+   "biome": "orchard",
+   "turn": 0,
+   "built": "bridge"
+  },
+  {
+   "surface": "asphalt",
+   "gradient": -0.02,
+   "length": 130,
+   "biome": "vineyard",
+   "turn": 0
+  },
+  {
+   "surface": "asphalt",
+   "gradient": -0.02,
+   "length": 200,
+   "biome": "vineyard",
+   "turn": -60.3113
+  },
+  {
+   "surface": "asphalt",
+   "gradient": -0.01,
+   "length": 200,
+   "biome": "karst",
+   "turn": -60.3113,
+   "built": "cave"
+  },
+  {
+   "surface": "asphalt",
+   "gradient": 0,
+   "length": 100,
+   "biome": "vineyard",
+   "turn": -30.1557
+  },
+  {
+   "surface": "hardpack",
+   "gradient": 0.02,
+   "length": 200,
+   "biome": "mushroom",
+   "turn": 60,
+   "jump": [
+    700,
+    -420
+   ]
+  },
+  {
+   "surface": "wood-boards",
+   "gradient": 0,
+   "length": 200,
+   "biome": "mushroom",
+   "turn": -146.1868
+  },
+  {
+   "surface": "hardpack",
+   "gradient": -0.02,
+   "length": 200,
+   "biome": "mushroom",
+   "turn": 50
+  },
+  {
+   "surface": "asphalt",
+   "gradient": -0.017432111514116118,
+   "length": 275.354,
+   "biome": "orchard",
+   "turn": -83.0348,
+   "jump": [
+    -1091.37,
+    -189.344
+   ]
+  },
+  {
+   "surface": "asphalt",
+   "gradient": 0,
+   "length": 60,
+   "biome": "orchard",
+   "turn": 0
+  }
+ ],
+ "landmarks": [
+  {
+   "at": 235,
+   "label": "The Cascade",
+   "kind": "waterfall",
+   "side": -1
+  },
+  {
+   "at": 450,
+   "label": "Lamplighter Tunnel",
+   "kind": "sign"
+  },
+  {
+   "at": 1325,
+   "label": "Folly Bridge",
+   "kind": "sign"
+  },
+  {
+   "at": 1775,
+   "label": "Crystal Cave",
+   "kind": "sign"
+  },
+  {
+   "at": 2070,
+   "label": "The Doorway",
+   "kind": "sign"
+  }
+ ]
+}

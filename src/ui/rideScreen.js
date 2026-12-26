@@ -123,9 +123,11 @@ export function renderRide(ctx) {
     devicesHost
   ]);
 
+  const doorway = div({ class: 'doorway', 'aria-hidden': 'true' });
   const practiceBadge = div({ class: 'mode-badge practice', style: { display: 'none' } }, t('Practice: not saved'));
   const root = div({ class: 'ride-root' }, [
     sceneContainer,
+    doorway,
     div({ class: 'ride-top-left' }, [
       mode !== 'ride' ? div({ class: 'mode-badge ' + mode }, mode === 'preview' ? t('PREVIEW') : t('REPLAY')) : practiceBadge,
       hudEl
@@ -405,7 +407,8 @@ export function renderRide(ctx) {
 
   function onFrame(telem, dt) {
     coach?.update(telem, dt);
-    audio?.update({ speed: telem.speed, cadence: telem.cadence, dt });
+    const sense = world?.sense; audio?.update({ speed: telem.speed, cadence: telem.cadence, fall: sense?.fall, inside: sense?.inside, dt });
+    doorway.classList.toggle('on', sense?.toGap < 0.45);
     if (sensors.simulatorActive) {
       const tgt = document.getElementById('sim-target');
       if (tgt) tgt.textContent = `${sensors.simulator.targetWatts} W`;

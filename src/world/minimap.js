@@ -13,7 +13,7 @@ export const COURSE_COLOR = '#ffb52e';
 export const MAP_VIEWS = ['simple', 'painted', 'satellite', 'steepness', 'surface'];
 export const DEFAULT_MAP = { view: '', near: false, turn: false, marks: true };
 const NEAR_M = 260;             // close up: metres from the rider to the edge
-const DARK = '#05070c';
+const DARK = '#05070c', BEHIND = 'rgba(24,29,42,.62)';
 
 // Colours tell steepness and surface apart, and so do the marks across the line.
 // i18n-keys: Down | Flat | Easy | Moderate | Steep | Very steep | Paved | Cobbles | Gravel and dirt | Sand | Grass | Boards
@@ -37,13 +37,26 @@ export function lapMarks(L, type, unit, scale) {
   return out;
 }
 
+// Where the road passes well above another stretch of itself: [[from, to]], as places in points.
+export function overpasses(points) {
+  const CELL = 12, cells = new Map(), key = (i, j) => i * 100003 + j, out = [];
+  points.forEach((p, n) => { const k = key(Math.floor(p.x / CELL), Math.floor(p.z / CELL)); cells.has(k) ? cells.get(k).push(n) : cells.set(k, [n]); });
+  points.forEach((p, n) => {
+    const i = Math.floor(p.x / CELL), j = Math.floor(p.z / CELL); let over = false;
+    for (let a = i - 1; a <= i + 1 && !over; a++) for (let b = j - 1; b <= j + 1 && !over; b++) over = (cells.get(key(a, b)) || []).some((m) => p.y - points[m].y > 3 && Math.hypot(p.x - points[m].x, p.z - points[m].z) < 5);
+    if (!over) return;
+    const last = out[out.length - 1]; if (last && n - last[1] < 4) last[1] = n; else out.push([n, n]);
+  });
+  return out;
+}
+
 export class Minimap {
   constructor(canvas) { this.canvas = canvas; this.ctx = canvas.getContext('2d'); this.options = { ...DEFAULT_MAP }; this.unit = { m: 1000, text: (n) => String(n) }; }
 
   // world: the 3D scene, for the ground's shape and the picture from above
   setProfile(profile, iconColor = '#ffcc00', type = 'outback', world = null) {
     Object.assign(this, { profile, iconColor, type, world });
-    this.climbs = detectClimbs(profile.segments);
+    this.climbs = detectClimbs(profile.segments); this.over = overpasses(profile.points);
     if (type === 'outback') this.climbs.push(...detectClimbs([...profile.segments].reverse().map((s) => ({ ...s, gradient: -(s.gradient || 0) }))).map((c) => ({ start: profile.totalLength - c.start })));
     this.resize();
   }
@@ -74,15 +87,21 @@ export class Minimap {
     // ---- the course, over everything else
     const P = this.profile.points, L = this.profile.totalLength, step = this.options.near ? 1 : Math.max(1, Math.floor(P.length / 1200));
     const seen = (p, m = 40) => { const [x, y] = px(p); return x > -m && y > -m && x < f.W + m && y < f.H + m; };
-    const stroke = (color, width, keep = () => true) => {
-      g.strokeStyle = color; g.lineWidth = width; g.lineCap = g.lineJoin = 'round'; g.beginPath(); let on = false;
-      for (let i = 0; ; i = Math.min(P.length - 1, i + step)) { const p = P[i]; if (seen(p) && keep(p, i)) { on ? g.lineTo(...px(p)) : g.moveTo(...px(P[Math.max(0, i - step)])); if (!on) g.lineTo(...px(p)); on = true; } else on = false; if (i === P.length - 1) break; }
-      g.stroke();
+    const line = P.filter((p, i) => i % step === 0 || i === P.length - 1 || p.gap || P[i + 1].gap);
+    const stroke = (color, width, keep = () => true, pts = line, cap = 'round', c = g) => {
+      c.strokeStyle = color; c.lineWidth = width; c.lineCap = cap; c.lineJoin = 'round'; c.beginPath(); let on = false;
+      pts.forEach((p, i) => { if (!seen(p) || !keep(p)) { on = false; return; } if (p.gap) c.moveTo(...px(p)); else { if (!on) c.moveTo(...px(pts[Math.max(0, i - 1)])); c.lineTo(...px(p)); } on = true; });
+      c.stroke();
     };
+    // a dotted thread joins the two ends of a doorway
+    g.setLineDash([2, 6]); g.lineCap = 'round'; for (const [color, w] of [[DARK, 4], ['#f1e6c8', 2]]) { g.strokeStyle = color; g.lineWidth = w; g.beginPath(); P.forEach((p, i) => { if (p.gap && i) { g.moveTo(...px(P[i - 1])); g.lineTo(...px(p)); } }); g.stroke(); } g.setLineDash([]);
     const wide = this.options.near ? 7 : Math.min(this.W, this.H) > 260 ? 5 : 4;
     stroke(DARK, wide + 3.5);
     const kinds = view === 'steepness' ? GRADES.map((k) => [k[1], (p) => gradeOf(p.gradient) === k, k[3]]) : view === 'surface' ? [PAVED, ...new Set(Object.values(SURFACE))].map((k) => [k[0], (p) => surfaceOf(p.surfaceId) === k, k[2]]) : [[COURSE_COLOR, () => true, 0]];
     for (const [color, keep] of kinds) stroke(color, wide, keep);
+    // where the road crosses over itself, the upper one is drawn again on top (done: which part is behind you)
+    const above = (c, done = () => false) => { for (const [a, b] of this.over) { const more = Math.ceil((wide + 3) / f.scale / 4), top = P.slice(Math.max(0, a - more), b + more + 1); stroke(DARK, wide + 3.5, undefined, top, 'butt', c); for (const [color, keep] of kinds) stroke(color, wide, keep, top, 'butt', c); stroke(BEHIND, wide, done, top, 'butt', c); } };
+    above(g);
 
     const across = (s, a, b, color, width) => { const p = profileAt(this.profile, s), [x, y] = px(p), nx = -Math.sin(p.heading), ny = Math.cos(p.heading); g.strokeStyle = color; g.lineWidth = width; g.lineCap = 'butt'; g.beginPath(); g.moveTo(x + nx * a, y + ny * a); g.lineTo(x + nx * b, y + ny * b); g.stroke(); return [x, y, nx, ny]; };
     // dark ticks inside the line: the more, the steeper or the rougher
@@ -103,7 +122,7 @@ export class Minimap {
     const flag = (p, color) => { const [x, y] = px(p); g.beginPath(); g.arc(x, y, 4.5, 0, 7); g.fillStyle = color; g.fill(); g.strokeStyle = DARK; g.lineWidth = 1.5; g.stroke(); };
     if (this.type !== 'loop') flag(P[P.length - 1], this.type === 'outback' ? '#4cc2ff' : '#ff5b5b');
     flag(P[0], '#43d17a');
-    return { ...f, canvas: c };
+    return { ...f, canvas: c, above };
   }
 
   // An illustrated map: ground, hills, water, woods and houses.
@@ -144,13 +163,13 @@ export class Minimap {
     const px = (p) => [(p.x - f.x0) * f.scale, (p.z - f.z0) * f.scale], turned = near && this.options.turn ? Math.PI / 2 + head : 0;
 
     // what is behind you, faded
-    const P = this.profile.points, home = this.type === 'outback' && back, step = near ? 1 : Math.max(1, Math.floor(P.length / 500));
-    ctx.strokeStyle = 'rgba(24,29,42,.62)'; ctx.lineWidth = near ? 7 : 4; ctx.lineCap = 'butt'; ctx.lineJoin = 'round'; ctx.beginPath(); let on = false;
-    for (let i = 0; i < P.length; i += step) { const p = P[i], done = home ? p.s >= pos : p.s <= pos; if (!done || (near && Math.hypot(p.x - me.x, p.z - me.z) > NEAR_M * 1.6)) { on = false; continue; } on ? ctx.lineTo(...px(p)) : ctx.moveTo(...px(p)); on = true; }
-    ctx.stroke();
+    const P = this.profile.points, home = this.type === 'outback' && back, step = near ? 1 : Math.max(1, Math.floor(P.length / 500)), cut = (a, b) => this.profile.gaps?.some((s) => s >= a && s < b);
+    ctx.strokeStyle = BEHIND; ctx.lineWidth = near ? 7 : 4; ctx.lineCap = 'butt'; ctx.lineJoin = 'round'; ctx.beginPath(); let on = false;
+    for (let i = 0; i < P.length; i += step) { const p = P[i], done = home ? p.s >= pos : p.s <= pos; if (!done || (near && Math.hypot(p.x - me.x, p.z - me.z) > NEAR_M * 1.6)) { on = false; continue; } if (on && (p.gap || cut(P[i - step].s, p.s))) on = false; on ? ctx.lineTo(...px(p)) : ctx.moveTo(...px(p)); on = true; }
+    ctx.stroke(); f.above(ctx, (p) => (home ? p.s >= pos : p.s <= pos));
 
     // hard workout blocks still to come
-    for (const [a, b] of blocks || []) { ctx.strokeStyle = '#ff4d3d'; ctx.lineWidth = near ? 5 : 3; ctx.beginPath(); for (let i = 0, n = Math.max(1, Math.ceil((b - a) / 25)); i <= n; i++) ctx[i ? 'lineTo' : 'moveTo'](...px(profileAt(this.profile, a + ((b - a) * i) / n))); ctx.stroke(); }
+    for (const [a, b] of blocks || []) { ctx.strokeStyle = '#ff4d3d'; ctx.lineWidth = near ? 5 : 3; ctx.beginPath(); for (let i = 0, n = Math.max(1, Math.ceil((b - a) / 25)); i <= n; i++) { const s = a + ((b - a) * i) / n; ctx[i && !cut(s - (b - a) / n, s) ? 'lineTo' : 'moveTo'](...px(profileAt(this.profile, s))); } ctx.stroke(); }
 
     // computer riders, as plain dots in their own colours
     for (const r of others || []) { const [x, y] = px(profileAt(this.profile, r.pos)); ctx.beginPath(); ctx.arc(x, y, near ? 5 : 3, 0, 7); ctx.fillStyle = r.color; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke(); }

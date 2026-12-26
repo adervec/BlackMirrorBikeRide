@@ -19,7 +19,7 @@ export function routeShape(route, cls = 'route-shape') {
   const { line, hills } = outline(route), xs = line.map((p) => p[0]), zs = line.map((p) => p[1]), x0 = Math.min(...xs), z0 = Math.min(...zs), w = Math.max(1, Math.max(...xs) - x0), h = Math.max(1, Math.max(...zs) - z0), k = Math.min(56 / w, 34 / h), NS = 'http://www.w3.org/2000/svg';
   const lo = Math.min(...hills), up = Math.max(40, Math.max(...hills) - lo), path = (d, c) => { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); p.setAttribute('class', c); return p; };
   const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', '0 0 64 56'); svg.setAttribute('class', cls); svg.setAttribute('aria-hidden', 'true');
-  svg.append(path('M' + line.map(([x, z]) => `${(4 + (x - x0) * k + (56 - w * k) / 2).toFixed(1)} ${(4 + (z - z0) * k + (34 - h * k) / 2).toFixed(1)}`).join('L'), 'shape-line'),
+  svg.append(path(line.map(([x, z, afresh], i) => `${i && !afresh ? 'L' : 'M'}${(4 + (x - x0) * k + (56 - w * k) / 2).toFixed(1)} ${(4 + (z - z0) * k + (34 - h * k) / 2).toFixed(1)}`).join(''), 'shape-line'),
     path('M4 54L' + hills.map((y, i) => `${(4 + (i / Math.max(1, hills.length - 1)) * 56).toFixed(1)} ${(53 - ((y - lo) / up) * 11).toFixed(1)}`).join('L') + 'L60 54Z', 'shape-hills'));
   return svg;
 }

@@ -4,10 +4,11 @@
 // every frame goes through Picture, which paints and inks it (paint.js).
 
 import * as THREE from 'three';
-import { profileAt } from '../routes/virtualRoute.js';
+import { profileAt, ahead } from '../routes/virtualRoute.js';
 import { SURFACES, DEFAULT_SURFACE } from '../physics/surfaces.js';
 import { BIOMES } from '../routes/biomes.js';
 import { SKYBOXES, DEFAULT_SKYBOX } from '../routes/skyboxes.js';
+import { LIFT, buildStructures, builtRuns, lightAt, mouthPatches, roomAt } from './structures.js';
 import { buildAvatar } from './avatar.js';
 import { Peloton } from './peloton.js';
 import { buildArtifacts, buildLandmarks } from './artifacts.js';
@@ -79,11 +80,13 @@ export class WorldScene {
 
     // The road is drawn on past both ends, so it does not stop at your back wheel.
     const drawn = this.round ? profile : { ...profile, points: leadInOut(profile.points) };
+    this.runs = builtRuns(profile); this.sense = { inside: 0, fall: 0, toGap: Infinity }; this._eye = 0;
     this._buildTerrain(drawn);
     this._buildRoad(drawn);
 
     this.props = buildArtifacts(this.scene, profile, this.ground, this.q);
     this.scene.add(startBanner(profile, route.name));
+    this.built = buildStructures(profile, this.ground, this.runs); this.scene.add(this.built.group);
     if (profile.landmarks?.length) this.scene.add(buildLandmarks(profile, this.ground));
 
     this.sketch = { value: 0 };
@@ -122,7 +125,7 @@ export class WorldScene {
   _buildLights(sky) {
     const light = brightness(sky.bottom), dim = Math.min(1, 0.6 + light * 1.2);
     const above = new THREE.Color(sky.bottom); above.multiplyScalar(1 / Math.max(above.r, above.g, above.b, 0.01)).lerp(new THREE.Color(0xffffff), 0.35).multiplyScalar(dim);
-    this.scene.add(new THREE.HemisphereLight(above, new THREE.Color(0xa07c98).multiplyScalar(dim), 1.05 + (sky.ambientIntensity ?? 0.6) * 1.15));
+    this.shade = new THREE.HemisphereLight(above, new THREE.Color(0xa07c98).multiplyScalar(dim), 1.05 + (sky.ambientIntensity ?? 0.6) * 1.15); this.scene.add(this.shade);
     const sun = new THREE.DirectionalLight(sky.sun, (sky.sunIntensity ?? 1.0) * 2.75);
     this._sunDir = new THREE.Vector3(...(sky.sunPos || [0.5, 0.8, 0.2])).normalize();
     sun.castShadow = true;
@@ -136,7 +139,7 @@ export class WorldScene {
     sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05;
     this.scene.add(sun);
     this.scene.add(sun.target);
-    this.sun = sun;
+    this.sun = sun; this._bright = [sun.intensity, this.shade.intensity];
   }
 
   // Shadows cover the road ahead rather than a circle round the rider. The light
@@ -170,13 +173,14 @@ export class WorldScene {
       const surf = SURFACES[p.surfaceId] || SURFACES[DEFAULT_SURFACE];
       tmp.set(surf.color); if (PAVED.has(p.surfaceId)) tmp.lerp(PAINTED_ROAD, 0.6); else if (p.surfaceId === 'cobbles') tmp.lerp(PAINTED_ROAD, 0.75);
       // subtle per-vertex dither for the rough look
+      const lit = p.built && lightAt(this.runs, p.s); if (lit) { tmp.r *= lit[0]; tmp.g *= lit[1]; tmp.b *= lit[2]; }
       const d = 1 + (Math.random() - 0.5) * surf.rough * 0.4;
       colors.set([tmp.r * d, tmp.g * d, tmp.b * d, tmp.r * d, tmp.g * d, tmp.b * d], i * 6);
     }
     const idx = [];
     for (let i = 0; i < n - 1; i++) {
       const a = i * 2, b = i * 2 + 1, c = (i + 1) * 2, dd = (i + 1) * 2 + 1;
-      idx.push(a, c, b, b, c, dd);
+      if (pts[i + 1].gap) idx.push(a, a, a, a, a, a); else idx.push(a, c, b, b, c, dd); // no road through a doorway
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
@@ -227,7 +231,7 @@ export class WorldScene {
       const latX = -Math.sin(p.heading), latZ = Math.cos(p.heading);
       const y = p.y + 0.09;
       positions.push(p.x + latX * W, y, p.z + latZ * W, p.x - latX * W, y, p.z - latZ * W);
-      if (i < n - 1 && (i % 4 < 2) && PAVED.has(p.surfaceId)) { // dashes
+      if (i < n - 1 && (i % 4 < 2) && !pts[i + 1].gap && PAVED.has(p.surfaceId)) { // dashes
         const a = v, b = v + 1, c = v + 2, d = v + 3;
         idx.push(a, c, b, b, c, d);
       }
@@ -272,9 +276,15 @@ export class WorldScene {
       return mesh;
     };
     const wet = pts.some((p) => biomeOf(p).water) ? (p) => !!biomeOf(p).water : null;
-    this.ground = buildGround(pts, (p) => (biomeOf(p).grid ? 0 : 1), wet);
+    const mouths = this.runs.filter((r) => r.kind !== 'bridge').flatMap((r) => [[r.from, 0], [r.to, Math.PI]].map(([s, turn]) => { const st = profileAt(this.profile, s), { half, top } = roomAt(this.runs, s); return { x: st.x, y: st.y, z: st.z, heading: st.heading + turn, half, top }; }));
+    this.ground = buildGround(pts, (p) => (biomeOf(p).grid ? 0 : 1), wet, { lift: LIFT, mouths });
     this.tiles = this.ground.tiles.map((t) => { const m = add(t.positions, t.points, t.index); m.geometry.computeBoundingSphere(); return m; });
     joinNormals(this.tiles);
+    for (const { rows, s, flip } of mouthPatches(this.profile, this.runs, this.ground.heightAt)) {
+      const w = rows[0].length, n = Math.max(0, pts.findIndex((p) => p.s >= s)), index = [];
+      rows.forEach((row, i) => row.forEach((_, k) => { if (!i || !k) return; const a = i * w + k, q = [a - w - 1, a - w, a - 1, a - 1, a - w, a]; index.push(...(flip ? q.reverse() : q)); }));
+      add(rows.flat(2), rows.flat().map(() => n), index);
+    }
     this.water = null;
     if (this.ground.sea) {
       const sheet = new THREE.CircleGeometry(3000, 48); sheet.rotateX(-Math.PI / 2);
@@ -290,7 +300,7 @@ export class WorldScene {
       const pos = [], points = [], index = [];
       pts.forEach((p, i) => {
         for (const [out, up] of biomeOf(p).kerb ? KERB : VERGE) { pos.push(p.x - Math.sin(p.heading) * out * side, p.y + up, p.z + Math.cos(p.heading) * out * side); points.push(i); }
-        if (!i) return;
+        if (!i || p.gap || p.built || pts[i - 1].built) return;
         for (let k = 0; k < 3; k++) {
           const a = i * 4 + k, b = a + 1, c = a - 4, d = b - 4; // c, d: the row behind
           if (side > 0) index.push(c, d, a, a, d, b); else index.push(c, a, d, d, a, b);
@@ -343,7 +353,7 @@ export class WorldScene {
   // wraps each particle back to the top as it falls. Thick fog just turns the
   // biome fog up.
   _buildWeather(sky) {
-    const kind = sky.weather;
+    const kind = sky.weather; this.weather = null;
     if (kind === 'fog') { if (this.scene.fog) this.scene.fog.density *= 4; return; }
     if (kind !== 'rain' && kind !== 'snow') return;
     const rain = kind === 'rain';
@@ -358,7 +368,7 @@ export class WorldScene {
     });
     const pts = new THREE.Points(g, m);
     pts.frustumCulled = false;
-    this.scene.add(pts);
+    this.scene.add(pts); this.weather = pts;
     const vy = rain ? 15 : 1.6;
     let last = 0;
     this._dynamic.push((t) => {
@@ -413,10 +423,11 @@ export class WorldScene {
     }
     if (this.lamp && this.avatar) { this.lamp.position.copy(this.avatar.group.position); this.lamp.quaternion.copy(this.avatar.group.quaternion); }
     if (this.trail) { this.trail.visible = this.sketch.value > 0.02; this.trail.children.forEach((m, i) => { m.material.opacity = this.sketch.value * (0.6 - i * 0.07); m.position.y = m.userData.y + Math.sin(paintTime.value * 3 + i * 1.7) * 0.05; m.position.x = m.userData.x - (this.still ? 0 : ((paintTime.value * 0.8 + i * 0.37) % 1) * 0.5) - Math.min(1, (telem.speed || 0) * 0.04); }); }
-    const way = Math.cos(telem.yaw || 0) < 0 ? -1 : 1, L = this.profile.totalLength, place = (d) => { const s = distance + way * d; return profileAt(this.profile, this.round ? ((s % L) + L) % L : s); };
+    const way = Math.cos(telem.yaw || 0) < 0 ? -1 : 1, L = this.profile.totalLength, place = (d) => ahead(this.profile, distance, way * d, this.round), room = this.runs.length ? (d) => roomAt(this.runs, distance + way * d) : null;
+    this._feel(distance, way, L, telem.speed || 0, st, dt);
     const on = place(9).heading - st.heading, landmark = this.profile.landmarks?.some((l) => Math.abs(l.at - distance) < 90);
     this.rig.update(this.camera, { pos: st, heading, distance: way * distance, speed: telem.speed || 0, gradient: st.gradient * way, turn: Math.abs(on) < 1 ? (on * way) / 9 : 0, tall: this.tall, hidden: this.forceHideAvatar, landmark,
-      bend: telem.bend, hard: telem.hard, sprint: telem.sprint, along: place, ground: this.ground.heightAt, clear: this.props.clear }, dt);
+      bend: telem.bend, hard: telem.hard, sprint: telem.sprint, along: place, room, ground: this.ground.heightAt, clear: this.props.clear }, dt);
 
     if (telem.others) {
       this.others ||= new Peloton(this.scene, { count: Math.max(1, telem.others.length, telem.field || 0), near: this.q.shadows === false ? 2 : 5, shadows: this.q.shadows !== false });
@@ -432,6 +443,17 @@ export class WorldScene {
 
     this.picture.render(this.scene, this.camera);
     this._keepPace();
+  }
+
+  // What the rider notices: being indoors, a waterfall close by, a doorway coming up.
+  _feel(distance, way, L, speed, st, dt) {
+    const inside = roomAt(this.runs, distance), k = inside ? Math.min(1, inside.deep / 9 + 0.15) : 0, S = this.sense;
+    S.inside = k; S.fall = this.built.falls.reduce((m, f) => Math.max(m, 1 - Math.hypot(f.x - st.x, f.z - st.z) / 110), 0);
+    S.toGap = Math.min(Infinity, ...(this.profile.gaps || []).map((g) => { let d = (g - distance) * way; if (this.round && d < 0) d += L; return d < 0 || speed < 1 ? Infinity : d / speed; }));
+    this.sun.intensity = this._bright[0] * (1 - 0.45 * k); this.shade.intensity = this._bright[1] * (1 - 0.4 * k);
+    this._eye = dt ? this._eye + (k - this._eye) * Math.min(1, dt / 0.9) : k; // eyes take a moment, going in and coming out
+    this.picture.finish.uniforms.eye.value = 1 + 0.55 * Math.max(0, this._eye - k) - 0.3 * Math.max(0, k - this._eye) + 0.12 * k;
+    this.built.update(); if (this.weather) this.weather.visible = !inside;
   }
 
   // A picture from straight above, for the map: middle and half size in metres.

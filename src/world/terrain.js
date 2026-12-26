@@ -15,11 +15,14 @@ const smooth = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a
 // Rolling ground, -1 to 1.
 const roll = (x, z) => (Math.sin(x * 0.011 + z * 0.006) + Math.cos(z * 0.013 - x * 0.004) + 0.6 * Math.sin(x * 0.027 - z * 0.022)) / 2.6;
 
+// Points built as a bridge do not touch the ground, which stays well below them;
+// over a tunnel or cave it rises `lift` metres above the road, and the squares that
+// would close a mouth are left out (structures.js covers the gap).
 // rollAt(point) scales the hills (0 keeps a biome flat); wet(point) says where the
 // sea or a lake lies beside the road. All water is one level, just under the
 // lowest point of the course, so a road high up gets a cliff.
-export function buildGround(points, rollAt = () => 1, wet = null) {
-  const P = points, buckets = new Map();
+export function buildGround(points, rollAt = () => 1, wet = null, { lift = {}, mouths = [] } = {}) {
+  const P = points, Y = P.map((p) => p.y + (lift[p.built] || 0)), air = P.map((p) => p.built === 'bridge'), hill = P.map((p) => !!lift[p.built]), buckets = new Map();
   const turned = P[P.length - 1].heading - P[0].heading; // the water goes on the outside of a loop
   const sea = wet && P.some(wet) ? { level: P.reduce((a, p) => Math.min(a, p.y), Infinity) - 2.2, side: turned > 0 ? -1 : 1 } : null;
   P.forEach((p, i) => {
@@ -38,6 +41,7 @@ export function buildGround(points, rollAt = () => 1, wet = null) {
   };
   let edge = [];
   P.forEach((p, n) => {
+    if (air[n]) return;
     const i = Math.floor(p.x / CELL), j = Math.floor(p.z / CELL);
     for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { const id = reach(i + a, j + b, n); if (id >= 0) edge.push(id); }
   });
@@ -48,7 +52,7 @@ export function buildGround(points, rollAt = () => 1, wet = null) {
   }
   // Away from the road, average the heights so two roads at different levels are joined by a slope.
   const N = nx.length, around = new Int32Array(N * 4);
-  let base = Float64Array.from(near, (p) => P[p].y);
+  let base = Float64Array.from(near, (p) => Y[p]);
   for (let id = 0; id < N; id++) [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([a, b], n) => { around[id * 4 + n] = ids.get(key(nx[id] + a, nz[id] + b)) ?? id; });
   for (let pass = 0; pass < 24; pass++) {
     const out = base.slice();
@@ -60,26 +64,38 @@ export function buildGround(points, rollAt = () => 1, wet = null) {
   // Returns { d: metres to the nearest road, y } or null further than 64 m away.
   function road(x, z) {
     const ci = Math.floor(x / CELL), cj = Math.floor(z / CELL);
-    let d2 = 4096, sum = 0, weight = 0, flat = Infinity, closest = -1;
+    let d2 = 4096, sum = 0, weight = 0, flat = Infinity, closest = -1, under = Infinity;
     for (let i = ci - 2; i <= ci + 2; i++) for (let j = cj - 2; j <= cj + 2; j++) {
       const list = buckets.get(key(i, j)); if (!list) continue;
       for (const n of list) {
         const p = P[n], dx = x - p.x, dz = z - p.z, q = dx * dx + dz * dz;
         if (q > 4096) continue;
-        const w = 1 / (q * q + 1); sum += w * p.y; weight += w;
+        if (air[n]) { if (q < 900) under = Math.min(under, p.y - 1.6 + Math.max(0, Math.sqrt(q) - 7) * 0.6); continue; }
+        const w = 1 / (q * q + 1); sum += w * Y[n]; weight += w;
         if (q < d2) { d2 = q; closest = n; }
-        if (q < FLAT * FLAT) { // level with the road where the road passes; the lowest road wins
+        if (q < FLAT * FLAT && !hill[n]) { // level with the road where the road passes; the lowest road wins
           const along = dx * Math.cos(p.heading) + dz * Math.sin(p.heading);
           if (Math.abs(along) < 3) flat = Math.min(flat, p.y + p.gradient * along);
         }
       }
     }
-    return closest < 0 ? null : { d: Math.sqrt(d2), y: sum / weight, flat, n: closest };
+    return closest < 0 ? null : { d: Math.sqrt(d2), y: sum / weight, flat, under, n: closest };
+  }
+  // To the nearest road of any kind, up to 64 m; `land`: only those that stand on the ground.
+  function toRoad(x, z, land = false) {
+    const ci = Math.floor(x / CELL), cj = Math.floor(z / CELL); let d2 = 4096;
+    for (let i = ci - 2; i <= ci + 2; i++) for (let j = cj - 2; j <= cj + 2; j++) for (const n of buckets.get(key(i, j)) || []) if (!land || !air[n]) d2 = Math.min(d2, (x - P[n].x) ** 2 + (z - P[n].z) ** 2);
+    return Math.sqrt(d2);
   }
 
   const corner = (i, j) => ids.get(key(i, j));
   // The cell is given when a point lies on its far edge; both neighbours agree there.
+  const deck = air.some(Boolean);
   function heightAt(x, z, i = Math.floor(x / CELL), j = Math.floor(z / CELL)) {
+    const y = land(x, z, i, j); if (!deck || y == null) return y;
+    const r = road(x, z); return r ? Math.min(y, r.under) : y;
+  }
+  function land(x, z, i, j) {
     const u = x / CELL - i, v = z / CELL - j;
     const c = [corner(i, j), corner(i + 1, j), corner(i, j + 1), corner(i + 1, j + 1)];
     if (c.includes(undefined)) return null;
@@ -88,10 +104,10 @@ export function buildGround(points, rollAt = () => 1, wet = null) {
     if (r && r.flat < Infinity) return r.flat - UNDER;
     const d = r ? r.d : mix(dist), far = mix(base);
     const y = r ? r.y + (far - r.y) * smooth(24, 60, d) : far, p = P[r ? r.n : near[c[(u > 0.5 ? 1 : 0) + (v > 0.5 ? 2 : 0)]]];
-    const land = y - UNDER + roll(x, z) * Math.min(38, Math.max(0, d - 10) * 0.045 + Math.max(0, d - 120) * 0.07) * rollAt(p);
-    if (!sea) return land;
-    if (wet(p) && ((z - p.z) * Math.cos(p.heading) - (x - p.x) * Math.sin(p.heading)) * sea.side > 0) return Math.min(land, land + (Math.max(sea.level - 5, p.y - (d - 12) * 0.8) - land) * smooth(FLAT, 26, d));
-    return Math.max(land, sea.level + 0.8);
+    const top = y - UNDER + roll(x, z) * Math.min(38, Math.max(0, d - 10) * 0.045 + Math.max(0, d - 120) * 0.07) * rollAt(p);
+    if (!sea) return top;
+    if (wet(p) && ((z - p.z) * Math.cos(p.heading) - (x - p.x) * Math.sin(p.heading)) * sea.side > 0) return Math.min(top, top + (Math.max(sea.level - 5, p.y - (d - 12) * 0.8) - top) * smooth(FLAT, 26, d));
+    return Math.max(top, sea.level + 0.8);
   }
 
   // ---- mesh
@@ -122,8 +138,17 @@ export function buildGround(points, rollAt = () => 1, wet = null) {
     for (let b = 0; b <= n; b++) for (let a = 0; a <= n; a++) { t.positions.push(x0 + (a / n) * CELL, H[b * (n + 1) + a], z0 + (b / n) * CELL); t.points.push(nearest); }
     for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) {
       const q = first + b * (n + 1) + a;
-      t.index.push(q, q + n + 1, q + 1, q + 1, q + n + 1, q + n + 2);
+      for (const tri of [[q, q + n + 1, q + 1], [q + 1, q + n + 1, q + n + 2]]) if (!mouths.length || !blocks(tri.map((v) => t.positions.slice(v * 3, v * 3 + 3)))) t.index.push(...tri);
     }
   }
-  return { tiles: [...tiles.values()], sea, heightAt, roadDistance: (x, z) => road(x, z)?.d ?? 64, roll };
+  // Would this triangle close a mouth? mouths: [{ x, y, z, heading (inwards), half, top }]
+  function blocks(tri) {
+    return mouths.some((m) => {
+      if (Math.hypot(tri[0][0] - m.x, tri[0][2] - m.z) > 44) return false;
+      const c = Math.cos(m.heading), s = Math.sin(m.heading), a = tri.map((v) => (v[0] - m.x) * c + (v[2] - m.z) * s), b = tri.map((v) => (v[2] - m.z) * c - (v[0] - m.x) * s);
+      if (Math.max(...a) < 0.1 || Math.min(...a) > 20 || Math.min(...b) > m.half + 1 || Math.max(...b) < -m.half - 1) return false;
+      return Math.min(...tri.map((v) => v[1])) < m.y + m.top + 1.5;
+    });
+  }
+  return { tiles: [...tiles.values()], sea, heightAt, roadDistance: toRoad, landDistance: (x, z) => toRoad(x, z, true), roll };
 }

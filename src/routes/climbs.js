@@ -18,7 +18,7 @@ export function climbRoute(id, find, name) {
   const [, n, pct, base] = /^climb~(\d+)~(\d+)~(.+)$/.exec(id || '') || []; const route = base && find(base), c = route && detectClimbs(route.segments)[n];
   if (!c) return undefined;
   let s = 0; const segments = [];
-  for (const seg of route.segments) { const a = Math.max(c.start, s), b = Math.min(c.end, s + seg.length); s += seg.length; if (b - a > 0.5) segments.push({ ...seg, length: b - a, turn: ((seg.turn || 0) * (b - a)) / seg.length, gradient: (seg.gradient || 0) * (pct / 100) }); }
+  for (const seg of route.segments) { const a = Math.max(c.start, s), b = Math.min(c.end, s + seg.length); s += seg.length; if (b - a > 0.5) segments.push({ ...seg, jump: segments.length ? seg.jump : undefined, length: b - a, turn: ((seg.turn || 0) * (b - a)) / seg.length, gradient: (seg.gradient || 0) * (pct / 100) }); }
   return { ...route, id, name: name(route.name, +n + 1, +pct), course: 'oneway', segments, bundled: true, climbOf: base, landmarks: (route.landmarks || []).filter((l) => l.at >= c.start && l.at <= c.end).map((l) => ({ ...l, at: l.at - c.start })) };
 }
 

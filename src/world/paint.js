@@ -94,7 +94,7 @@ export class PaintMaterial extends THREE.MeshToonMaterial {
         varying vec3 vAt; varying vec3 vUpN; uniform sampler2D uNoise; uniform vec4 uBrush; uniform float uTime, uSketch;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 an = abs(vUpN); vec2 q = an.y > .6 * length(vUpN) ? vAt.xz : (an.x > an.z ? vAt.zy : vAt.xy);
-        ${this.kind === 'water' ? WATER : `
+        ${this.kind === 'water' ? WATER : this.kind === 'fall' ? FALL : `
         vec2 m = q * uBrush.xy; m += (texture2D(uNoise, m * .5).rg - .5) * .07;
         float off = smoothstep(9., 55., length(vViewPosition)); // far off, broader strokes: fine ones blur into a net
         float big = texture2D(uNoise, m.yx * .19 + .4).g;
@@ -125,6 +125,14 @@ const WATER = `
   diffuseColor.rgb = mix(pig, pig * vec3(.55, .74, .82), smoothstep(.52, .60, w1) * .8);
   diffuseColor.rgb = mix(diffuseColor.rgb, pig * 1.35 + vec3(.05, .09, .07), smoothstep(.57, .62, w2) * .75);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.80, .86, .70), smoothstep(.70, .74, w1 * .5 + w2 * .5) * .8);`;
+
+// Water coming down: long upright strokes, torn at the foot.
+const FALL = `
+  float along = vAt.x + vAt.z, y = vAt.y + uTime * 7.;
+  float f1 = texture2D(uNoise, vec2(along * .16, y * .012)).r, f2 = texture2D(uNoise, vec2(along * .33 + .4, y * .024)).g;
+  vec3 pig = diffuseColor.rgb;
+  diffuseColor.rgb = mix(pig, pig * vec3(.42, .70, .76), smoothstep(.50, .57, f1) * .85);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1., 1., .96), smoothstep(.54, .60, f2) * .9);`;
 
 // The road's own wear, measured from its middle (uv.x): lines worn smooth by tyres,
 // mended patches, cracks and damp spots. Paved surfaces only; others have vRoad 0.
@@ -159,11 +167,11 @@ const brush = (dirs) => `varying vec2 u; uniform sampler2D t; ${DEPTH}
 
 // Ink follows breaks in depth. A flat surface is a straight line in raw depth, so
 // its second difference is zero: only outlines and creases are left.
-const FINISH = `varying vec2 u; uniform sampler2D t, uNoise; uniform vec3 ink, warm; uniform float far, sat, line; ${DEPTH} ${NOISE}
+const FINISH = `varying vec2 u; uniform sampler2D t, uNoise; uniform vec3 ink, warm; uniform float far, sat, line, eye; ${DEPTH} ${NOISE}
   float bend(vec2 v, vec2 o, float d){ return texture2D(tDepth, v + o).r + texture2D(tDepth, v - o).r - 2. * d; }
   void main(){ vec2 sc = u / px / line; vec2 v = u + (vec2(vn(sc * .035), vn(sc * .035 + 50.)) - .5) * 1.8 * px * line;
     v = (floor(v / px) + .5) * px; // whole pixels only: depth read between them draws lines on flat ground
-    vec4 src = texture2D(t, u); vec3 c = src.rgb; float d = texture2D(tDepth, v).r, z = metres(d), w = max(1., floor(line * (z < 25. ? 1. : .75) + .5)), h = max(1., floor(w * .7 + .5));
+    vec4 src = texture2D(t, u); vec3 c = src.rgb * eye; float d = texture2D(tDepth, v).r, z = metres(d), w = max(1., floor(line * (z < 25. ? 1. : .75) + .5)), h = max(1., floor(w * .7 + .5));
     float k = max(max(abs(bend(v, vec2(px.x, 0.) * w, d)), abs(bend(v, vec2(0., px.y) * w, d))), .8 * max(abs(bend(v, px * h, d)), abs(bend(v, vec2(px.x, -px.y) * h, d))));
     float gap = k * z * (range.y - range.x) / (range.x * range.y); // as a share of the distance
     float e = max(smoothstep(.012, .05, gap) * (1. - smoothstep(far * .35, far * 1.6, z)), .55 * smoothstep(.0035, .009, gap) * (1. - smoothstep(8., 30., z)));
@@ -196,7 +204,7 @@ export class Picture {
     this.finish = pass(FINISH, {
       t: { value: (this.dabs || this.view).texture }, uNoise: { value: noiseTexture() },
       ink: { value: new THREE.Color(look.ink ?? 0x1c2b45) }, warm: { value: new THREE.Vector3(...(look.warm || [1.03, 1, 0.95])) },
-      far: { value: look.far ?? 110 }, sat: { value: look.sat ?? 1.13 }, line: { value: 1 },
+      far: { value: look.far ?? 110 }, sat: { value: look.sat ?? 1.13 }, line: { value: 1 }, eye: { value: 1 },
     });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.quad.frustumCulled = false;
     this.flat = new THREE.Scene(); this.flat.add(this.quad);

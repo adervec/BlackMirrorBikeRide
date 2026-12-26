@@ -45,8 +45,10 @@ export function totalDistance(route) {
 export function buildProfile(route, { reverse = false } = {}) {
   let segs = route.segments.map((s) => ({ ...s }));
   if (reverse) {
-    segs = segs.reverse().map((s) => ({
+    // a jump sits at the start of its segment, so ridden the other way it belongs to the one before
+    segs = segs.reverse().map((s, i, all) => ({
       ...s,
+      jump: all[i - 1]?.jump,
       gradient: -(s.gradient || 0),
       turn: -(s.turn || 0)
     }));
@@ -71,6 +73,12 @@ export function buildProfile(route, { reverse = false } = {}) {
     const grade = seg.gradient || 0;
     const nSteps = Math.max(1, Math.ceil(len / STEP));
     const ds = len / nSteps;
+    // A doorway: the road goes on elsewhere, same height, same direction, no distance.
+    // jump: [metres ahead, metres to the right], as seen on the way in.
+    if (seg.jump) {
+      const [a, b] = seg.jump; x += Math.cos(heading) * a - Math.sin(heading) * b; z += Math.sin(heading) * a + Math.cos(heading) * b;
+      points.push({ s, x, y, z, heading, gradient: grade, surfaceId: seg.surface, biomeId: seg.biome, built: seg.built, gap: true }); bump();
+    }
     const dHeading = ((seg.turn || 0) * Math.PI) / 180 / nSteps;
     for (let i = 0; i < nSteps; i++) {
       heading += dHeading;
@@ -78,7 +86,7 @@ export function buildProfile(route, { reverse = false } = {}) {
       z += Math.sin(heading) * ds;
       y += grade * ds;
       s += ds;
-      points.push({ s, x, y, z, heading, gradient: grade, surfaceId: seg.surface, biomeId: seg.biome });
+      points.push({ s, x, y, z, heading, gradient: grade, surfaceId: seg.surface, biomeId: seg.biome, built: seg.built });
       bump();
     }
   }
@@ -86,13 +94,14 @@ export function buildProfile(route, { reverse = false } = {}) {
   return {
     points,
     totalLength: s,
+    gaps: points.filter((p) => p.gap).map((p) => p.s), // where the doorways are
     bounds: { minX, maxX, minZ, maxZ, minY, maxY },
     skybox: route.skybox || DEFAULT_SKYBOX,
     airDensity: route.airDensity || ONTARIO_AIR_DENSITY,
     segments: segs,
     // Landmark distances are authored from the forward start; mirror for reverse.
     landmarks: (route.landmarks || [])
-      .map((l) => ({ ...l, at: reverse ? s - l.at : l.at }))
+      .map((l) => (reverse ? { ...l, at: s - l.at, side: l.side && -l.side } : { ...l }))
       .filter((l) => Number.isFinite(l.at) && l.at >= 0 && l.at <= s)
   };
 }
@@ -123,8 +132,19 @@ export function profileAt(profile, s) {
     heading: a.heading + (b.heading - a.heading) * t,
     gradient: a.gradient + (b.gradient - a.gradient) * t,
     surfaceId: b.surfaceId,
-    biomeId: b.biomeId
+    biomeId: b.biomeId,
+    built: b.built // 'bridge' | 'tunnel' | 'cave', or nothing
   };
+}
+// The place d metres on from s. Past a doorway it carries straight on instead, so
+// nobody looks at the far side before being there. round: the course is a loop.
+export function ahead(profile, s, d, round = false) {
+  const L = profile.totalLength, wrap = (v) => (round ? ((v % L) + L) % L : v);
+  if (profile.gaps?.length) for (const g of profile.gaps) for (const at of round ? [g, g + L, g - L] : [g]) if ((at > s && at <= s + d) || (at <= s && at > s + d)) {
+    const edge = profileAt(profile, g + (d > 0 ? -0.01 : 0.01)), on = s + d - at;
+    return { ...edge, x: edge.x + Math.cos(edge.heading) * on, z: edge.z + Math.sin(edge.heading) * on };
+  }
+  return profileAt(profile, wrap(s + d));
 }
 
 // Validate a route enough to ride it.
@@ -133,6 +153,8 @@ export function validateRoute(route) {
   if (!route.segments || route.segments.length === 0) errs.push('Route has no segments.');
   route.segments?.forEach((seg, i) => {
     if (!seg.length || seg.length <= 0) errs.push(`Segment ${i + 1}: length must be > 0.`);
+    if (seg.built && !['bridge', 'tunnel', 'cave'].includes(seg.built)) errs.push(`Segment ${i + 1}: unknown kind of building.`);
+    if (seg.jump && !(Array.isArray(seg.jump) && seg.jump.length === 2 && seg.jump.every(Number.isFinite))) errs.push(`Segment ${i + 1}: a jump is two distances in metres.`);
     if (!BIOMES[seg.biome]) errs.push(`Segment ${i + 1}: unknown biome.`);
   });
   route.landmarks?.forEach((lm, i) => {

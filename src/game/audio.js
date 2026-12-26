@@ -28,11 +28,19 @@ export class RideAudio {
     noise.connect(this.lp).connect(this.windGain).connect(this.master);
     noise.start();
 
+    // a waterfall: the same noise, deeper; indoors everything comes back off the walls
+    const deep = ac.createBiquadFilter(); deep.type = 'lowpass'; deep.frequency.value = 850;
+    this.fallGain = ac.createGain(); this.fallGain.gain.value = 0;
+    noise.connect(deep).connect(this.fallGain).connect(this.master);
+    const late = ac.createDelay(0.5), again = ac.createGain(); late.delayTime.value = 0.11; again.gain.value = 0.45;
+    this.echo = ac.createGain(); this.echo.gain.value = 0;
+    this.windGain.connect(late); late.connect(again).connect(late); late.connect(this.echo).connect(this.master);
+
     // chain hum: quiet sawtooth, pitch follows cadence
     this.chain = ac.createOscillator(); this.chain.type = 'sawtooth'; this.chain.frequency.value = 60;
     const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 900; bp.Q.value = 2;
     this.chainGain = ac.createGain(); this.chainGain.gain.value = 0;
-    this.chain.connect(bp).connect(this.chainGain).connect(this.master);
+    this.chain.connect(bp).connect(this.chainGain).connect(this.master); this.chainGain.connect(late);
     this.chain.start();
   }
 
@@ -40,11 +48,12 @@ export class RideAudio {
   // Quieter while the coach speaks.
   duck(on) { if (this.ctx) this.master.gain.setTargetAtTime(this.volume * (on ? 0.3 : 1), this.ctx.currentTime, 0.15); }
 
-  update({ speed = 0, cadence = 0, dt = 0.016 } = {}) {
+  update({ speed = 0, cadence = 0, fall = 0, inside = 0, dt = 0.016 } = {}) {
     if (!this.ctx) return;
     if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
     const now = this.ctx.currentTime, v = speed || 0, c = cadence || 0;
     this.windGain.gain.setTargetAtTime(Math.min(0.45, (v * v) / 1100), now, 0.15);
+    this.fallGain.gain.setTargetAtTime(0.4 * fall * fall, now, 0.3); this.echo.gain.setTargetAtTime(0.8 * inside, now, 0.3);
     this.lp.frequency.setTargetAtTime(200 + v * 70, now, 0.15);
     const pedalling = c > 20;
     this.chainGain.gain.setTargetAtTime(pedalling ? 0.025 : 0, now, 0.08);

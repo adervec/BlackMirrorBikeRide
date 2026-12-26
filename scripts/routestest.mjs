@@ -51,9 +51,9 @@ for (const file of index.routes) {
 
   const len = totalDistance(r);
   const profile = buildProfile(r);
-  if (r.course === 'loop') { // the end must meet the start: place, height and direction
+  if (r.course === 'loop') { // the end must meet the start: place, height and direction (a figure of eight turns 0 in all)
     const e = profile.points[profile.points.length - 1];
-    if (Math.hypot(e.x, e.z) > 0.5 || Math.abs(e.y) > 0.05 || Math.abs(Math.abs(e.heading) - 2 * Math.PI) > 0.01) bad.push(`${file}: loop does not join up (${Math.hypot(e.x, e.z).toFixed(1)} m, ${e.y.toFixed(1)} m high)`);
+    if (Math.hypot(e.x, e.z) > 0.5 || Math.abs(e.y) > 0.05 || Math.abs(Math.sin(e.heading / 2)) > 0.005) bad.push(`${file}: loop does not join up (${Math.hypot(e.x, e.z).toFixed(1)} m, ${e.y.toFixed(1)} m high)`);
     loops++;
   }
   let ascent = 0, maxGrade = 0;

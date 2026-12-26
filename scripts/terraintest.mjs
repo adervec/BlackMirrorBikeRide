@@ -35,7 +35,7 @@ for (const f of readdirSync('public/routes').filter((x) => x !== 'index.json')) 
       if (y === null) { gaps++; continue; }
       checked++;
       if (y - p.y > worst) { worst = y - p.y; worstAt = `${f} at ${Math.round(p.s)} m`; }
-      if (p.y - y > 1.2 && !self(p, i)) loose++;
+      if (p.y - y > 1.2 && !pts.slice(Math.max(0, i - 4), i + 5).some((q) => q.built === 'bridge') && !self(p, i)) loose++;
     }
   }
   // every corner shared by tiles or cells must have one height

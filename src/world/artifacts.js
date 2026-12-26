@@ -941,6 +941,8 @@ function matrixAt(x, y, z, turn, scale) { return new THREE.Matrix4().compose(new
 
 // Things for one stretch of road. sea: { level, side } from the ground, where there is water.
 function standing(profile, ground, lib, more) {
+  // nothing in front of a tunnel, a doorway or a waterfall
+  const keep = [...(profile.gaps || []).map((g) => [g, 7]), ...(profile.landmarks || []).filter((l) => l.kind === 'waterfall').map((l) => [l.at, 26]), ...profile.points.filter((p, i, all) => i && !!p.built !== !!all[i - 1].built).map((p) => [p.s, 9])], nearMouth = (s) => keep.some(([at, d]) => Math.abs(s - at) < d);
   return (index, rnd) => {
     const out = [], from = Math.max(6, index * STRETCH), to = Math.min(profile.totalLength, (index + 1) * STRETCH);
     const st0 = profileAt(profile, (from + to) / 2), biome = BIOMES[st0.biomeId] || BIOMES.mojave;
@@ -956,7 +958,8 @@ function standing(profile, ground, lib, more) {
         for (const s of spots) {
           const name = `${a.type}#${Math.floor(rnd() * VARIANTS)}`, wet = a.type === 'sailboat', facing = FACING.has(a.type), scale = a.every || NEAR[a.type] ? (wet ? 1 + rnd() : 1) : (TREES.has(a.type) ? 1.35 : 0.85) + rnd() * 0.75;
           if ((wet || a.type === 'seapost') && side !== ground.sea.side) continue;
-          const st = profileAt(profile, s), lx = -Math.sin(st.heading), lz = Math.cos(st.heading), near = NEAR[a.type], size = lib.size(name), tall = size.tall * scale, room = size.wide * scale * (TREES.has(a.type) ? 0.5 : 1) + 0.7;
+          const st = profileAt(profile, s); if (st.built || nearMouth(s)) continue;
+          const lx = -Math.sin(st.heading), lz = Math.cos(st.heading), near = NEAR[a.type], size = lib.size(name), tall = size.tall * scale, room = size.wide * scale * (TREES.has(a.type) ? 0.5 : 1) + 0.7;
           const off = ROAD_HALF + (near ? near[0] + rnd() * (near[1] - near[0]) : Math.max(room, Math.min(1.6 + tall * 0.4, 9)) + Math.pow(rnd(), 1.7) * Math.min(130, 8 + tall * 13)), x = st.x + lx * off * side, z = st.z + lz * off * side;
           if (ground && ground.roadDistance(x, z) < Math.min(off - 0.6, near ? near[0] + 1 : 6)) continue; // the course comes past here again
           // Stand on the lowest ground under it, so nothing hovers on a slope.
@@ -992,6 +995,7 @@ export function buildArtifacts(scene, profile, ground = null, { reach = 700, cov
       const all = k.odds.reduce((a, b) => a + b, 0);
       for (let i = 0; i < k.n * 2; i++) {
         const side = i % 2 ? 1 : -1, o = 0.12 + Math.pow(rnd(), 1.8) * 13, st = profileAt(profile, (index + rnd()) * STEP), off = (ROAD_HALF + o) * side;
+        if (st.built) continue;
         const x = st.x - Math.sin(st.heading) * off, z = st.z + Math.cos(st.heading) * off;
         if (ground && ground.roadDistance(x, z) < ROAD_HALF) continue;
         const y = Math.max(o < 1.3 ? st.y + 0.04 - o * 0.14 : -Infinity, ground?.heightAt(x, z) ?? st.y - 0.2);
