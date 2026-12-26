@@ -30,7 +30,7 @@ export function field(labelText, control) {
 }
 
 export function select(options, value, onChange) {
-  const s = el('select', { onchange: (e) => onChange(e.target.value) },
+  const s = el('select', { 'data-tiles': '', onchange: (e) => onChange(e.target.value) },
     options.map((o) => el('option', { value: o.value, selected: o.value === value }, o.label)));
   s.value = value;
   return s;
@@ -106,12 +106,13 @@ export function table(cols, rows, { empty, sort = null, onSort } = {}) {
 }
 
 // A list of named actions that slides up. items: [{ label, hint, onClick, danger }].
-export function sheet(title, items) {
+export function sheet(title, items, extra = null) {
   const d = el('dialog', { class: 'sheet', onclick: (e) => { if (e.target === d) d.close(); }, onclose: () => d.remove() }, [
     h(2, title),
     div({ class: 'sheet-items' }, items.filter(Boolean).map((it) =>
       el('button', { class: 'sheet-item' + (it.danger ? ' danger' : ''), disabled: !!it.disabled, onclick: () => { d.close(); it.onClick(); } },
         [el('strong', {}, it.label), it.hint ? el('span', {}, it.hint) : null]))),
+    extra,
     btn(t('Close'), () => d.close(), 'btn ghost')
   ]);
   document.body.append(d);

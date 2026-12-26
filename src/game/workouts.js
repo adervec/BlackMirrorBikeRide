@@ -14,7 +14,7 @@ export function parseZwo(xml) {
   const num = (e, k, d = null) => (e.hasAttribute(k) ? parseFloat(e.getAttribute(k)) : d);
   const steps = [];
   for (const e of wo.children) {
-    const text = [...e.querySelectorAll('textevent')].map((t) => t.getAttribute('message')).filter(Boolean).join(' · ') || null;
+    const text = [...e.querySelectorAll('textevent')].map((t) => t.getAttribute('message')).filter(Boolean).join(', ') || null;
     const cadence = num(e, 'Cadence');
     switch (e.tagName) {
       case 'Warmup': case 'Cooldown': case 'Ramp':
@@ -59,7 +59,7 @@ export const BUILTIN_WORKOUTS = [
   {
     id: 'ftp-20', name: '20-min FTP Test', test: '20min', builtin: true,
     description: 'Classic protocol: warm-up with openers, then 20 minutes as hard as you can hold. FTP = 95% of the test average.',
-    steps: [ramp(600, 0.5, 0.75), ...repeat(3, steady(60, 1.1), steady(60, 0.5)), steady(300, 0.6), { dur: 1200, lo: null, hi: null, text: 'TEST — 20 minutes, all you have' }, ramp(600, 0.5, 0.4)]
+    steps: [ramp(600, 0.5, 0.75), ...repeat(3, steady(60, 1.1), steady(60, 0.5)), steady(300, 0.6), { dur: 1200, lo: null, hi: null, text: 'Test: 20 minutes, all you have' }, ramp(600, 0.5, 0.4)]
   },
   { id: 'sweet-spot-3x12', name: 'Sweet Spot 3×12', builtin: true, description: 'Three 12-minute blocks at 90% with 4-minute recoveries.',
     steps: [ramp(600, 0.5, 0.75), ...repeat(3, steady(720, 0.9), steady(240, 0.55)), ramp(480, 0.6, 0.4)] },

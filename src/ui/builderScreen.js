@@ -24,7 +24,7 @@ export function renderVirtualBuilder(ctx) {
     const km = num(totalDistance(route) / 1000, 2);
     const climb = Math.round(prof.bounds.maxY - prof.bounds.minY);
     summary.innerHTML = '';
-    summary.append(t.n('{km} km · {n} segment · elevation span {climb} m', '{km} km · {n} segments · elevation span {climb} m', route.segments.length, { km, climb }));
+    summary.append(t.n('{km} km, {n} segment, {climb} m from lowest to highest', '{km} km, {n} segments, {climb} m from lowest to highest', route.segments.length, { km, climb }));
     drawPreview(previewCanvas, prof);
   }
 

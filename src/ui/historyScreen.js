@@ -1,14 +1,16 @@
-import { div, el, btn, screen, table, sheet, toast } from './dom.js';
-import { getState, getRoute, deleteActivity, restore, samplesOf, isBestRide, save, setActivityReview } from '../state.js';
-import { formatTime, formatString, idealText } from '../game/units.js';
+import { div, el, h, btn, screen, table, tiles, field, numberInput, sheet, toast } from './dom.js';
+import { getState, activePlayer, getRoute, deleteActivity, restore, samplesOf, isBestRide, save, setActivityReview } from '../state.js';
+import { formatTime, formatString, idealText, toUnit, fromUnit, unitSymbol } from '../game/units.js';
 import { trashButton } from './trash.js';
+import { startOf, endOf, addDays, ridesIn, weekOf, totals } from '../game/summary.js';
+import { effortText, weekBars, targetBar, changeText } from './menuScreen.js';
 import { lapsOf } from '../game/activity.js';
 import { buildProfile } from '../routes/virtualRoute.js';
 import { activityToTcx, tcxFilename } from '../game/tcx.js';
 import { downloadText } from '../routes/io.js';
 import { COWORK_APP, coworkManifest, parseReviews } from '../cloud/brief.js';
 import { loadCowork, pushCoworkFolder, filesNow } from '../cloud/coworkFolder.js';
-import { t, fmtDate, fmtDateTime } from '../i18n.js';
+import { t, fmtDate, fmtDateTime, isoDay } from '../i18n.js';
 
 
 // Folder cowork through the maker's shared panel (https://adervec.github.io/cowork.js, fs mode):
@@ -49,7 +51,7 @@ function coachSection(s) {
           schedule: 'daily', // and the folder push after every ride rewrites the request
           preview: (reply) => parseReviews(reply, s.activities.map((a) => a.id)).map((r) => {
             const a = s.activities.find((x) => x.id === r.sessionId);
-            return { id: r.sessionId, label: t('{route} · {date}: {grade}', { route: a.routeName, date: fmtDate(a.date), grade: r.grade }), detail: r.summary };
+            return { id: r.sessionId, label: t('{route}, {date}: {grade}', { route: a.routeName, date: fmtDate(a.date), grade: r.grade }), detail: r.summary };
           }),
           apply: (reply, acceptedIds) => {
             const ok = new Set(acceptedIds), prev = {}, at = new Date().toISOString();
@@ -67,7 +69,7 @@ function coachSection(s) {
     });
   });
   return div({ class: 'coach' }, [
-    div({ class: 'hint' }, t('Coach · hand your rides to an agent through a folder (CoworkSyncHub, Claude Desktop, a person) — the reply shows here. Nothing is uploaded. The folder also gets BRIEF.md, a precomputed digest for daily/weekly briefs, refreshed after every ride.')),
+    div({ class: 'hint' }, t('Hand your rides to your AI helper for coaching. The reply shows here.')),
     host, out
   ]);
 }
@@ -94,6 +96,39 @@ async function exportTcx(ride) {
   downloadText(tcxFilename(a), activityToTcx(a, r ? buildProfile(r, { reverse: a.reverse }) : null), 'application/vnd.garmin.tcx+xml');
 }
 
+// A day or a week: step back and forth, its totals, and for a week the target.
+function spanCard(ctx, s, span, from, to, acts) {
+  const u = s.settings.units, ftp = activePlayer().ftpW, now = new Date(), week = span.unit === 'week';
+  const T = week ? weekOf(s.activities, from, now, ftp) : totals(acts, ftp), current = +startOf(span.unit, now) === +from;
+  const step = (n) => ctx.router.go('history', { span: { unit: span.unit, from: isoDay(addDays(from, n * (week ? 7 : 1))) } });
+  const stat = (label, v) => div({ class: 'sum-stat' }, [el('strong', {}, v), el('span', {}, label)]);
+  const g = s.settings.weekTarget, target = div();
+  const drawTarget = () => {
+    const bar = targetBar(T), units = u.distance;
+    target.replaceChildren(...[bar, div({ class: 'field' }, [el('label', {}, t('Weekly target')), tiles([
+      { value: '', label: t('None') }, { value: 'time', label: t('Hours') }, { value: 'distance', label: t('Distance') }
+    ], g.kind, (v) => { g.kind = v; save(); drawTarget(); })]),
+    g.kind === 'time' ? field(t('Hours a week'), numberInput(g.hours, (v) => { if (v > 0 && v < 100) { g.hours = v; save(); } }, { min: 0.5, max: 60, step: 0.5 })) : null,
+    g.kind === 'distance' ? field(unitSymbol('distance', units), numberInput(Math.round(toUnit('distance', g.metres, units)), (v) => { const m = fromUnit('distance', v, units); if (m > 0) { g.metres = m; save(); } }, { min: 1, step: 1 })) : null].filter(Boolean));
+  };
+  if (week && current) drawTarget();
+  return div({ class: 'card' }, [
+    div({ class: 'span-head' }, [
+      el('button', { class: 'btn ghost', 'aria-label': t('Earlier'), onclick: () => step(-1) }, '‹'),
+      h(2, current ? (week ? t('This week') : t('Today')) : week ? t('{from} to {to}', { from: fmtDate(from), to: fmtDate(addDays(to, -1)) }) : fmtDate(from)),
+      el('button', { class: 'btn ghost', 'aria-label': t('Later'), disabled: current, onclick: () => step(1) }, '›')
+    ]),
+    div({ class: 'sum-stats' }, [
+      stat(t('Time'), formatTime(T.time)), stat(t('Distance'), formatString('distance', T.distance, u)),
+      T.ideal ? stat(t('Ideal distance'), formatString('distance', T.ideal, u)) : null,
+      stat(t('Climb'), formatString('altitude', T.ascent, u)), stat(t('Energy'), formatString('energy', T.energy, u)), stat(t('Effort'), effortText(T.hard))
+    ]),
+    week ? weekBars(T, now) : null,
+    week && current && changeText(T) ? div({ class: 'hint' }, changeText(T)) : null,
+    target
+  ]);
+}
+
 export function renderHistory(ctx) {
   const s = getState();
   const routeId = ctx.params.routeId || null;
@@ -101,7 +136,9 @@ export function renderHistory(ctx) {
   const u = s.settings.units;
   pushCoworkFolder(s); // keep the folder current whenever someone looks at history
 
-  const acts = s.activities.filter((a) => !routeId || a.routeId === routeId);
+  // One day or one week, opened from the main screen: { unit, from }
+  const span = ctx.params.span || null, from = span && new Date(span.from + 'T00:00:00'), to = span && endOf(span.unit, from);
+  const acts = span ? ridesIn(s.activities, from, to) : s.activities.filter((a) => !routeId || a.routeId === routeId);
   const best = new Set(acts.filter(isBestRide).map((a) => a.id));
   const isPB = (a) => best.has(a.id);
   const lapCount = (a) => lapsOf(a).filter((l) => l.ok).length;
@@ -147,11 +184,12 @@ export function renderHistory(ctx) {
   const rows = acts.map((a) => ({ ...a, _rowClass: isPB(a) ? 'is-pb' : null }));
 
   return screen(route ? route.name : t('History'), ctx, [
+    span ? spanCard(ctx, s, span, from, to, acts) : null,
     route ? div({ class: 'hint' }, t('Your best is your fastest full lap in each direction.')) : null,
-    acts.length ? div({ class: 'table-note' }, t.n('{n} ride, {dist} in all', '{n} rides, {dist} in all', acts.length, { dist: formatString('distance', acts.reduce((sum, a) => sum + a.distanceM, 0), u) })) : null,
-    table(COLS, rows, { empty: t('Your rides will show up here. Pick a route to start one.'), sort: s.settings.sort.history || { by: 'date', desc: true }, onSort: (v) => { s.settings.sort.history = v; save(); } }),
+    acts.length && !span ? div({ class: 'table-note' }, t.n('{n} ride, {dist} in all', '{n} rides, {dist} in all', acts.length, { dist: formatString('distance', acts.reduce((sum, a) => sum + a.distanceM, 0), u) })) : null,
+    table(COLS, rows, { empty: span ? t('No rides then.') : t('Your rides will show up here. Pick a route to start one.'), sort: s.settings.sort.history || { by: 'date', desc: true }, onSort: (v) => { s.settings.sort.history = v; save(); } }),
     acts.some((a) => a.ideal?.est) ? div({ class: 'hint' }, t('* Worked out with your weight today, since none was saved with this ride.')) : null,
-    route ? null : trashButton('activities', (d) => d.routeName && `${d.routeName}, ${fmtDateTime(d.date)}`, () => ctx.router.go('history', ctx.params)),
-    route ? null : coachSection(s)
+    route || span ? null : trashButton('activities', (d) => d.routeName && `${d.routeName}, ${fmtDateTime(d.date)}`, () => ctx.router.go('history', ctx.params)),
+    route || span ? null : coachSection(s)
   ], { backTo: route ? 'routes' : 'menu' });
 }

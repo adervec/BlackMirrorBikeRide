@@ -1,206 +1,199 @@
-import { div, h, el, field, select, textInput, numberInput, checkbox, btn, screen, tiles } from './dom.js';
-import { getState, save, resetState, eraseLocalKeys } from '../state.js';
+// Settings, in groups. Every setting that differs from its default is marked and
+// can be put back alone or with its group; defaults and the reason for each live
+// in state.js.
+import { div, h, el, field, select, textInput, numberInput, checkbox, btn, screen, tiles, sheet, toast } from './dom.js';
+import { getState, save, resetState, eraseLocalKeys, defaultSettings } from '../state.js';
 import { forgetCoworkFolder } from '../cloud/coworkFolder.js';
-import { MEASUREMENTS, unitOptions, applyPreset } from '../game/units.js';
-import { READINGS } from '../game/hudConfig.js';
+import { MEASUREMENTS, unitOptions, applyPreset, toUnit, fromUnit, unitSymbol, formatString } from '../game/units.js';
 import { qualityOptions } from '../world/quality.js';
 import { eraseRideStore } from '../rideStore.js';
 import { syncAvailable, isSignedIn, cloudLabel, lastSync, signIn, signOut, syncNow } from '../cloud/sync.js';
 import { ghostOptions } from './ghosts.js';
-import { toUnit, fromUnit, unitSymbol } from '../game/units.js';
-import { t, fmtDateTime } from '../i18n.js';
+import { hudEditor } from './hudEditor.js';
+import { COACHES, coachById, voices, speak } from '../game/coach.js';
+import { t, num, fmtDateTime } from '../i18n.js';
+
+const get = (o, path) => path.split('.').reduce((x, k) => x?.[k], o);
 
 export function renderSettings(ctx) {
-  const s = getState();
+  const s = getState(), S = s.settings, D = defaultSettings();
+  const put = (path, v) => { const ks = path.split('.'), last = ks.pop(); (ks.length ? get(S, ks.join('.')) : S)[last] = v; save(); };
+  const isChanged = (path) => JSON.stringify(get(S, path)) !== JSON.stringify(get(D, path));
+  const reopen = () => ctx.router.go('settings', { group: ctx.params.group });
 
-  // ---- Units ----
-  const unitsBody = div();
-  function renderUnits() {
-    unitsBody.innerHTML = '';
-    unitsBody.append(div({ class: 'row' }, [
-      btn(t('Metric'), () => { s.settings.units = applyPreset(s.settings.units, 'metric'); save(); renderUnits(); }, 'btn ghost'),
-      btn(t('Imperial'), () => { s.settings.units = applyPreset(s.settings.units, 'imperial'); save(); renderUnits(); }, 'btn ghost'),
-      btn(t('Deeply Obscure'), () => { s.settings.units = applyPreset(s.settings.units, 'bizarre'); save(); renderUnits(); }, 'btn ghost')
-    ]));
-    const grid = div({ class: 'units-grid' });
-    for (const [type, def] of Object.entries(MEASUREMENTS)) {
-      const opts = unitOptions(type).map((u) => ({ value: u.id, label: `${u.label} (${u.symbol || '—'})` }));
-      grid.append(field(t(def.label), select(opts, s.settings.units[type], (v) => { s.settings.units[type] = v; save(); })));
-    }
-    unitsBody.append(grid);
+  // One setting: its name, its control, and a way back to the default.
+  function setting(path, label, make, hint = null) {
+    const mark = el('button', { class: 'reset-one', onclick: () => { put(path, structuredClone(get(D, path))); draw(); } }, t('Changed. Put back'));
+    const body = div();
+    const draw = () => { body.replaceChildren(...[make()].flat().filter(Boolean)); show(); };
+    const show = () => { mark.style.display = isChanged(path) ? '' : 'none'; };
+    const root = div({ class: 'field setting' }, [div({ class: 'setting-head' }, [el('label', {}, label), mark]), body, hint ? div({ class: 'hint' }, hint) : null]);
+    for (const e of ['input', 'change', 'click']) root.addEventListener(e, () => setTimeout(show));
+    draw();
+    return root;
   }
-  renderUnits();
+  const choose = (path, label, options, hint) => setting(path, label, () => tiles(options, get(S, path), (v) => put(path, v)), hint);
+  const onOff = (path, label, text, hint) => setting(path, label, () => checkbox(text, get(S, path), (v) => put(path, v)), hint);
+  const percent = (path, label, { max = 100, hint } = {}) => setting(path, label, () => {
+    const show = el('strong', {}, `${num(get(S, path) * 100)}%`);
+    return [div({ class: 'range-row' }, [el('input', { type: 'range', min: 0, max, step: 5, 'aria-label': label, value: Math.round(get(S, path) * 100), oninput: (e) => { put(path, +e.target.value / 100); show.textContent = `${num(+e.target.value)}%`; } }), show])];
+  }, hint);
+  const card = (...kids) => div({ class: 'card' }, kids);
 
-  // ---- HUD layout ----
-  const hudBody = div({ class: 'hud-layout' });
-  function renderHud() {
-    hudBody.innerHTML = '';
-    s.settings.hud.forEach((item, i) => {
-      const def = READINGS[item.id];
-      if (!def) return;
-      const convertible = !['time', 'text', 'wkg'].includes(def.type);
-      const unitSel = convertible
-        ? select([{ value: '', label: t('Global default') }, ...unitOptions(def.type).map((u) => ({ value: u.id, label: u.symbol || u.label }))],
-            item.unit || '', (v) => { item.unit = v || null; save(); })
-        : el('span', { class: 'dim' }, '—');
+  const GROUPS = [
+    { id: 'screen', title: t('Ride screen'), sub: t('Which stats you see, and where'), keys: ['hud', 'hudAuto', 'courseBar'], cards: () => [card(hudEditor(ctx))] },
+    { id: 'rules', title: t('Ride rules'), sub: t('Laps, stopping, and how hard hills feel'), keys: ['rideLaps', 'stopMode', 'autoPause', 'trainerDifficulty'], cards: () => [card(
+      choose('rideLaps', t('How long a ride lasts'), [{ value: 0, label: t('Until I finish'), hint: t('Laps keep coming') }, ...[1, 3, 5, 10].map((n) => ({ value: n, label: t.n('{n} lap', '{n} laps', n) }))]),
+      choose('stopMode', t('When I stop pedalling'), [
+        { value: 'coast', label: t('Coast'), hint: t('The bike rolls on until it slows by itself') },
+        { value: 'stop', label: t('Stop with me'), hint: t('Brake after 3 seconds, except on fast downhills') }]),
+      onOff('autoPause', t('Pause'), t('Stop the clock when I have stopped and am not pedalling'), t('Pedal to carry on.')),
+      percent('trainerDifficulty', t('How hard hills feel'), { max: 150, hint: t('For trainers whose resistance the app can set. 100% feels like the real slope. Your speed on screen always uses the real slope.') }),
+      div({ class: 'hint' }, t('While riding: U turns round, S stops or sets off again, L marks a lap.')),
+      div({ class: 'hint' }, t('A ride is saved every few seconds, so a crash or an empty battery does not lose it.'))
+    )] },
+    { id: 'coach', title: t('Coach'), sub: t('Who talks to you, and how much'), keys: ['coach'], cards: () => [card(
+      choose('coach.who', t('Your coach'), COACHES.map((c) => ({ value: c.id, label: c.label(), hint: c.about() }))),
+      btn(t('Hear this coach'), hearCoach, 'btn ghost'), heard,
+      choose('coach.level', t('How much they say'), [
+        { value: 'off', label: t('Nothing') }, { value: 'key', label: t('Key moments'), hint: t('Start, workout blocks, best times, finish') },
+        { value: 'normal', label: t('Normal'), hint: t('Also climbs, laps, halfway and drifting off target') }, { value: 'chatty', label: t('Chatty'), hint: t('Also every 5 km or miles') }])
+    ), card(
+      setting('coach.voice', t('Voice'), voiceControls, t('These are the voices on this device. Without one for your language, the coach writes instead.')),
+      percent('coach.volume', t('How loud')),
+      div({ class: 'hint' }, t('Ride sounds get quieter while the coach speaks. Press M during a ride to mute everything.'))
+    )] },
+    { id: 'sound', title: t('Sound'), sub: t('Road, wind and signals'), keys: ['audio'], cards: () => [card(
+      onOff('audio.enabled', t('Ride sounds'), t('Tyres, wind, chain, and signals for zones, workout blocks and climbs')),
+      percent('audio.volume', t('Volume')),
+      div({ class: 'hint' }, t('Press M during a ride to mute.'))
+    )] },
+    { id: 'ghosts', title: t('Ghosts and replays'), sub: t('Who you chase, and playback speed'), keys: ['ghost', 'previewSpeedMs', 'replaySpeedMul'], cards: () => [card(
+      setting('ghost', t('Ghosts'), ghostControls, t('A ghost is a past lap that rides with you on the map. Pick up to three. You can change them while riding.'))
+    ), card(
+      choose('previewSpeedMs', t('Course preview speed'), [20, 40, 80, 150].map((v) => ({ value: v, label: `${num(toUnit('speed', v, S.units.speed))} ${unitSymbol('speed', S.units.speed)}` }))),
+      choose('replaySpeedMul', t('Replay speed'), [1, 2, 4, 8, 16].map((v) => ({ value: v, label: `${num(v)}×` })))
+    )] },
+    { id: 'graphics', title: t('Graphics and colours'), sub: t('Theme, detail and skies'), keys: ['graphicsQuality'], cards: () => [card(
+      field(t('Colours'), el('app-theme-picker')),
+      choose('graphicsQuality', t('Detail in the 3D world'), qualityOptions(), t('More detail needs a stronger graphics card. If a ride stutters, choose less. It applies to the next ride.')),
+      btn(t('Edit skies'), () => ctx.router.go('skyboxes'), 'btn ghost')
+    )] },
+    { id: 'units', title: t('Units and language'), sub: t('Kilometres or miles, text and dates'), keys: ['units'], cards: () => [card(setting('units', t('Units'), unitControls)), card(
+      h(2, t('Language, text and dates')), el('app-font-picker'), div({ class: 'hint' }, t('Shared with the other apps from this maker.')))] },
+    { id: 'devices', title: t('Devices'), sub: t('Bike, heart rate and other sensors'), go: 'devices' },
+    { id: 'data', title: t('Account and data'), sub: t('Sync between devices, reset, erase'), keys: ['sync.auto'], cards: () => [syncCard(), dataCard()] }
+  ];
 
-      hudBody.append(div({ class: 'hud-row' }, [
-        el('input', { type: 'checkbox', checked: item.visible, onchange: (e) => { item.visible = e.target.checked; save(); } }),
-        div({ class: 'hud-row-label' }, t(def.label)),
-        div({ class: 'hud-row-unit' }, unitSel),
-        div({ class: 'seg-actions' }, [
-          btn('↑', () => moveHud(i, -1), 'btn icon'),
-          btn('↓', () => moveHud(i, 1), 'btn icon')
-        ])
-      ]));
-    });
+  const heard = div({ class: 'hint', role: 'status' });
+  function hearCoach() {
+    const c = coachById(S.coach.who).say(), text = [c.climb?.[0], t('Climb: {dist} at {grade}%.', { dist: formatString('distance', 1200, S.units), grade: num(6) }), c.best?.[0]].filter(Boolean).join(' ');
+    globalThis.speechSynthesis?.cancel();
+    heard.textContent = speak(text, { ...S.coach, volume: S.coach.volume || 0.8 }) ? text : `${text} (${t('no voice for your language on this device')})`;
   }
-  function moveHud(i, d) {
-    const j = i + d;
-    if (j < 0 || j >= s.settings.hud.length) return;
-    [s.settings.hud[i], s.settings.hud[j]] = [s.settings.hud[j], s.settings.hud[i]];
-    save(); renderHud();
+  function voiceControls() {
+    const list = voices();
+    return select([{ value: '', label: t('One for each coach') }, ...list.map((v) => ({ value: v.name, label: v.name }))], S.coach.voice, (v) => put('coach.voice', v));
   }
-  renderHud();
 
-  // ---- Session ----
-  const sessionCard = div({ class: 'card' }, [
-    h(2, t('Laps and stopping')),
-    div({ class: 'field' }, [el('label', {}, t('How long a ride lasts')), tiles([
-      { value: 0, label: t('Until I finish'), hint: t('Laps keep coming') },
-      ...[1, 3, 5, 10].map((n) => ({ value: n, label: t.n('{n} lap', '{n} laps', n) }))
-    ], s.settings.rideLaps, (v) => { s.settings.rideLaps = v; save(); })]),
-    div({ class: 'field' }, [el('label', {}, t('When I stop pedalling')), tiles([
-      { value: 'coast', label: t('Coast'), hint: t('The bike rolls on until it slows by itself') },
-      { value: 'stop', label: t('Stop with me'), hint: t('Brake after 3 seconds, except on fast downhills') }
-    ], s.settings.stopMode, (v) => { s.settings.stopMode = v; save(); })]),
-    div({ class: 'hint' }, t('While riding: U turns round, S stops or sets off again, L marks a lap.'))
-  ]);
-
-  // ---- Trainer control & ride behaviour ----
-  const diffLabel = el('label', {}, t('Trainer difficulty — {pct}% of the road gradient', { pct: Math.round(s.settings.trainerDifficulty * 100) }));
-  const trainerCard = div({ class: 'card' }, [
-    h(2, t('Trainer & Ride')),
-    div({ class: 'field' }, [
-      diffLabel,
-      el('input', { type: 'range', min: 0, max: 150, step: 5, value: Math.round(s.settings.trainerDifficulty * 100),
-        oninput: (e) => { s.settings.trainerDifficulty = +e.target.value / 100; diffLabel.textContent = t('Trainer difficulty — {pct}% of the road gradient', { pct: e.target.value }); save(); } })
-    ]),
-    div({ class: 'hint' }, t('On an FTMS smart trainer the road gradient (scaled by this) is sent as resistance, and a workout target overrides it with ERG mode. Your speed in the world always uses the real gradient. Read-only trainers and power meters are unaffected.')),
-    div({ class: 'field' }, [
-      el('label', {}, t('Auto-pause')),
-      checkbox(t('Stop the clock when a real trainer goes quiet at a standstill; pedal to resume'), s.settings.autoPause, (v) => { s.settings.autoPause = v; save(); })
-    ]),
-    div({ class: 'hint' }, t('Rides also autosave every few seconds — a crash or a dead battery still leaves the ride in History. The screen stays awake while riding, and you get a chime at 20 / 10 / 5 % battery.'))
-  ]);
-
-  // ---- Sound ----
-  const volLabel = el('label', {}, t('Volume — {pct}%', { pct: Math.round((s.settings.audio.volume ?? 0.5) * 100) }));
-  const soundCard = div({ class: 'card' }, [
-    h(2, t('Sound')),
-    div({ class: 'field' }, [
-      el('label', {}, t('Ride sounds')),
-      checkbox(t('Tyre & wind hiss, chain hum, freewheel clicks, and cues for zones, workout blocks and climbs'), s.settings.audio.enabled, (v) => { s.settings.audio.enabled = v; save(); })
-    ]),
-    div({ class: 'field' }, [
-      volLabel,
-      el('input', { type: 'range', min: 0, max: 100, step: 5, value: Math.round((s.settings.audio.volume ?? 0.5) * 100),
-        oninput: (e) => { s.settings.audio.volume = +e.target.value / 100; volLabel.textContent = t('Volume — {pct}%', { pct: e.target.value }); save(); } })
-    ]),
-    div({ class: 'hint' }, t('Everything is synthesised in the browser — no audio files. Press M during a ride to mute.'))
-  ]);
-
-  // ---- Font (house standard: shared picker from adervec.github.io/font.js) ----
-  const fontCard = div({ class: 'card' }, [
-    h(2, t('Font')),
-    el('app-font-picker'),
-    div({ class: 'hint' }, t('Shared with the other apps from this maker. Needs a connection the first time; the HUD numbers keep their own face.'))
-  ]);
-
-  const g = s.settings.ghost, ghostCard = div({ class: 'card' });
-  function renderGhosts() {
-    const u = s.settings.units.speed;
-    ghostCard.replaceChildren(
-      h(2, t('Ghosts and playback')),
-      div({ class: 'hint' }, t('A ghost is a past lap that rides with you on the map. Pick up to three. You can change them while riding.')),
-      tiles(ghostOptions(), g.enabled ? g.kinds : [], (kinds) => { g.kinds = kinds; g.enabled = kinds.length > 0; save(); }, { max: 3 }),
-      div({ class: 'field' }, [el('label', {}, t('The pace you set')), tiles([
-        { value: 'watts', label: t('Steady watts') }, { value: 'speed', label: t('Average speed') }
-      ], g.pace, (v) => { g.pace = v; save(); renderGhosts(); }),
-      g.pace === 'speed'
-        ? field(unitSymbol('speed', u), numberInput(Math.round(toUnit('speed', g.speed, u) * 10) / 10, (v) => { const x = fromUnit('speed', Number(v), u); if (x > 1 && x < 25) { g.speed = x; save(); } }, { step: 0.5 }))
-        : field('W', numberInput(g.watts, (v) => { g.watts = Math.max(30, Math.min(1500, Number(v) || 180)); save(); }, { min: 30, max: 1500, step: 5 }))]),
-      field(t('Preview speed (m/s)'), numberInput(s.settings.previewSpeedMs, (v) => { s.settings.previewSpeedMs = Math.max(2, Number(v) || 40); save(); }, { min: 2, max: 300, step: 1 })),
-      field(t('Replay speed (×)'), numberInput(s.settings.replaySpeedMul, (v) => { s.settings.replaySpeedMul = Math.max(0.25, Number(v) || 4); save(); }, { min: 0.25, max: 30, step: 0.25 }))
+  function ghostControls() {
+    const g = S.ghost, box = div();
+    const draw = () => box.replaceChildren(
+      tiles(ghostOptions(), g.enabled ? g.kinds : [], (kinds) => { g.kinds = kinds; g.enabled = kinds.length > 0; save(); draw(); }, { max: 3 }),
+      ...(g.enabled && g.kinds.includes('watts') ? [div({ class: 'field' }, [el('label', {}, t('The pace you set')), tiles([{ value: 'watts', label: t('Steady watts') }, { value: 'speed', label: t('Average speed') }], g.pace, (v) => { g.pace = v; save(); draw(); }),
+        g.pace === 'speed'
+          ? field(unitSymbol('speed', S.units.speed), numberInput(Math.round(toUnit('speed', g.speed, S.units.speed) * 10) / 10, (v) => { const x = fromUnit('speed', Number(v), S.units.speed); if (x > 1 && x < 25) { g.speed = x; save(); } }, { step: 0.5 }))
+          : field('W', numberInput(g.watts, (v) => { if (v >= 30 && v <= 1500) { g.watts = v; save(); } }, { min: 30, max: 1500, step: 5 }))])] : [])
     );
+    draw();
+    return box;
   }
-  renderGhosts();
 
-  // ---- Cloud sync ----
-  const syncCard = div({ class: 'card' });
-  function renderSync(msg = '', msgCls = 'hint') {
-    const work = (label, f) => async () => {
-      renderSync(label);
-      try { const r = await (globalThis.appFont.busy ? globalThis.appFont.busy(f(), label) : f()); renderSync(t('Synced. {rides} in all.', { rides: t.n('{n} ride', '{n} rides', r.rides) }), 'ok'); }
-      catch (e) { renderSync(e.message, 'err'); }
-    };
-    syncCard.replaceChildren(...[
-      h(2, t('Cloud Sync')),
-      div({ class: 'hint' }, t('Keeps your rides, routes, riders, bikes and workouts the same on all your devices, in a private folder of your own cloud. Units, screen layout and graphics stay on each device.')),
-      !syncAvailable() ? div({ class: 'warn' }, t('Sync is not available right now. Check your connection and reload.'))
-        : !isSignedIn() ? div({ class: 'row' }, [btn(t('Connect {cloud}', { cloud: cloudLabel() }), work(t('Connecting...'), signIn))])
-          : div({ class: 'row' }, [btn(t('Sync now'), work(t('Syncing...'), syncNow)), btn(t('Sign out'), () => { signOut(); renderSync(t('Signed out. Your data stays on this device.')); }, 'btn ghost')]),
-      div({ class: 'field' }, [checkbox(t('Sync when the app opens and after changes, never during a ride'), s.settings.sync.auto, (v) => { s.settings.sync.auto = v; save(); })]),
-      lastSync() ? div({ class: 'hint small' }, t('Last synced: {when}', { when: fmtDateTime(lastSync()) })) : null,
-      msg ? div({ class: msgCls }, msg) : null
-    ].filter(Boolean));
+  function unitControls() {
+    const box = div(), preset = (n) => ['speed', 'distance', 'mass'].every((k) => applyPreset({}, n)[k] === S.units[k]); // small changes under "each one" keep the set marked
+    const draw = () => box.replaceChildren(
+      tiles([{ value: 'metric', label: t('Metric') }, { value: 'imperial', label: t('Imperial') }, { value: 'bizarre', label: t('Deeply Obscure') }], ['metric', 'imperial', 'bizarre'].find(preset), (v) => { S.units = applyPreset(S.units, v); save(); draw(); }),
+      el('details', {}, [el('summary', {}, t('Choose each one')), div({ class: 'units-grid' }, Object.entries(MEASUREMENTS).map(([type, def]) =>
+        field(t(def.label), select(unitOptions(type).map((u) => ({ value: u.id, label: u.symbol ? `${u.label} (${u.symbol})` : u.label })), S.units[type], (v) => { S.units[type] = v; save(); }))))])
+    );
+    draw();
+    return box;
   }
-  renderSync();
 
-  const dangerCard = div({ class: 'card' }, [
-    h(2, t('Data')),
-    btn(t('Reset everything to defaults'), () => {
-      if (confirm(t('Reset riders, bikes, routes and settings to the defaults? Your rides are kept.'))) { resetState(); ctx.router.go('settings'); }
-    }, 'btn danger'),
-    btn(t('Erase all of this app’s data on this device'), async () => {
-      if (!confirm(t('Erase every ride, route, workout, profile and setting stored on this device, and disconnect cloud sync? This cannot be undone. The copy in Google Drive is not touched.'))) return;
-      signOut();
-      eraseLocalKeys();
-      await eraseRideStore();
-      await forgetCoworkFolder();
-      try { for (const k of await caches.keys()) if (k.startsWith('bmbr-')) await caches.delete(k); } catch { /* no Cache API */ }
-      location.reload();
-    }, 'btn danger'),
-    div({ class: 'hint' }, t('Erase removes only Black Mirror Bike Ride’s data. Other apps from this maker, files already written to a cowork folder, and the Google Drive copy are left alone.'))
-  ]);
+  function syncCard() {
+    const box = div({ class: 'card' });
+    function draw(msg = '', msgCls = 'hint') {
+      const work = (label, f) => async () => {
+        draw(label);
+        try { const r = await (globalThis.appFont.busy ? globalThis.appFont.busy(f(), label) : f()); draw(t('Synced. {rides} in all.', { rides: t.n('{n} ride', '{n} rides', r.rides) }), 'ok'); }
+        catch (e) { draw(e.message, 'err'); }
+      };
+      box.replaceChildren(...[
+        h(2, t('Sync between devices')),
+        div({ class: 'hint' }, t('Keeps your rides, routes, riders, bikes and workouts the same on all your devices, in a private folder of your own cloud. Units, screen layout and graphics stay on each device.')),
+        !syncAvailable() ? div({ class: 'warn' }, t('Sync is not available right now. Check your connection and reload.'))
+          : !isSignedIn() ? div({ class: 'row' }, [btn(t('Connect {cloud}', { cloud: cloudLabel() }), work(t('Connecting...'), signIn))])
+            : div({ class: 'row' }, [btn(t('Sync now'), work(t('Syncing...'), syncNow)), btn(t('Sign out'), () => { signOut(); draw(t('Signed out. Your data stays on this device.')); }, 'btn ghost')]),
+        onOff('sync.auto', t('By itself'), t('Sync when the app opens and after changes, never during a ride')),
+        lastSync() ? div({ class: 'hint small' }, t('Last synced: {when}', { when: fmtDateTime(lastSync()) })) : null,
+        msg ? div({ class: msgCls }, msg) : null
+      ].filter(Boolean));
+    }
+    draw();
+    return box;
+  }
 
-  const appearanceCard = div({ class: 'card' }, [
-    h(2, t('Appearance')),
-    el('app-theme-picker'),
-    div({ class: 'hint' }, t('The same themes as the other apps from this maker, chosen per app. System follows the light or dark mode of your device.')),
-    field(t('Graphics quality'), select(qualityOptions(), s.settings.graphicsQuality, (v) => { s.settings.graphicsQuality = v; save(); })),
-    div({ class: 'hint' }, t('Controls resolution, shadow detail, image-based lighting and bloom in the 3D world & garage. Higher looks richer but needs more GPU. Applies next time you open a ride or the garage.')),
-    btn(t('Manage skyboxes →'), () => ctx.router.go('skyboxes'), 'btn ghost')
-  ]);
-
-  return screen(t('Settings'), ctx, [
-    appearanceCard,
-    div({ class: 'card' }, [
-      h(2, t('Units')),
-      div({ class: 'hint' }, t('Pick a preset, or set each measurement individually. Per-reading overrides live in the HUD layout below.')),
-      unitsBody
+  const erase = async () => {
+    signOut();
+    eraseLocalKeys();
+    await eraseRideStore();
+    await forgetCoworkFolder();
+    try { for (const k of await caches.keys()) if (k.startsWith('bmbr-')) await caches.delete(k); } catch { /* no Cache API */ }
+    location.reload();
+  };
+  const dataCard = () => card(
+    h(2, t('Reset and erase')),
+    div({ class: 'row' }, [
+      btn(t('Reset everything but my rides'), () => {
+        const undo = resetState(); reopen();
+        toast(t('Riders, bikes, routes and settings are back to the defaults.'), 12000, { label: t('Undo'), onClick: () => { undo(); reopen(); } });
+      }, 'btn ghost'),
+      btn(t('Erase all data on this device'), () => sheet(t('Erase everything on this device?'), [
+        { label: t('Erase it all'), hint: t('Every ride, route, workout, rider, bike and setting here. This cannot be undone.'), danger: true, onClick: erase }
+      ]), 'btn danger')
     ]),
-    div({ class: 'card' }, [
-      h(2, t('In-Ride HUD Layout')),
-      div({ class: 'hint' }, t('Show/hide, reorder, and override the unit for each reading. Live power tiles take the colour of your current zone (from your FTP).')),
-      hudBody
-    ]),
-    sessionCard,
-    trainerCard,
-    soundCard,
-    fontCard,
-    ghostCard,
-    syncCard,
-    dangerCard
-  ]);
+    div({ class: 'hint' }, t('Erasing touches only this app on this device. Your other apps and the copy in your cloud stay.'))
+  );
+
+  // ---- one group ----
+  const group = GROUPS.find((x) => x.id === ctx.params.group && x.cards);
+  if (group) {
+    const dirty = group.keys.filter(isChanged);
+    return screen(group.title, ctx, [
+      ...group.cards(),
+      dirty.length ? btn(t('Put this whole group back to the defaults'), () => {
+        const old = group.keys.map((k) => [k, structuredClone(get(S, k))]);
+        for (const k of group.keys) put(k, structuredClone(get(D, k)));
+        reopen();
+        toast(t('{group}: back to the defaults', { group: group.title }), 8000, { label: t('Undo'), onClick: () => { for (const [k, v] of old) put(k, v); reopen(); } });
+      }, 'btn ghost') : null
+    ], { backTo: 'settings' });
+  }
+
+  // ---- all groups, with a search ----
+  const out = div();
+  const tile = (g) => el('button', { class: 'menu-tile', onclick: () => ctx.router.go(...(g.go ? [g.go] : ['settings', { group: g.id }])) }, [
+    h(2, g.title), div({ class: 'menu-sub' }, g.sub), g.keys?.some(isChanged) ? div({ class: 'hint' }, t('Changed from the defaults')) : null]);
+  function find(q) {
+    q = q.trim().toLocaleLowerCase();
+    if (!q) { out.replaceChildren(div({ class: 'menu-grid' }, GROUPS.map(tile))); return; }
+    const has = (node) => node.textContent.toLocaleLowerCase().includes(q);
+    const groups = GROUPS.map(tile).filter(has);
+    const found = GROUPS.filter((g) => g.cards && g.id !== 'screen').flatMap((g) => g.cards().filter(has).flatMap((c) => [h(3, g.title), c]));
+    out.replaceChildren(...(groups.length || found.length ? [div({ class: 'menu-grid' }, groups), ...found] : [div({ class: 'empty' }, t('Nothing found for that.'))]));
+  }
+  find('');
+  const search = textInput('', find, t('Search settings'));
+  search.type = 'search'; search.setAttribute('aria-label', t('Search settings')); search.enterKeyHint = 'search';
+  return screen(t('Settings'), ctx, [div({ class: 'field' }, [search]), out]);
 }

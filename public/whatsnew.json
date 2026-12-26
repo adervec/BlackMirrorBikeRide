@@ -2,6 +2,11 @@
  {
   "date": "2026-12-25",
   "items": [
+   "Fixed: the Mojave courses were mostly black at the higher graphics levels.",
+   "The main screen now starts with today and this week: time, distance, ideal distance, energy and a bar for each day. Tap either to see the rides or step back in time. You can set a weekly target.",
+   "Settings are sorted into groups with a search. The ride screen has a live preview: drag the stats around, resize them, add trend lines, or pick a ready-made layout. Anything you changed is marked and can be put back.",
+   "Choose a coach: seven characters who speak or write during a ride, from Neutral to the Drill Sergeant. You decide how much they say.",
+   "The bar under the map names the course and shows how much is behind you. Tap it to count by distance, climbing or effort.",
    "New Devices screen: connect a bike or trainer, a power meter, a cadence sensor and a heart rate strap or watch, all at once. It names what gives each number and remembers your devices. A device that drops out in mid ride is taken back by itself, and browsers that allow it connect to your bike when the app opens.",
    "Rides on the simulator are now practice. They are marked on screen, never saved, and never count as a best time. Old ones moved out of History; you can bring them back for 30 days.",
    "Every ride now shows its ideal distance: how far the same watts would take you on a freshly waxed aero bike, on a flat smooth road with no wind.",

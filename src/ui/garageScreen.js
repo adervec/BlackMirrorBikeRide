@@ -38,7 +38,7 @@ export function renderGarage(ctx) {
     const cda = computeCdA(activePlayer(), spec);
     const mass = totalMass(activePlayer(), spec);
     specLine.innerHTML = '';
-    specLine.append(t.n('CdA {cda} m² · system {mass} kg · Crr {crr} · {n} wheel', 'CdA {cda} m² · system {mass} kg · Crr {crr} · {n} wheels', spec.wheelCount,
+    specLine.append(t.n('Drag {cda} m², {mass} kg in all, rolling resistance {crr}, {n} wheel', 'Drag {cda} m², {mass} kg in all, rolling resistance {crr}, {n} wheels', spec.wheelCount,
       { cda: num(cda, 3), mass: num(mass, 1), crr: num(spec.crr, 4) }));
   }
 
@@ -111,7 +111,7 @@ export function renderGarage(ctx) {
 
     wrap.append(div({ class: 'card' }, [
       h(2, t('Riders (the avatar)')),
-      div({ class: 'hint' }, t('Riders are cosmetic — they never affect speed. Snap a rider to the active player to mirror their proportions.')),
+      div({ class: 'hint' }, t('Riders are only for looks and never change your speed. You can give one the same build as the player.')),
       field(t('Active rider'), select(s.riders.map((x) => ({ value: x.id, label: x.name })), s.activeRiderId, (id) => { setActiveRider(id); renderTab(); })),
       field(t('Name'), textInput(r.name, (v) => { r.name = v; rb(); })),
       div({ class: 'field' }, [el('label', {}, t('Body')), div({ class: 'row' }, [
@@ -146,7 +146,7 @@ export function renderGarage(ctx) {
     // clothing
     const cloCard = div({ class: 'card' }, [h(3, t('Clothing'))]);
     cloCard.append(field(t('Apply outfit'), select(
-      [{ value: '', label: t('— pick an outfit —') }, ...optObj(OUTFITS)], '',
+      [{ value: '', label: t('Pick an outfit') }, ...optObj(OUTFITS)], '',
       (v) => { if (v) { r.clothing = applyOutfit(v); rb(); renderTab(); } })));
     for (const slot of Object.keys(CLOTHING)) {
       const c = r.clothing[slot];
@@ -263,7 +263,7 @@ export function renderGarage(ctx) {
 
   return screen(t('Garage & Rider'), ctx, [
     div({ class: 'garage-layout' }, [
-      div({ class: 'garage-preview-col' }, [previewBox, div({ class: 'preview-caption' }, [t('Drag to rotate'), ' · ', specLine])]),
+      div({ class: 'garage-preview-col' }, [previewBox, div({ class: 'preview-caption' }, [t('Drag to rotate'), '. ', specLine])]),
       div({ class: 'garage-tabs-col' }, [tabBar, tabContent])
     ])
   ]);

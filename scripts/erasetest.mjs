@@ -23,7 +23,7 @@ assert(data.get('portal-installed') === JSON.stringify({ GymTracker: 2 }), 'only
 
 const ui = readFileSync(new URL('../src/ui/settingsScreen.js', import.meta.url), 'utf8');
 const sw = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
-assert(/Erase all/.test(ui) && /confirm\([^)]*Google Drive is not touched/.test(ui) && /signOut\(\);\s*eraseLocalKeys\(\)/.test(ui), 'settings control confirms, mentions Drive, disconnects sync');
+assert(/Erase all/.test(ui) && /sheet\(t\('Erase everything on this device\?'\)/.test(ui) && /the copy in your cloud stay/.test(ui) && /signOut\(\);\s*eraseLocalKeys\(\)/.test(ui), 'settings control asks first, mentions the cloud copy, disconnects sync');
 assert(!/localStorage\.clear\(\)/.test(ui + readFileSync(new URL('../src/state.js', import.meta.url), 'utf8')), 'never localStorage.clear()');
 assert(/startsWith\('bmbr-'\)/.test(sw), 'service worker only prunes its own caches');
 

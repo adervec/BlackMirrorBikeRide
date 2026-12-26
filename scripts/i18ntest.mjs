@@ -21,6 +21,9 @@ for (const f of langs) {
   }
   assert(!bad.length, `${f}: all ${Object.keys(en).length} keys, placeholders intact${bad.length ? ' — bad: ' + bad.slice(0, 3).join(' | ') : ''}`);
 }
+// Plain wording: no long dashes, no dots between facts, no symbols or emoji as labels, no hype.
+const stale = Object.keys(en).filter((k) => /[\u2014\u00b7\u2190-\u21ff\u23e9-\u23fa\u25b6\u2b00-\u2bff\u{1F300}-\u{1FAFF}]|\b(seamless|effortless|elevate|unleash|supercharge|delve|robust|cutting-edge|journey)/iu.test(k));
+assert(!stale.length, `texts are plain${stale.length ? ': ' + stale.slice(0, 5).join(' | ') : ''}`);
 // keys held in variables so the extractor doesn't take these test strings for app text
 const hi = 'Hello {name}', one = '{n} ride', many = '{n} rides';
 assert(t(hi, { name: 'Ana' }) === 'Hello Ana' && t.n(one, many, 2) === '2 rides' && t.n(one, many, 1) === '1 ride', 'without font.js, t() returns the English with placeholders filled');

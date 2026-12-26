@@ -25,6 +25,7 @@ import { computeBikeSpec } from '../profile/garage.js';
 import { createActivity, distanceAtTime, timeAtDistance, sampleAtTime, bestLap, lapSamples, lapsOf, uid } from './activity.js';
 import { nextBend } from './bends.js';
 import { idealMeter } from './ideal.js';
+import { lapPlan } from './effort.js';
 import { stepAt, targetWatts, zoneOf, ZONES, estimateFtp } from './workouts.js';
 import { formatTime } from './units.js';
 import { t } from '../i18n.js';
@@ -263,6 +264,27 @@ export class Session {
     const whole = this.targetLaps ? this.targetLaps * this.lapLen : this.lapLen;
     const done = this.targetLaps ? this.doneLaps() * this.lapLen + this.lapDistance() : this.lapDistance();
     return whole ? Math.min(1, done / whole) : 0;
+  }
+
+  // Shares of this lap, or of the whole ride when a number of laps was set:
+  // { progress, climb, effort }, each 0 to 1 or null. A lap broken by a U-turn has none.
+  courseDone() {
+    let lap = this.lap, d = this.pos;
+    if (this.mode === 'replay') {
+      const last = lapsOf(this.replayActivity).filter((l) => l.t1 <= this.replayTime).pop();
+      lap = this.replayLap || { d0: last?.d1 ?? 0, r: last?.r ?? this.startReverse, ok: true };
+    }
+    if (this.mode !== 'preview') { if (!lap.ok) return {}; d = this.distance - lap.d0; }
+    const n = this.mode === 'ride' && this.targetLaps ? this.targetLaps : 1, before = n > 1 ? this.doneLaps() : 0;
+    const plan = this._plan(this.mode !== 'preview' && lap.r !== this.startReverse), at = plan.at(d);
+    for (const k of Object.keys(at)) if (at[k] != null) at[k] = Math.min(1, (before + at[k]) / n);
+    return { ...at, flat: plan.flat };
+  }
+  _plan(against) {
+    const c = this.physics.config, type = this.mode === 'preview' ? 'oneway' : this.type;
+    // ponytail: "usual power" is two thirds of FTP; the shares hardly move with it.
+    return ((this._plans ||= {})[against] ||= lapPlan({ profile: this.profile, type, against, watts: this.ftp * 0.67, physics: c,
+      crrOf: (id) => Math.max(0.0015, surfaceCrr(id) + this.bikeSpec.crr - REF_TYRE_CRR) }));
   }
 
   // ---- laps ----
@@ -635,7 +657,7 @@ export class Session {
     const avgPower = isReplay ? this.replayActivity.avgPower : (this.time > 1 ? this.sumPowerTime / this.time : 0);
     const avgSpeed = isReplay ? this.replayActivity.avgSpeed : (this.time > 1 ? this.distance / this.time : 0);
     const usableSpeed = Math.max(this.smoothSpeed, this.curSpeed, 0.1);
-    const si = this.stepInfo;
+    const si = this.stepInfo, done = this.courseDone();
 
     return {
       mode: this.mode,
@@ -662,7 +684,14 @@ export class Session {
       energy: isReplay ? this.replayActivity.energyJ * (this.replayTime / (this.replayActivity.durationS || 1)) : this.energyJ,
       surface: surfaceLabel(st.surfaceId),
       temperature: this.temperatureC,
-      progressText: `${(this.progressFraction() * 100).toFixed(1)}%`,
+      ftp: this.ftp, ghostGap: this.ghostMarks[0]?.delta ?? null,
+      // the next 2 km of road, for a trend line that looks forward
+      roadAhead: (id) => Array.from({ length: 50 }, (_, i) => {
+        let p = this.pos + this.dir * i * 40;
+        if (this.type === 'loop') p = ((p % this.total) + this.total) % this.total; else if (p < 0 || p > this.total) return null;
+        const x = profileAt(this.profile, p); return id === 'altitude' ? x.y : x.gradient * this.dir;
+      }),
+      progress: done.progress, climbDone: done.flat ? 'flat' : done.climb, effortDone: done.effort,
       nextTurn: this._bendText(),
       lap: isPreview ? null : this.targetLaps ? t('{n} of {total}', { n: Math.min(this.targetLaps, lapsDone.length + 1), total: this.targetLaps }) : String(lapsDone.length + 1),
       lapTime: isPreview || !lapNow ? null : (isReplay ? this.replayTime : this.time) - lapNow.t0,
@@ -672,7 +701,7 @@ export class Session {
       hold: this.hold, turning: this.turning,
       // workout / zones
       targetPower: this.targetW,
-      workoutStep: si ? t('{n}/{total} · {time} left', { n: si.idx + 1, total: this.workout.steps.length, time: formatTime(si.remaining) }) : (this.workoutDone ? t('Complete') : null),
+      workoutStep: si ? t('{n}/{total}, {time} left', { n: si.idx + 1, total: this.workout.steps.length, time: formatTime(si.remaining) }) : (this.workoutDone ? t('Complete') : null),
       zone: isPreview ? null : `Z${this.zone} ${t(ZONES[this.zone - 1].name)}`,
       zoneNum: isPreview ? null : this.zone,
       // extras consumed by the ride screen, not the HUD tiles

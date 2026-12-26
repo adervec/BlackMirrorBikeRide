@@ -88,7 +88,12 @@ single glyph by `node tools/make-icons.mjs` — no image files to hand-edit.
   few seconds — a crash or a killed tab still lands the ride in History on next launch.
 - **Sound.** Fully synthesised (no audio files): tyre & wind hiss scale with speed, a chain hum
   follows cadence, the freewheel clicks when coasting, and short cues mark zone changes,
-  workout blocks and climbs. *Settings → Sound* to adjust or turn off.
+  workout blocks and climbs. *Settings, Sound* to adjust or turn off.
+- **Coach** (`src/game/coach.js`): seven characters who speak with the device's own voices, or write
+  when there is none for your language. *Settings, Coach* sets who, how much and how loud. A coach only
+  adds words around the facts and never changes a number.
+- **Main screen**: today and this week, with an optional weekly target (`src/game/summary.js`). The course
+  bar under the map counts by distance, climbing or estimated effort (`src/game/effort.js`).
 - **Weather & night.** Skyboxes can carry **rain, snow or thick fog**, and a **night** flag that
   puts a headlamp on the bike — see *Rainy Dusk*, *Snowfall*, *Pea-Souper*, *Night Ride*, or
   set them on a custom skybox.
@@ -100,7 +105,7 @@ single glyph by `node tools/make-icons.mjs` — no image files to hand-edit.
 - Every ride is **recorded to history** (~1 Hz samples). The **History & PBs** screen lists
   past rides, flags the **personal best** per route+direction, and lets you **replay** any
   activity at an adjustable speed multiplier.
-- Turn on the **player ghost** (Settings → Ghost & Playback, on by default): your all-time
+- Turn on the **player ghost** (Settings, Ghosts and replays, on by default): your all-time
   PB rides alongside you as a **ghost icon on the overhead map only**, with a live
   **time-behind / time-ahead** readout. Never a second rider in the 3D world.
 - **Coach & briefs (cowork folder).** History → Coach connects a local folder through the

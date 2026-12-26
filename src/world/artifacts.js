@@ -16,7 +16,9 @@ const _heightByType = new Map();
 
 // Lit like the road and ground, sky included (the old Lambert material ignored
 // the sky's light, which left scenery nearly black).
-const M = (c, opts = {}) => new THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: 0.95, metalness: 0, ...opts });
+// Wire props use their own normals: a line has no face to take one from, and the
+// NaN that gives is spread over the whole picture by bloom.
+const M = (c, opts = {}) => new THREE.MeshStandardMaterial({ color: c, flatShading: !opts.wireframe, roughness: 0.95, metalness: 0, ...opts });
 
 // --- builders: each returns an Object3D whose base sits at y = 0 ---
 const builders = {

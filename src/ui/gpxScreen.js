@@ -48,8 +48,8 @@ export function renderGpxImport(ctx) {
         const preview = gpxToRoute(state.parsed, state);
         const km = num(totalDistance(preview) / 1000, 2);
         setStatus(preview.hasElevation
-          ? t.n('Parsed {n} trackpoint · {km} km · elevation data found.', 'Parsed {n} trackpoints · {km} km · elevation data found.', state.parsed.points.length, { km })
-          : t.n('Parsed {n} trackpoint · {km} km · no elevation — riding flat.', 'Parsed {n} trackpoints · {km} km · no elevation — riding flat.', state.parsed.points.length, { km }), 'ok');
+          ? t.n('{n} point read, {km} km, with elevation.', '{n} points read, {km} km, with elevation.', state.parsed.points.length, { km })
+          : t.n('{n} point read, {km} km, without elevation, so the ride is flat.', '{n} points read, {km} km, without elevation, so the ride is flat.', state.parsed.points.length, { km }), 'ok');
       } catch (err) {
         state.parsed = null;
         setStatus(err.message, 'err');
@@ -104,7 +104,7 @@ export function renderGpxImport(ctx) {
         btn(t('Cancel'), () => ctx.router.go('routes'), 'btn ghost')
       ]),
       status,
-      div({ class: 'hint small' }, t('Want real-world scenery — biomes that change along the ride, named landmarks? Ask Claude to enrich this GPX with the gpx-route skill (see README).'))
+      div({ class: 'hint small' }, t('Scenery that follows the real place can be added to a route by hand. The project page explains how.'))
     ])
   ], { backTo: 'routes' });
 }

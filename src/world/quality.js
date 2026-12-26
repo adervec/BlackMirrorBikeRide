@@ -12,7 +12,7 @@ import { t } from '../i18n.js';
 // i18n-keys: Low (phone) | Balanced (integrated GPU) | High (desktop default) | Ultra (discrete GPU)
 export const QUALITY_PRESETS = {
   low: {
-    label: 'Low (phone)',
+    label: 'Low, for phones',
     pixelRatioCap: 1,
     shadowMapSize: 1024,
     env: false,
@@ -22,7 +22,7 @@ export const QUALITY_PRESETS = {
     shadows: false,
   },
   balanced: {
-    label: 'Balanced (integrated GPU)',
+    label: 'Medium, for laptops',
     pixelRatioCap: 1.5,
     shadowMapSize: 2048,
     env: true,
@@ -30,7 +30,7 @@ export const QUALITY_PRESETS = {
     bloom: false,
   },
   high: {
-    label: 'High (desktop default)',
+    label: 'High, for desktops',
     pixelRatioCap: 2,
     shadowMapSize: 3072,
     env: true,
@@ -41,7 +41,7 @@ export const QUALITY_PRESETS = {
     bloomThreshold: 0.75,
   },
   ultra: {
-    label: 'Ultra (discrete GPU)',
+    label: 'Highest, for a strong graphics card',
     pixelRatioCap: 2,
     shadowMapSize: 4096,
     env: true,

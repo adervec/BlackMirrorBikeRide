@@ -20,6 +20,29 @@ import { KINDS, DAY, TRASH_DAYS, mergeSyncable, upgradeV1, markOld, fade } from 
 const MAX_ACTIVITIES = 200; // only where the ride database cannot open (see openRides)
 const STORAGE_KEY = 'bmbr.state.v1';
 
+export const defaultSettings = () => ({
+  units: structuredClone(DEFAULT_UNIT_PREFS),
+  hud: structuredClone(DEFAULT_HUD_LAYOUT),
+  rideLaps: 0,            // 0 = keep lapping until Finish; most rides end when the rider says so
+  stopMode: 'coast',      // 'stop' = brake when the pedals stop; coasting is what a real bike does
+  ghost: { enabled: true, kinds: ['all', 'prevLap'], pace: 'watts', watts: 180, speed: 8.33 }, // the best you have done, and something to chase on every lap
+  sort: {},               // table id -> { by, desc }
+  previewSpeedMs: 40,
+  replaySpeedMul: 4,
+  graphicsQuality: DEFAULT_QUALITY,
+  trainerDifficulty: 1,   // share of the road gradient sent to a controllable trainer
+  autoPause: true,        // stop the clock when a real trainer goes quiet at a standstill
+  audio: { enabled: true, volume: 0.5 },
+  coach: { who: 'neutral', level: 'key', voice: '', volume: 0.8 }, // key moments: useful without talking all the time
+  dismissedRouteIds: [],  // bundled routes the user deleted; never re-merged
+  sync: { auto: false, lastAt: 0 },
+  courseBar: 'progress',  // what the bar under the map shows: progress, climbDone or effortDone
+  weekTarget: { kind: '', hours: 3, metres: 100000 }, // kind: '' off, 'time' or 'distance'
+  hudAuto: { workout: false, climb: false }, // layouts that come and go by themselves; off, since a screen that changes unasked surprises
+  autoPair: true,         // look for this computer's devices at launch
+  sources: {}             // reading -> slot, where the reader chose one
+});
+
 function freshState() {
   return {
     players: [defaultPlayer()],
@@ -32,26 +55,10 @@ function freshState() {
     decals: defaultDecalLibrary(),
     customSkyboxes: [],
     workouts: [],             // imported .zwo files (built-ins live in game/workouts.js)
-    settings: {
-      units: structuredClone(DEFAULT_UNIT_PREFS),
-      hud: structuredClone(DEFAULT_HUD_LAYOUT),
-      rideLaps: 0,            // 0 = keep lapping until Finish; most rides end when the rider says so
-      stopMode: 'coast',      // 'stop' = brake when the pedals stop; coasting is what a real bike does
-      ghost: { enabled: true, kinds: ['all', 'prevLap'], pace: 'watts', watts: 180, speed: 8.33 }, // the best you have done, and something to chase on every lap
-      sort: {},               // table id -> { by, desc }
-      previewSpeedMs: 40,
-      replaySpeedMul: 4,
-      graphicsQuality: DEFAULT_QUALITY,
-      trainerDifficulty: 1,   // share of the road gradient sent to a controllable trainer
-      autoPause: true,        // stop the clock when a real trainer goes quiet at a standstill
-      audio: { enabled: true, volume: 0.5 },
-      dismissedRouteIds: [],  // bundled routes the user deleted; never re-merged
-      sync: { auto: false, lastAt: 0 },
-      autoPair: true,         // look for this computer's devices at launch
-      sources: {}             // reading -> slot, where the reader chose one
-    },
+    settings: defaultSettings(),
     deleted: {},              // kind -> [{ ...record, deleted: true, updatedAt }], kept so a deletion syncs and can be undone
     devices: [],              // bikes and sensors this computer has used: { slot, id, name, alias, maker, model, battery, lastSeen }
+    outdoor: [],              // outdoor rides read from shared-activities.json; stays on this device
     body: [],                 // weigh-ins read from shared-body.json; stays on this device
     stamps: {}                // when each synced setting last changed
   };
@@ -111,6 +118,9 @@ function load() {
         hud: completeHudLayout(parsed.settings?.hud || base.settings.hud),
         ghost: { ...base.settings.ghost, ...(parsed.settings?.ghost || {}) },
         audio: { ...base.settings.audio, ...(parsed.settings?.audio || {}) },
+        coach: { ...base.settings.coach, ...(parsed.settings?.coach || {}) },
+        hudAuto: { ...base.settings.hudAuto, ...(parsed.settings?.hudAuto || {}) },
+        weekTarget: { ...base.settings.weekTarget, ...(parsed.settings?.weekTarget || {}) },
         sync: { ...base.settings.sync, ...(parsed.settings?.sync || {}) }
       }
     };
@@ -184,7 +194,12 @@ function persist() {
 
 export function getState() { return state; }
 // Back to the defaults for everything except the rides.
-export function resetState() { const { activities, deleted, devices, body } = state; state = { ...freshState(), activities, deleted, devices, body }; save(); return state; }
+// Returns a function that puts everything back.
+export function resetState() {
+  const old = state, { activities, deleted, devices, body, outdoor } = state;
+  state = { ...freshState(), activities, deleted, devices, body, outdoor }; save();
+  return () => { state = { ...old, activities: state.activities, deleted: state.deleted }; save(); };
+}
 
 // ---- the ride database (rideStore.js) ----
 // Moves rides out of localStorage the first time, and only lets go of the old
@@ -235,6 +250,7 @@ export async function fillIdeal() {
   return done;
 }
 // New weigh-ins from the shared file (cloud/sync.js reads it).
+export function setOutdoor(list) { state.outdoor = list; persist(); }
 export function setBody(body) {
   if (JSON.stringify(body) === JSON.stringify(state.body)) return;
   state.body = body;

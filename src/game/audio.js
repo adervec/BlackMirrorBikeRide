@@ -37,6 +37,8 @@ export class RideAudio {
   }
 
   setVolume(v) { this.volume = v; if (this.master) this.master.gain.value = v; }
+  // Quieter while the coach speaks.
+  duck(on) { this.master?.gain.setTargetAtTime(this.volume * (on ? 0.3 : 1), this.ctx.currentTime, 0.15); }
 
   update({ speed = 0, cadence = 0, dt = 0.016 } = {}) {
     if (!this.ctx) return;

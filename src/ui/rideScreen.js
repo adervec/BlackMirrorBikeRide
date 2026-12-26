@@ -1,4 +1,4 @@
-import { div, h, el, btn, tiles } from './dom.js';
+import { div, h, el, btn, tiles, sheet } from './dom.js';
 import { getState, getRoute, activeBike, activePlayer, activeRider, getActivity, getPB, addActivity, samplesOf, save, getWorkout, upsertPlayer } from '../state.js';
 import { resolveSkybox } from '../routes/skyboxes.js';
 import { sensors } from '../sensors/sensorManager.js';
@@ -20,6 +20,8 @@ import { ghostFromHistory, lapsOf, lapTable, bestLap, lapSamples, GHOST_KINDS } 
 import { paceGhost } from '../game/paceGhost.js';
 import { ghostOptions, ghostLabel } from './ghosts.js';
 import { ridePanel } from './devices.js';
+import { Coach, spokenTime } from '../game/coach.js';
+import { targetWatts } from '../game/workouts.js';
 // Camera labels (world/cameras.js) and zone names (game/workouts.js) are translated where shown:
 // i18n-keys: Chase | Oncoming (rear) | Left Pan | Right Pan | Cockpit
 
@@ -76,9 +78,22 @@ export function renderRide(ctx) {
   const controlsRegion = div({ class: 'ride-controls-region' });
   const workoutBar = workout ? buildWorkoutBar(workout) : null;
 
+  // The course's name, and how much of it is done. Tap to count by distance, climbing or effort.
+  const COUNTS = ['progress', 'climbDone', 'effortDone'];
+  const courseFill = div(), courseText = el('span');
+  const courseBar = el('button', { class: 'course-bar', title: t('Tap to count by distance, climbing or effort'), onclick: () => {
+    s.settings.courseBar = COUNTS[(COUNTS.indexOf(s.settings.courseBar) + 1) % COUNTS.length]; save();
+  } }, [el('strong', {}, route.name), div({ class: 'bar' }, [courseFill]), courseText]);
+  function drawCourseBar(telem) {
+    const kind = s.settings.courseBar, v = telem[kind], pct = v == null ? '–' : num(v * 100);
+    courseFill.style.width = `${typeof v === 'number' ? v * 100 : 0}%`;
+    courseText.textContent = v === 'flat' ? t('No climbing here') : kind === 'climbDone' ? t('Climbing {pct}%', { pct }) : kind === 'effortDone' ? t('Effort {pct}%, estimated', { pct }) : t('Distance {pct}%', { pct });
+  }
+
   const devicesHost = div();
   const topRight = div({ class: 'ride-top-right' }, [
     div({ class: 'minimap-wrap' }, [minimapCanvas]),
+    courseBar,
     ghostReadout,
     climbReadout,
     devicesHost
@@ -136,9 +151,9 @@ export function renderRide(ctx) {
         div({ class: 'pc-row' }, [el('label', {}, t('Speed')), speed]),
         div({ class: 'pc-row' }, [el('label', {}, t('Scrub')), scrub]),
         div({ class: 'row' }, [
-          btn(t('⏪ -200m'), () => session.skip(-200), 'btn small ghost'),
-          btn(t('+200m ⏩'), () => session.skip(200), 'btn small ghost'),
-          btn(t('↺ Restart'), () => { session.seekFraction(0); session.previewAtEnd = false; }, 'btn small ghost'),
+          btn(t('-200 m'), () => session.skip(-200), 'btn small ghost'),
+          btn(t('+200 m'), () => session.skip(200), 'btn small ghost'),
+          btn(t('Restart'), () => { session.seekFraction(0); session.previewAtEnd = false; }, 'btn small ghost'),
           btn(t('‹ Exit'), () => leaveRide(), 'btn small ghost')
         ])
       ]));
@@ -146,15 +161,15 @@ export function renderRide(ctx) {
       const mult = el('input', { type: 'range', min: 1, max: 30, step: 1, value: session.replaySpeedMul, oninput: (e) => { session.setReplaySpeed(+e.target.value); multLbl.textContent = `${e.target.value}×`; } });
       const multLbl = el('strong', {}, `${session.replaySpeedMul}×`);
       const scrub = el('input', { type: 'range', min: 0, max: 1000, value: 0, class: 'scrub', id: 'scrub', oninput: (e) => session.seekFraction(+e.target.value / 1000) });
-      pauseBtn = btn(t('⏸ Pause'), () => session.togglePause());
+      pauseBtn = btn(t('Pause'), () => session.togglePause());
       controlsRegion.append(div({ class: 'ride-controls replay-controls' }, [
-        h(3, t('Replay · {date}', { date: fmtDate(replayActivity.date) })),
+        h(3, t('Replay, {date}', { date: fmtDate(replayActivity.date) })),
         div({ class: 'pc-row' }, [el('label', {}, t('Speed')), mult, multLbl]),
         div({ class: 'pc-row' }, [el('label', {}, t('Scrub')), scrub]),
         div({ class: 'row' }, [pauseBtn, btn(t('‹ Exit'), () => leaveRide(), 'btn small ghost')])
       ]));
     } else {
-      pauseBtn = btn(t('⏸ Pause'), () => session.togglePause());
+      pauseBtn = btn(t('Pause'), () => session.togglePause());
       controlsRegion.append(div({ class: 'ride-controls' }, [
         pauseBtn,
         (stopBtn = btn(t('Stop'), () => stopOrGo(), 'btn ghost')),
@@ -219,8 +234,11 @@ export function renderRide(ctx) {
     const zt = sum.zoneTime || [];
     const zMax = Math.max(1, ...zt);
     const zTotal = zt.reduce((a, b) => a + b, 0) || 1;
+    const coachLine = sum.replay || practice ? '' : coach.phrase('finish');
+    if (!sum.replay && !practice && session.distance >= 30) { coach.turn.finish = -1; say('finish', t('{dist} in {time}.', { dist: formatString('distance', sum.distance, u), time: spokenTime(sum.time) })); }
     const card = div({ class: 'summary-card' }, [
-      h(1, sum.replay ? t('Replay Finished') : practice ? t('Practice finished') : t('Ride Complete')),
+      h(1, sum.replay ? t('Replay Finished') : practice ? t('Practice finished') : t('Ride complete')),
+      coachLine ? div({ class: 'coach-line' }, coachLine) : null,
       practice ? div({ class: 'hint' }, t('Practice rides are not saved and do not count for best times.')) : null,
       isPB ? div({ class: 'pb-flash' }, t('★ NEW PERSONAL BEST ★')) : null,
       h(2, sum.routeName), sum.workoutName ? div({}, sum.workoutName) : null,
@@ -242,7 +260,7 @@ export function renderRide(ctx) {
     if (sum.ftpEstimate && !practice) {
       const ftpBox = div({ class: 'ftp-estimate' }, [
         div({}, [t('Estimated FTP:'), ' ', el('strong', {}, `${sum.ftpEstimate} W`), ' ', el('span', { class: 'dim' }, t('(currently {ftp} W)', { ftp: sum.ftp }))]),
-        btn(t('Set as my FTP'), (e) => { upsertPlayer({ ...activePlayer(), ftpW: sum.ftpEstimate }); e.target.textContent = t('FTP set to {ftp} W ✓', { ftp: sum.ftpEstimate }); e.target.disabled = true; }, 'btn small')
+        btn(t('Set as my FTP'), (e) => { upsertPlayer({ ...activePlayer(), ftpW: sum.ftpEstimate }); e.target.textContent = t('FTP set to {ftp} W', { ftp: sum.ftpEstimate }); e.target.disabled = true; }, 'btn small')
       ]);
       card.append(ftpBox);
     }
@@ -271,20 +289,24 @@ export function renderRide(ctx) {
   function onCue(kind, payload) {
     audio?.cue(kind);
     switch (kind) {
-      case 'step': flashBanner(`▶ ${payload.step.text || (payload.frac == null ? t('Free ride') : t('{pct}% FTP for {time}', { pct: Math.round(payload.frac * 100), time: formatTime(payload.step.dur) }))}`); break;
-      case 'workoutDone': flashBanner(t('Workout complete 🎉'), 4000); break;
-      case 'climbStart': flashBanner(`⛰ ${payload.label}`, 3500); break;
+      case 'step': {
+        const p = payload, time = spokenTime(p.step.dur), watts = p.frac == null ? null : num(targetWatts(p, session.ftp, session.intensity));
+        const fact = p.step.text || (watts == null ? t('Ride as you like for {time}.', { time }) : t('{watts} watts for {time}.', { watts, time }));
+        say(p.frac != null && p.frac < 0.65 ? 'easy' : 'work', fact);
+        break;
+      }
+      case 'workoutDone': flashBanner(t('Workout complete. Ride on as you like.'), 4000); break;
+      case 'climbStart': say('climb', climbText(payload)); break;
       case 'climbEnd': {
-        const time = formatTime(payload.time);
-        if (payload.pb == null) { flashBanner(t('⛰ Climb done in {time}', { time }), 4000); break; }
-        const delta = signed(payload.time - payload.pb);
-        flashBanner(t('⛰ Climb done in {time} · vs PB {delta} s', { time, delta }), 4000); break;
+        const time = spokenTime(payload.time), d = payload.pb == null ? null : Math.round(payload.time - payload.pb), secs = d == null ? '' : spokenTime(Math.abs(d));
+        say('top', d == null ? t('Climb done in {time}.', { time }) : d < 0 ? t('Climb done in {time}, {secs} faster than your ghost.', { time, secs }) : t('Climb done in {time}, {secs} slower than your ghost.', { time, secs }));
+        break;
       }
       case 'autoPause': flashBanner(t('Paused. Pedal to carry on.'), 4000); break;
       case 'lap': {
-        const time = formatTime(payload.time);
-        flashBanner(payload.best ? t('Lap {n}: {time}, your best today', { n: payload.n, time }) : payload.delta == null ? t('Lap {n}: {time}', { n: payload.n, time })
-          : t('Lap {n}: {time} ({delta} s)', { n: payload.n, time, delta: signed(payload.delta) }), 4500);
+        const n = payload.n, time = spokenTime(payload.time), d = payload.delta == null ? null : Math.round(payload.delta);
+        if (payload.best) say('best', t('Lap {n}: {time}, your best today.', { n, time }));
+        else say('lap', d == null || d <= 0 ? t('Lap {n}: {time}.', { n, time }) : t('Lap {n}: {time}, {secs} off your best today.', { n, time, secs: spokenTime(d) }));
         break;
       }
       case 'mark': flashBanner(t('Lap {n}: {time}', { n: payload.n, time: formatTime(payload.time) }), 3000); break;
@@ -293,19 +315,24 @@ export function renderRide(ctx) {
       default: break;
     }
   }
+  const climbText = (c) => t('Climb: {dist} at {grade}%.', { dist: formatString('distance', c.length, s.settings.units), grade: num(c.avgGrade * 100, 1) });
+  // The coach's words when they have something to say; otherwise the plain fact, on screen only.
+  const coach = mode === 'ride' ? new Coach(s.settings.coach, { show: flashBanner, duck: (on) => audio?.duck(on), units: s.settings.units }) : null;
+  const say = (kind, fact, ms) => { if (!coach?.event(kind, fact, ms) && fact) flashBanner(fact, ms ?? 4000); };
 
   // ---------- per-frame UI updates ----------
   const climbLabel = el('span'), climbTime = el('span', { class: 'dim' }), climbDelta = el('span');
   climbReadout.append(climbLabel, ' ', climbTime, ' ', climbDelta);
 
   function onFrame(telem, dt) {
+    coach?.update(telem, dt);
     audio?.update({ speed: telem.speed, cadence: telem.cadence, dt });
     if (sensors.simulatorActive) {
       const tgt = document.getElementById('sim-target');
       if (tgt) tgt.textContent = `${sensors.simulator.targetWatts} W`;
     }
     practiceBadge.style.display = mode === 'ride' && session.practice ? '' : 'none';
-    if (pauseBtn) pauseBtn.textContent = telem.paused ? t('▶ Resume') : t('⏸ Pause');
+    if (pauseBtn) pauseBtn.textContent = telem.paused ? t('Resume') : t('Pause');
 
     if (stopBtn) { const label = telem.hold ? t('Go') : t('Stop'); if (stopBtn.textContent !== label) stopBtn.textContent = label; }
 
@@ -323,7 +350,7 @@ export function renderRide(ctx) {
 
     if (telem.climb) {
       climbReadout.style.display = '';
-      climbLabel.textContent = `⛰ ${telem.climb.label}`;
+      climbLabel.textContent = climbText(telem.climb);
       climbTime.textContent = formatTime(telem.climbElapsed);
       const d = telem.climbDelta;
       climbDelta.textContent = d == null ? '' : `${signed(d)} s`;
@@ -331,6 +358,7 @@ export function renderRide(ctx) {
     } else climbReadout.style.display = 'none';
 
     workoutBar?.update(telem);
+    drawCourseBar(telem);
 
     if (mode !== 'ride') {
       const scrub = document.getElementById('scrub');
@@ -353,8 +381,8 @@ export function renderRide(ctx) {
   const onPageHide = (e) => { if (!e.persisted && rideInProgress()) session.stop(); };
 
   function leaveRide(to = 'routes', params = {}) {
-    if (rideInProgress() && !confirm(t('End this ride now? Everything so far is saved to History.'))) return;
-    ctx.router.go(to, params);
+    if (!rideInProgress()) { ctx.router.go(to, params); return; }
+    sheet(t('Leave this ride?'), [{ label: t('End and save it'), hint: t('It goes to History.'), onClick: () => ctx.router.go(to, params) }]);
   }
 
   const autosave = (snap) => {
@@ -372,7 +400,7 @@ export function renderRide(ctx) {
   const onBattery = (b) => () => {
     if (b.charging) return;
     for (const lvl of [0.2, 0.1, 0.05]) {
-      if (b.level <= lvl && !warned.has(lvl)) { warned.add(lvl); flashBanner(t('🔋 Battery at {pct}%', { pct: Math.round(b.level * 100) }), 4000); audio?.cue('battery'); }
+      if (b.level <= lvl && !warned.has(lvl)) { warned.add(lvl); flashBanner(t('Battery at {pct}%', { pct: Math.round(b.level * 100) }), 4000); audio?.cue('battery'); }
     }
   };
   let battery = null;
@@ -399,7 +427,11 @@ export function renderRide(ctx) {
     else if (workout && k === '[') flashBanner(t('Intensity {pct}%', { pct: Math.round(session.adjustIntensity(-0.05) * 100) }), 1200);
     else if (workout && k === ']') flashBanner(t('Intensity {pct}%', { pct: Math.round(session.adjustIntensity(0.05) * 100) }), 1200);
     else if (workout && (k === 'n' || k === 'N')) session.skipStep();
-    else if (audio && (k === 'm' || k === 'M')) { audio.setVolume(audio.volume ? 0 : s.settings.audio.volume || 0.5); flashBanner(audio.volume ? t('🔊 Sound on') : t('🔇 Muted'), 1200); }
+    else if (coach && (k === 'm' || k === 'M')) {
+      coach.muted = !coach.muted; if (coach.muted) coach.hush();
+      audio?.setVolume(coach.muted ? 0 : s.settings.audio.volume || 0.5);
+      flashBanner(coach.muted ? t('Muted') : t('Sound on'), 1200);
+    }
   };
 
   // ---------- deferred init (needs layout for canvas sizing) ----------
@@ -432,9 +464,10 @@ export function renderRide(ctx) {
       sensors.startSimulator('manual');
       flashBanner(workout ? t('Simulator on. It follows the workout.') : t('Practice, without a bike. Change the watts with the up and down keys.'), 6000);
     } else if (mode === 'ride') {
+      say('start', workout ? t('{workout} on {route}.', { workout: workout.name, route: route.name }) : t('{route}, {dist}.', { route: route.name, dist: formatString('distance', session.lapLen, s.settings.units) }), 5000);
       ghostsReady.then(() => {
         const g = ghosts.find((x) => x.want === ghostKinds()[0]);
-        if (g && g.kind === 'all' && g.want === 'd90') flashBanner(t('No ride here in 90 days, so you are chasing your all-time best.'), 4500);
+        if (g && g.kind === 'all' && g.want === 'd90') setTimeout(() => flashBanner(t('No ride here in 90 days, so you are chasing your all-time best.'), 4500), 5200);
       });
     }
     if (workout) workoutBar.bind(session);
@@ -452,10 +485,10 @@ export function renderRide(ctx) {
     if (mode !== 'ride') return;
     const bike = !!st.powerSource && !st.simulator;
     if (bike && !hadBike) {
-      if (session?.practice && !session.finished) { session.restart(); flashBanner(t('{name} connected. Your ride starts now, from zero.', { name: st.powerSource }), 4000); }
-      else flashBanner(t('{name}: connected', { name: st.powerSource }), 2500);
+      if (session?.practice && !session.finished) { session.restart(); coach.reset(); say('start', t('{name} connected. Your ride starts now, from zero.', { name: st.powerSource }), 5000); }
+      else say('back', t('{name}: connected', { name: st.powerSource }), 2500);
     }
-    if (st.lost && !wasLost) flashBanner(t('Lost the connection to your bike. Trying to get it back...'), 5000);
+    if (st.lost && !wasLost) say('lost', t('Lost the connection to your bike. Trying to get it back...'), 5000);
     wasLost = st.lost;
     hadBike = bike;
     renderSensorPanel();
@@ -474,6 +507,7 @@ export function renderRide(ctx) {
     release?.();
     unsub();
     devices?.destroy();
+    coach?.hush();
     if (session) session.stop();
     sensors.stopSimulator();
     audio?.stop();
@@ -530,7 +564,7 @@ function buildWorkoutBar(workout) {
       }
       const pct = si.frac == null ? '' : (si.step.abs ? '' : `${Math.round(si.frac * telem.intensity * 100)}%`);
       target.replaceChildren(telem.targetPower == null ? t('Free ride') : `${telem.targetPower} W`, ...(telem.targetPower != null && pct ? [el('small', {}, t('{pct} FTP', { pct }))] : []));
-      remaining.textContent = t('{left} left · {total} total', { left: formatTime(si.remaining), total: formatTime(Math.max(0, total - telem.workoutTime)) });
+      remaining.textContent = t('{left} left of {total}', { left: formatTime(si.remaining), total: formatTime(Math.max(0, total - telem.workoutTime)) });
       fill.style.width = `${Math.min(100, (si.elapsed / si.step.dur) * 100)}%`;
     }
   };

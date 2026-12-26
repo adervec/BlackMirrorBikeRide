@@ -54,6 +54,9 @@ const used = new Set(Object.values(BIOMES).flatMap((b) => b.artifacts.map((a) =>
 const orphans = ARTIFACT_TYPES.filter((t) => !used.has(t));
 assert(orphans.length === 0, `no builder is unreferenced by any biome${orphans.length ? ' — orphans: ' + orphans.join(', ') : ''}`);
 
+const nanWire = ARTIFACT_TYPES.filter((t) => { let hit = false; buildArtifact(t).traverse((o) => { if (o.material?.wireframe && o.material.flatShading) hit = true; }); return hit; });
+assert(!nanWire.length, `no wire prop is flat-shaded (it would black out the view under bloom)${nanWire.length ? ': ' + nanWire.join(', ') : ''}`);
+
 // ---- diversity: the point of having many biomes ----
 assert(ids.length >= 58, `at least 58 biomes (${ids.length})`);
 assert(ARTIFACT_TYPES.length >= 114, `at least 114 artifact types (${ARTIFACT_TYPES.length})`);

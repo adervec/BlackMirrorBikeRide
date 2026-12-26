@@ -27,7 +27,7 @@ export function renderSkyboxes(ctx) {
     return div({ class: 'sky-swatch', style: { background: `linear-gradient(to top, ${colorCss(sky.bottom)}, ${colorCss(sky.top)})` } },
       [div({ class: 'sky-sun', style: { background: colorCss(sky.sun) } })]);
   }
-  const tag = (sky) => [sky.weather && t(WEATHERS.find((w) => w.value === sky.weather)?.label || ''), sky.lamp && t('lamp')].filter(Boolean).join(' · ');
+  const tag = (sky) => [sky.weather && t(WEATHERS.find((w) => w.value === sky.weather)?.label || ''), sky.lamp && t('lamp')].filter(Boolean).join(', ');
 
   // built-ins (read only)
   const builtins = div({ class: 'card' }, [
@@ -52,7 +52,7 @@ export function renderSkyboxes(ctx) {
     s.customSkyboxes.length ? div({ class: 'sky-list' }, s.customSkyboxes.map((sky) => skyEditor(sky))) : div({ class: 'empty' }, t('No custom skyboxes yet.')),
     div({ class: 'row' }, [
       btn(t('+ New skybox'), () => { addCustomSkybox(makeCustomSkybox(t('My Sky {n}', { n: s.customSkyboxes.length + 1 }))); ctx.router.go('skyboxes'); }),
-      btn(t('⤓ Import'), () => fileInput.click(), 'btn ghost'),
+      btn(t('Import'), () => fileInput.click(), 'btn ghost'),
       s.customSkyboxes.length ? btn(t('⤒ Export all'), () => downloadJSON('skyboxes.bmbr.json', { tag: 'bmbr-skybox', skyboxes: s.customSkyboxes }), 'btn ghost') : null,
       fileInput
     ])

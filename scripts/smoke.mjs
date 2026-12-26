@@ -9,6 +9,8 @@ global.document = dom.window.document;
 global.localStorage = dom.window.localStorage;
 global.HTMLElement = dom.window.HTMLElement;
 global.devicePixelRatio = 1;
+global.matchMedia ||= () => ({ matches: false });
+global.addEventListener ||= () => {}; global.removeEventListener ||= () => {}; global.setInterval = () => 0;
 global.confirm = () => true;
 global.alert = () => {};
 // Stub rAF so screens that defer WebGL init (garage preview) render without it.
@@ -27,6 +29,7 @@ const screens = [
   ['settingsScreen', 'renderSettings'],
   ['historyScreen', 'renderHistory'],
   ['skyboxScreen', 'renderSkyboxes'],
+  ['devices', 'renderDevices'],
   ['workoutsScreen', 'renderWorkouts']
 ];
 
@@ -42,6 +45,13 @@ for (const [mod, fn] of screens) {
     console.log(e.stack.split('\n').slice(1, 4).join('\n'));
     fails++;
   }
+}
+
+for (const group of ['screen', 'rules', 'coach', 'sound', 'ghosts', 'graphics', 'units', 'data']) {
+  try {
+    const m = await import('../src/ui/settingsScreen.js'), n = m.renderSettings({ ...ctx, params: { group } }).querySelectorAll('.card *').length;
+    console.log(`${n > 5 ? 'PASS' : 'FAIL'}  settings: ${group} (${n} nodes)`); if (n <= 5) fails++;
+  } catch (e) { console.log(`FAIL  settings ${group} threw: ${e.stack}`); fails++; }
 }
 
 // exercise builder interactions (add/remove segment, surface change) via the live DOM
