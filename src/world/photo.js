@@ -15,7 +15,7 @@ export function still(world, moment, w, h) {
   world.rig = rig; world._pace = { at: 0, sum: 0, n: 0 };
   renderer.setPixelRatio(1); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); world.picture.setSize();
   if (moment.legs != null) world.avatar.pedalTo?.(moment.legs);
-  world.update(0, moment.pos, { speed: moment.speed ?? 8, cadence: 0, yaw: moment.dir < 0 ? Math.PI : 0 });
+  world.update(0, moment.pos, { speed: moment.speed ?? 8, cadence: 0, yaw: moment.dir < 0 ? Math.PI : 0, time: moment.t, dt: moment.t != null ? 0.05 : 0 });
   const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(renderer.domElement, 0, 0); // in the same turn, while the drawing is still there
   const info = seen(world, moment);
   world.rig = was.rig; world._pace = was.pace; renderer.setPixelRatio(was.ratio); world.resize();
@@ -82,6 +82,7 @@ export function rideMoments(act, samples, profile, most = 12) {
   };
   const when = (t) => samples.findIndex((s) => s.t >= t), most1 = (k) => samples.reduce((b, s, i) => ((s[k] || 0) > (samples[b][k] || 0) ? i : b), 0);
   for (const t of act.photos || []) add(when(t), 2, true);
+  for (const m of act.met || []) add(when(m.t + 6), 1.4, true); // someone rode along
   for (const l of profile.landmarks || []) { const i = samples.findIndex((s) => s.x != null && Math.abs(s.x - l.at) < 25); if (i > 0) add(i, 0.5); }
   let top = 0; samples.forEach((s, i) => { if (s.x != null && profileAt(profile, s.x).y > profileAt(profile, samples[top].x ?? 0).y) top = i; }); add(top, 0.3);
   add(most1('s'), 0.3); add(most1('p'), 0.3);

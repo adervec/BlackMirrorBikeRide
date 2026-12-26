@@ -52,6 +52,7 @@ export function createActivity({ route, reverse, samples, summary, total, source
     intervals: summary.intervals?.length ? summary.intervals : undefined, // each workout block: { s, w target, p watts, hr, in: share of it on target, ftp }
     photos: summary.photos?.length ? summary.photos : undefined, // seconds into the ride the reader marked for a picture
     streets: summary.streets?.length ? summary.streets : undefined, // free ride: which of the city's streets, by number
+    met: summary.met?.length ? summary.met : undefined, // who came along beside the road (company.js): { id, t: seconds, side }
     curve: summary.curve || undefined, // best watts held for each of training.js's SPANS
     race: race || undefined,            // { place, of, beat, kind, draft, ... } against computer riders
     samples

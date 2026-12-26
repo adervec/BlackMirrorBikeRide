@@ -23,6 +23,8 @@ import { paceGhost } from '../game/paceGhost.js';
 import { ghostOptions, ghostLabel } from './ghosts.js';
 import { ridePanel } from './devices.js';
 import { Listener, understand } from '../game/voice.js';
+import { COMPANY } from '../game/company.js';
+import { met } from './companyScreen.js';
 import { awaitCity, junctionPanel, saveAsCourse, streetsRidden, sharedKm } from './cityUi.js';
 import { cityNow } from '../routes/city.js';
 import { planned, intervalRows, blockColor } from './workoutUi.js';
@@ -354,6 +356,7 @@ export function renderRide(ctx) {
     flashBanner._t = setTimeout(() => { banner.style.opacity = '0'; }, ms);
   }
 
+  const metBefore = new Set(Object.keys(met()));
   // ---------- cues from the session (workout steps, zones, climbs, pauses) ----------
   function onCue(kind, payload) {
     audio?.cue(kind);
@@ -388,6 +391,7 @@ export function renderRide(ctx) {
       }
       case 'photo': flashBanner(t('Marked for a picture after the ride'), 2000); break;
       case 'mark': flashBanner(t('Lap {n}: {time}', { n: payload.n, time: formatTime(payload.time) }), 3000); break;
+      case 'company': { const name = COMPANY[payload].name(), first = !metBefore.has(payload); metBefore.add(payload); if (first) say('company', t('New company: {name}.', { name })); else if (coach?.settings.level === 'chatty') say('company', t('Company: {name}.', { name })); break; }
       case 'arrived': say('mark', ''); flashBanner(t('You are there: {place}', { place: payload }), 5000); break;
       case 'turn': case 'uturn': flashBanner(t('Turning round'), 1600); break;
       case 'resume': flashBanner(t('Resumed'), 1200); break;
@@ -416,7 +420,7 @@ export function renderRide(ctx) {
 
   function onFrame(telem, dt) {
     coach?.update(telem, dt);
-    const sense = world?.sense; audio?.update({ speed: telem.speed, cadence: telem.cadence, fall: sense?.fall, inside: sense?.inside, dt });
+    const sense = world?.sense; audio?.update({ speed: telem.speed, cadence: telem.cadence, fall: sense?.fall, inside: sense?.inside, company: sense?.company && { ...sense.company, sound: COMPANY[sense.company.id].sound }, dt });
     doorway.classList.toggle('on', sense?.toGap < 0.45);
     if (sensors.simulatorActive) {
       const tgt = document.getElementById('sim-target');
@@ -624,6 +628,7 @@ export function renderRide(ctx) {
     renderCamPanel();
     if (devices) { devicesHost.append(devices.root); renderSensorPanel(); }
     world.resize();
+    if (mode === 'replay') world.met = replayActivity.met || null;
     minimap.before = before; if (free) minimap.setOptions({ ...s.settings.map, near: true }); minimap.setProfile(session.profile, rider.mapIconColor, session.type, world, session.roam);
   });
 

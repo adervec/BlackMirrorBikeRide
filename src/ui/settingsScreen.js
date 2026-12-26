@@ -112,8 +112,9 @@ export function renderSettings(ctx) {
       onOff('hills', t('Hill profile'), t('Show the hills of the lap along the bottom')),
       div({ class: 'hint' }, t('While riding: tap the map to make it large, or press V for the next style.'))
     )] },
-    { id: 'graphics', title: t('Graphics and colours'), sub: t('Theme, detail and skies'), keys: ['graphicsQuality', 'practiceLook'], cards: () => [card(
+    { id: 'graphics', title: t('Graphics and colours'), sub: t('Theme, detail and skies'), keys: ['graphicsQuality', 'practiceLook', 'company'], cards: () => [card(
       field(t('Colours'), el('app-theme-picker')),
+      choose('company', t('Animals and contraptions beside the road'), [{ value: 'off', label: t('None') }, { value: 'some', label: t('Sometimes'), hint: t('Every 5 to 10 minutes') }, { value: 'often', label: t('Often'), hint: t('Every 2 or 3 minutes') }], t('They keep off your road, and only as long as they can hold your speed.')),
       choose('graphicsQuality', t('Detail in the 3D world'), qualityOptions(), t('More detail needs a stronger graphics card. If a ride stutters, choose less. It applies to the next ride.')),
       onOff('practiceLook', t('Practice rides'), t('Draw the rider as an unfinished sketch'), t('The words "Practice: not saved" always stay on screen.')),
       btn(t('Edit skies'), () => ctx.router.go('skyboxes'), 'btn ghost')

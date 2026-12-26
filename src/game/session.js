@@ -207,7 +207,7 @@ export class Session {
     this.ghostMarks = [];                 // [{ kind, pos, delta }], main first
     // workout / ERG
     this.workoutTime = 0;
-    this.photos = []; this._block = null; this.intervals = []; this.byClock = this.type === 'free';
+    this.photos = []; this.met = []; this._block = null; this.intervals = []; this.byClock = this.type === 'free';
     this.workoutDone = false;
     this.stepInfo = null;
     this.targetW = null;
@@ -865,8 +865,9 @@ export class Session {
     const telem = this._telemetry();
     this.hud.render(telem, this.settings);
     const others = this.field?.onRoad();
-    this.world.update(dt, this.pos, { others, field: this.field?.riders.length, stopped: this.paused || this.countdown > 0, speed: this.paused ? 0 : this.curSpeed || 0, cadence: this.paused ? 0 : this.curCadence, power: this.curPower, yaw: this.yaw, practice: this.practice,
+    this.world.update(dt, this.pos, { others, field: this.field?.riders.length, time: this.time, company: this.mode === 'ride' && !this.countdown ? { race: !!this.race, junction: !!this.roam, turning: this.turning || this.atEnd } : null, stopped: this.paused || this.countdown > 0, speed: this.paused ? 0 : this.curSpeed || 0, cadence: this.paused ? 0 : this.curCadence, power: this.curPower, yaw: this.yaw, practice: this.practice,
       bend: !!telem.nextTurn, sprint: this.curPower > this.ftp * 1.4, hard: telem.targetPower >= this.ftp }); // for the cinematic camera
+    if (this.world.meets) { const id = this.world.meets, n = this.world.company.logic.now; this.met.push({ id, t: Math.round(this.time), side: n.side }); this.onCue('company', id); }
     this.minimap.render(this.pos, this.ghostMarks, this.dir < 0, this.practice, others, this._blocksAhead(), telem.roam);
     this.onFrame(telem, dt);
   }
@@ -888,6 +889,7 @@ export class Session {
       ascent: isReplay ? this.replayActivity.ascentM : this.ascent,
       laps: isReplay ? lapsOf(this.replayActivity) : this.laps,
       marks: isReplay ? this.replayActivity.marks || [] : this.marks,
+      met: isReplay ? this.replayActivity.met : this.met,
       streets: this.roam ? [...this.roam.ridden.keys()] : isReplay ? this.replayActivity.streets : undefined,
       race: this.raceResult || null, photos: this.photos, curve: powerCurve(this.samples),
       intervals: isReplay ? this.replayActivity.intervals : this.intervals,

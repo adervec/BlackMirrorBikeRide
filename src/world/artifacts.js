@@ -1008,9 +1008,11 @@ export function buildArtifacts(scene, profile, ground = null, { reach = 700, cov
   });
   return {
     update(p) { big.update(p); if (small) small.update(p); },
-    clear: clearance(big)
+    clear: clearance(big), things: standingNear(big)
   };
 }
+// What stands within r metres: [{ x, z, r: how thick it is at the foot }].
+export const standingNear = (big) => (p, r) => { const out = []; big.spots.forEach((s, i) => { if (big.made.has(i) && Math.hypot(s.x - p.x, s.z - p.z) < r + 30) for (const o of big.made.get(i)) if (Math.hypot(o.x - p.x, o.z - p.z) < r) out.push({ x: o.x, z: o.z, r: o.tree ? 0.4 : o.thick, tall: o.tall }); }); return out; };
 // How much of the way from the rider to a camera is free of trees and walls, 0 to 1.
 export const clearance = (big) => (from, to) => {
       const near = []; big.spots.forEach((s, i) => { if (Math.hypot(s.x - from.x, s.z - from.z) < 60 && big.made.has(i)) near.push(...big.made.get(i)); });

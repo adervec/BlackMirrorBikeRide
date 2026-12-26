@@ -618,3 +618,8 @@ summary { min-height: 44px; display: list-item; align-content: center; cursor: p
 .mic-mark i { display: inline-block; margin-inline-end: .4rem; width: 12px; height: 12px; border-radius: 50%; border: 2px solid #f3f6fc; }
 .mic-mark.on { border-color: #ff6b4a; } .mic-mark.on i { background: #ff6b4a; border-color: #ff6b4a; }
 .say-list { columns: 2 220px; margin: .3rem 0; padding-inline-start: 1.1rem; font-size: .9rem; }
+/* ---- who you met on the road ---- */
+.company-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(155px, 1fr)); gap: .8rem; margin-top: 1rem; }
+.company-tile { display: flex; flex-direction: column; gap: .2rem; padding: .5rem; font-size: .85rem; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.company-tile strong { font-size: 1rem; }
+.company-tile img { width: 100%; height: auto; aspect-ratio: 3 / 2; border-radius: 8px; background: var(--line); }

@@ -55,6 +55,10 @@ window with no browser chrome. A service worker precaches the shell, so it opens
 offline (rides, routes and history are local anyway). Icons are generated from a
 single glyph by `node tools/make-icons.mjs` — no image files to hand-edit.
 
+## Company on the road
+
+Now and then an animal or a contraption keeps the rider company: 28 kinds, each with its own worlds and a real easy, cruising and top speed. `src/game/company.js` decides who comes, when, how fast and for how long (no screen, tested by `scripts/companytest.mjs`); `src/world/creatures.js` draws them from a few moving parts, feet and wheels in step with the ground. Meetings are kept with the ride as `met: [{ id, t, side }]`, so replays and pictures show them again. To add one, add a row to `COMPANY` and a figure of the same name to `MAKE`.
+
 ## New York, and free ride
 
 Central Park and Midtown as they are: 130 km of real streets and park drives, real hills, and 12,000 buildings at

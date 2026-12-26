@@ -10,6 +10,7 @@ import { profileAt, ahead } from '../routes/virtualRoute.js';
 import { SURFACES, DEFAULT_SURFACE } from '../physics/surfaces.js';
 import { BIOMES } from '../routes/biomes.js';
 import { SKYBOXES, DEFAULT_SKYBOX } from '../routes/skyboxes.js';
+import { Companions } from './creatures.js';
 import { LIFT, buildStructures, builtRuns, lightAt, mouthPatches, roomAt } from './structures.js';
 import { buildAvatar } from './avatar.js';
 import { Peloton } from './peloton.js';
@@ -96,6 +97,7 @@ export class WorldScene {
     this.tall = Math.max(1, new THREE.Box3().setFromObject(this.avatar.group).max.y / 1.85);
     this.trail = looseStrokes(); this.avatar.group.add(this.trail);
     this.others = null;
+    this.company = new Companions(this.scene, { ground: this.ground, things: this.props.things, often: getState().settings.company, city: !!city, road: ROAD_HALF }); this.met = null;
 
     this._buildSkySpecials(sky);
     this._buildWeather(sky);
@@ -429,13 +431,14 @@ export class WorldScene {
     this._feel(distance, way, L, telem.speed || 0, st, dt);
     const on = place(9).heading - st.heading, landmark = this.profile.landmarks?.some((l) => Math.abs(l.at - distance) < 90);
     this.rig.update(this.camera, { pos: st, heading, distance: way * distance, speed: telem.speed || 0, gradient: st.gradient * way, turn: Math.abs(on) < 1 ? (on * way) / 9 : 0, tall: this.tall, hidden: this.forceHideAvatar, landmark,
-      bend: telem.bend, hard: telem.hard, sprint: telem.sprint, along: place, room, ground: this.ground.heightAt, clear: this.props.clear }, dt);
+      company: this.sense.company?.near > 0.6, bend: telem.bend, hard: telem.hard, sprint: telem.sprint, along: place, room, ground: this.ground.heightAt, clear: this.props.clear }, dt);
 
     if (telem.others) {
       this.others ||= new Peloton(this.scene, { count: Math.max(1, telem.others.length, telem.field || 0), near: this.q.shadows === false ? 2 : 5, shadows: this.q.shadows !== false });
       this.others.update(telem.others, this.profile, this.camera, telem.stopped ? 0 : dt);
     }
 
+    this._keepCompany(dt, distance, st, way, place, telem);
     this.sky.group.position.copy(this.camera.position); this.sky.update(paintTime.value);
     if (this.water) { this.water.position.x = this.camera.position.x; this.water.position.z = this.camera.position.z; }
     for (const m of this.tiles || []) m.visible = m.geometry.boundingSphere.center.distanceTo(this.camera.position) < SEE + m.geometry.boundingSphere.radius;
@@ -445,6 +448,14 @@ export class WorldScene {
 
     this.picture.render(this.scene, this.camera);
     this._keepPace();
+  }
+
+  // Animals and contraptions beside the road. telem.company: a ride in progress; telem.time with this.met: a past one drawn again.
+  _keepCompany(dt, distance, st, way, place, telem) {
+    const view = Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect, w = { pos: st, place, way, at: distance }, x = telem.company, L = this.profile.totalLength; this.meets = null;
+    if (x) { const id = this.company.update(dt, w, { speed: telem.speed || 0, biome: st.biomeId, hard: telem.hard, race: x.race, junction: x.junction, turning: x.turning, left: this.round || x.junction ? Infinity : way > 0 ? L - distance : distance, lost: st.gap, view }); if (id) this.meets = id; }
+    else if (this.met) { const m = this.met.find((k) => telem.time >= k.t - 1 && telem.time < k.t + 24); this.company.stage(m?.id, m?.side, telem.dt ?? dt, w, telem.speed || 0, view); }
+    const n = this.company.logic.now; this.sense.company = n && n.phase !== 'wait' && n.phase !== 'fade' ? { id: n.id, near: Math.max(0, 1 - Math.hypot(n.rel, n.off) / 45), v: n.v } : null;
   }
 
   // What the rider notices: being indoors, a waterfall close by, a doorway coming up.

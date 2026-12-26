@@ -17,6 +17,7 @@ import { renderMenu } from './ui/menuScreen.js';
 import { renderForm } from './ui/trainingUi.js';
 import { renderRoutes, renderCourse } from './ui/routesScreen.js';
 import { renderCity } from './ui/cityUi.js';
+import { renderCompany } from './ui/companyScreen.js';
 import { renderVirtualBuilder } from './ui/builderScreen.js';
 import { renderGpxImport } from './ui/gpxScreen.js';
 import { renderGarage } from './ui/garageScreen.js';
@@ -37,6 +38,7 @@ router
   .register('routes', renderRoutes)
   .register('course', renderCourse)
   .register('city', renderCity)
+  .register('company', renderCompany)
   .register('form', renderForm)
   .register('builder', renderVirtualBuilder)
   .register('real', renderGpxImport)

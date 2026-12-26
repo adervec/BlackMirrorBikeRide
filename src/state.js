@@ -50,6 +50,7 @@ export const defaultSettings = () => ({
   autoPair: true,         // look for this computer's devices at launch
   coachNote: '',          // the AI coach's latest advice
   picker: { view: 'tiles', length: '', climb: '', time: '', place: '', later: false }, // the route picker and its filters
+  company: 'some',        // animals and contraptions beside the road: 'off', 'some' or 'often'
   voice: { mode: 'off', online: false }, // 'push', 'junction' or 'always'; online: the reader agreed to speech being sent to the browser's maker
   city: { x: 32, z: -79, surprise: false }, // where the last free ride set out from, and who picks the turns
   later: [],              // courses kept for another day

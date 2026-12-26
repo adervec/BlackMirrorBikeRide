@@ -27,6 +27,7 @@ export function suited(shots, now) {
   if (now.sprint) like(5, 'wheel', 'drivetrain', 'side'); else like(0.5, 'drivetrain');
   if (now.gradient > 0.03) like(4, 'helicopter', 'drone', 'front', 'rear');
   if (now.bend) like(4, 'helicopter', 'roadside', 'drone');
+  if (now.company) like(4, 'side', 'drone', 'front', 'rear', 'helicopter');
   if (now.landmark) like(5, 'orbit', 'helicopter');
   if (now.room?.(0)) like(0, 'helicopter', 'drone', 'roadside', 'left', 'right');
   if (now.speed < 2) { like(4, 'orbit'); like(0, 'roadside'); }

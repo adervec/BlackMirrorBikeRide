@@ -102,7 +102,7 @@ export async function pickRidePictures(world, act, samples, alive) {
   const have = await picOf('ride:' + act.id); if (have?.pics?.length > 1 || have?.own) return have;
   const past = (await Promise.all(getState().activities.filter((a) => a.id !== act.id).slice(0, 4).map((a) => picOf('ride:' + a.id)))).map((r) => r?.pics?.[r.pick || 0]?.sig).filter(Boolean);
   const moments = rideMoments(act, samples, world.profile); if (!moments.length) return have;
-  const pics = await bestPictures(world, moments, { past, alive, key: act.id }); if (!pics.length) return have;
+  const pics = await (world.met = act.met || null, bestPictures(world, moments, { past, alive, key: act.id })); if (!pics.length) return have;
   const rec = { pics, pick: 0 }; await setPic('ride:' + act.id, rec); return rec;
 }
 

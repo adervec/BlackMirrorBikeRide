@@ -7,7 +7,7 @@ import { unpack } from '../routes/city.js';
 import { buildGround } from './terrain.js';
 import { PaintMaterial, canvasTexture } from './paint.js';
 import { SURFACES } from '../physics/surfaces.js';
-import { clearance, library, matrixAt } from './artifacts.js';
+import { clearance, library, matrixAt, standingNear } from './artifacts.js';
 import { Scatter, seeded } from './scatter.js';
 import { groundCover } from './scenery.js';
 import { BIOMES } from '../routes/biomes.js';
@@ -231,7 +231,7 @@ export function buildCity(scene, city, q) {
       while (!leap && soon.list.length && performance.now() < until + 1) { const i = soon.list.pop(); if (!big.made.has(i)) big.made.set(i, big.fill(i, seeded(i))); }
       big.update(p); grass(p, until + 2, leap);
     },
-    clear: (from, to) => Math.min(trees3d(from, to), walls3d(from, to)), loaded: () => all.filter((s) => s.meshes).length, isGreen,
+    clear: (from, to) => Math.min(trees3d(from, to), walls3d(from, to)), things: standingNear(big), loaded: () => all.filter((s) => s.meshes).length, isGreen,
   };
   return city3d;
 }

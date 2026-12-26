@@ -189,7 +189,7 @@ export function renderHistory(ctx) {
     span ? spanCard(ctx, s, span, from, to, acts) : null,
     route ? div({ class: 'hint' }, t('Your best is your fastest full lap in each direction.')) : null,
     acts.length && !span ? div({ class: 'table-note' }, t.n('{n} ride, {dist} in all', '{n} rides, {dist} in all', acts.length, { dist: formatString('distance', acts.reduce((sum, a) => sum + a.distanceM, 0), u) })) : null,
-    route || span ? null : div({ class: 'row', style: { margin: '.6rem 0' } }, [btn(t('Power and fitness'), () => ctx.router.go('form'), 'btn ghost')]),
+    route || span ? null : div({ class: 'row', style: { margin: '.6rem 0' } }, [btn(t('Power and fitness'), () => ctx.router.go('form'), 'btn ghost'), btn(t('Company on the road'), () => ctx.router.go('company'), 'btn ghost')]),
     table(COLS, rows, { page: 30, empty: span ? t('No rides then.') : t('Your rides will show up here. Pick a route to start one.'), sort: s.settings.sort.history || { by: 'date', desc: true }, onSort: (v) => { s.settings.sort.history = v; save(); } }),
     acts.some((a) => a.ideal?.est) ? div({ class: 'hint' }, t('* Worked out with your weight today, since none was saved with this ride.')) : null,
     route || span ? null : trashButton('activities', (d) => d.routeName && `${d.routeName}, ${fmtDateTime(d.date)}`, () => ctx.router.go('history', ctx.params)),
