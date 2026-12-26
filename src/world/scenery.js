@@ -276,6 +276,11 @@ export const scenery = {
   boathouse() { const g = cottage({ w: 5, d: 5.4, h: 2.6, wall: 0xc4553a, roof: 0x5f6f78, pitch: 0.6, chimney: false, shutters: null }); for (let i = 0; i < 8; i++) put(g, box(1.7, 0.1, 0.42), M(0xb08d62, WOOD), 0, 0.5, 3.1 + i * 0.5); return g; },
   streetlamp: () => lamp(0x2f5a56, 3.7, [-0.55, 0.55]),
   lantern: () => lamp(0x3a4048, 2.7, [0]),
+  watertank() { // on New York's roofs
+    const g = new THREE.Group(), wood = M(0x9a6a48, WOOD), iron = M(0x5a5458, { size: 0.4 });
+    for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) put(g, box(0.22, 3, 0.22), iron, x * 1.2, 1.4, z * 1.2);
+    put(g, box(3.2, 0.2, 3.2), iron, 0, 2.9, 0); put(g, cylinder(1.75, 1.85, 3.4, 12), wood, 0, 4.7, 0); put(g, cone(2, 1.3, 12), M(0x7a4d3a, WOOD), 0, 7, 0); return g;
+  },
 
   // ---- by the water ----
   seapost() { // one post and the chain to the next; they stand every 5 m

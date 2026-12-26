@@ -1,5 +1,5 @@
 import { trashButton } from './trash.js';
-import { div, el, btn, screen, table, sheet, toast, tiles, h, select, sortRows } from './dom.js';
+import { div, el, btn, screen, table, sheet, toast, tiles, h, select, sortRows, askName } from './dom.js';
 import { getState, save, undeleteRoute, deleteRoute, upsertRoute, getPB, getRoute, activityCountForRoute, activePlayer } from '../state.js';
 import { courseType, endsMeet, lapLength } from '../routes/course.js';
 import { detectClimbs, climbId } from '../routes/climbs.js';
@@ -11,6 +11,7 @@ import { formatTime, formatString, toUnit, unitSymbol } from '../game/units.js';
 import { exportRoute, exportAllRoutes, parseRoutesFile, cloneRoute } from '../routes/io.js';
 import { raceSheet, pacerSheet } from './raceUi.js';
 import { courseImage, coursePictures, fillCoursePictures, routeShape } from './pictures.js';
+import { cityCards } from './cityUi.js';
 import { Minimap } from '../world/minimap.js';
 import { markUnit } from './mapPanel.js';
 import { hillPicture, onCourse } from './workoutUi.js';
@@ -61,7 +62,8 @@ function courseTools(ctx) {
       { label: t('Practice with the simulator'), hint: t('Ride with made-up watts.'), onClick: () => ride(r, { practice: true }) },
       ridden ? { label: t('History'), hint: t('Your rides on this course.'), onClick: () => ctx.router.go('history', { routeId: r.id }) } : null,
       ...(r.bundled ? [] : ['loop', 'outback', 'oneway'].filter((x) => x !== courseType(r) && (x !== 'loop' || endsMeet(r))).map((x) => ({ label: t('Make it: {type}', { type: typeName[x] }), hint: t('Now: {type}', { type: typeName[courseType(r)] }), onClick: () => setType(x) }))),
-      { label: t('Edit'), hint: ridden ? t('Locked, because you have rides on it. Copy it to change it.') : null, disabled: ridden, onClick: () => ctx.router.go(r.type === 'real' ? 'real' : 'builder', { routeId: r.id }) },
+      r.city && !r.bundled ? { label: t('Rename'), onClick: () => askName(t('Rename'), r.name, (name) => { upsertRoute({ ...r, name }); ctx.router.go('routes'); }) } : null,
+      r.city ? null : { label: t('Edit'), hint: ridden ? t('Locked, because you have rides on it. Copy it to change it.') : null, disabled: ridden, onClick: () => ctx.router.go(r.type === 'real' ? 'real' : 'builder', { routeId: r.id }) },
       { label: t('Copy'), onClick: () => { upsertRoute(cloneRoute(r)); ctx.router.go('routes'); } },
       { label: t('Save to file'), onClick: () => exportRoute(r) },
       { label: t('Delete'), danger: true, onClick: () => {
@@ -169,6 +171,7 @@ export function renderRoutes(ctx) {
   if (s.routes.some((r) => !r.bundled)) fillCoursePictures(() => { if (ctx.router.current === 'routes' && !document.querySelector('dialog[open]')) renderList(); });
 
   return screen(t('Choose a route'), ctx, [
+    ...cityCards(ctx),
     s.routes.length ? div({ class: 'field' }, [search, div({ class: 'row' }, [filterBtn, sortBtn, viewBtn]), count]) : null,
     s.routes.length ? list : div({ class: 'empty' }, t('No routes yet. Build one below.')),
     div({ class: 'row' }, [

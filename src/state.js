@@ -2,6 +2,7 @@
 // (players, riders, garage, routes, activities, decals, skyboxes, settings)
 // lives here and is mirrored to localStorage. Transient ride state does not.
 
+import { freeRoute } from './routes/city.js';
 import { DEFAULT_UNIT_PREFS } from './game/units.js';
 import { DEFAULT_HUD_LAYOUT, completeHudLayout } from './game/hudConfig.js';
 import { BUILTIN_WORKOUTS } from './game/workouts.js';
@@ -49,6 +50,8 @@ export const defaultSettings = () => ({
   autoPair: true,         // look for this computer's devices at launch
   coachNote: '',          // the AI coach's latest advice
   picker: { view: 'tiles', length: '', climb: '', time: '', place: '', later: false }, // the route picker and its filters
+  voice: { mode: 'off', online: false }, // 'push', 'junction' or 'always'; online: the reader agreed to speech being sent to the browser's maker
+  city: { x: 32, z: -79, surprise: false }, // where the last free ride set out from, and who picks the turns
   later: [],              // courses kept for another day
   race: { kind: 'mass', size: 25, who: 'level', laps: 1, draft: true }, // the last choices for a race
   sources: {}             // reading -> slot, where the reader chose one
@@ -137,6 +140,8 @@ function load() {
         map: { ...base.settings.map, ...(parsed.settings?.map || {}) },
         hudAuto: { ...base.settings.hudAuto, ...(parsed.settings?.hudAuto || {}) },
         picker: { ...base.settings.picker, ...(parsed.settings?.picker || {}) },
+        voice: { ...base.settings.voice, ...(parsed.settings?.voice || {}) },
+        city: { ...base.settings.city, ...(parsed.settings?.city || {}) },
         race: { ...base.settings.race, ...(parsed.settings?.race || {}) },
         weekTarget: { ...base.settings.weekTarget, ...(parsed.settings?.weekTarget || {}) },
         sync: { ...base.settings.sync, ...(parsed.settings?.sync || {}) }
@@ -361,7 +366,7 @@ export function deleteBike(id) {
 // ---- routes ----
 export function getRoute(id) {
   const find = (x) => state.routes.find((r) => r.id === x);
-  return find(id) || climbRoute(id, find, (route, n, pct) => t('{route}, climb {n} at {pct}%', { route, n, pct }));
+  return find(id) || freeRoute(id) || climbRoute(id, find, (route, n, pct) => t('{route}, climb {n} at {pct}%', { route, n, pct }));
 }
 export function upsertRoute(route) {
   const i = state.routes.findIndex((r) => r.id === route.id);

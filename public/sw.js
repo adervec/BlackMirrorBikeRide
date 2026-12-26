@@ -52,6 +52,7 @@ self.addEventListener('fetch', (e) => {
 
     const cached = await cache.match(req);
     if (cached) {
+      if (new URL(req.url).pathname.startsWith(BASE + 'cities/')) return cached; // a city is large and its address carries its version, so it is fetched once
       fetch(req).then((r) => { if (r && r.status === 200) cache.put(req, r.clone()); }).catch(() => {});
       return cached;
     }

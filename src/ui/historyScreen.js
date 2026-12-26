@@ -1,4 +1,6 @@
 import { div, el, h, btn, screen, table, tiles, field, numberInput, sheet, toast } from './dom.js';
+import { pathProfile } from '../routes/city.js';
+import { saveAsCourse } from './cityUi.js';
 import { getState, activePlayer, getRoute, deleteActivity, restore, samplesOf, isBestRide, save, feedMatches, answerMatch } from '../state.js';
 import { formatTime, formatString, idealText, toUnit, fromUnit, unitSymbol } from '../game/units.js';
 import { trashButton } from './trash.js';
@@ -87,7 +89,7 @@ async function exportTcx(rides) {
   for (const ride of rides) {
     const samples = await samplesOf(ride.id), r = getRoute(ride.routeId);
     if (!samples) { toast(noRecording()); return; }
-    list.push({ ride: { ...ride, samples }, profile: r ? buildProfile(r, { reverse: ride.reverse }) : null });
+    list.push({ ride: { ...ride, samples }, profile: samples[0]?.path ? pathProfile(samples[0].path) : r ? buildProfile(r, { reverse: ride.reverse }) : null });
   }
   downloadText(tcxFilename(rides[0]), ridesToTcx(list), 'application/vnd.garmin.tcx+xml');
 }
@@ -147,6 +149,7 @@ export function renderHistory(ctx) {
   const more = (a) => sheet(`${a.routeName}, ${fmtDate(a.date)}`, [
     getRoute(a.routeId) ? { label: t('Ride again'), hint: t('The same course and direction.'), onClick: () => open(a, {}) } : null,
     getRoute(a.routeId) && lapCount(a) ? { label: t('Chase this ride'), hint: t('Its best lap rides with you on the map.'), onClick: () => open(a, { ghostId: a.id }) } : null,
+    getRoute(a.routeId)?.course === 'free' ? { label: t('Save as a course'), hint: t('The streets you took, to ride again for a time.'), onClick: async () => { const x = await samplesOf(a.id); if (x) saveAsCourse(a, x); else toast(noRecording()); } } : null,
     a.intervals?.length ? { label: t('Workout blocks'), hint: t('How well you held each one.'), onClick: () => sheet(a.workoutName, [], intervalRows(a.intervals)) } : null,
     { label: t('Save as a TCX file'), hint: matchFeed([a], s.feed).some((g) => g.rides.length && stravaUrl(g.act)) ? t('Strava already has this ride, so adding it would show it twice.') : t('For Strava, Garmin Connect and others.'), onClick: () => exportTcx([a]) },
     { label: t('Delete'), danger: true, onClick: () => remove(a) }

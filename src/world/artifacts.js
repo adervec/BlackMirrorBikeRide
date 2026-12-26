@@ -923,7 +923,7 @@ const VARIANTS = 4, STRETCH = 40, ROAD_HALF = 2.6;
 const _box = new THREE.Box3(), _up = new THREE.Vector3(0, 1, 0);
 
 // Four versions of each kind, built the first time it is needed.
-function library() {
+export function library() {
   const made = new Map(), sizes = new Map();
   return {
     parts(name) {
@@ -937,7 +937,7 @@ function library() {
   };
 }
 
-function matrixAt(x, y, z, turn, scale) { return new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(_up, turn), new THREE.Vector3(scale, scale, scale)); }
+export function matrixAt(x, y, z, turn, scale) { return new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(_up, turn), new THREE.Vector3(scale, scale, scale)); }
 
 // Things for one stretch of road. sea: { level, side } from the ground, where there is water.
 function standing(profile, ground, lib, more) {
@@ -1008,14 +1008,15 @@ export function buildArtifacts(scene, profile, ground = null, { reach = 700, cov
   });
   return {
     update(p) { big.update(p); if (small) small.update(p); },
-    // How much of the way from the rider to a camera is free of trees and walls, 0 to 1.
-    clear(from, to) {
+    clear: clearance(big)
+  };
+}
+// How much of the way from the rider to a camera is free of trees and walls, 0 to 1.
+export const clearance = (big) => (from, to) => {
       const near = []; big.spots.forEach((s, i) => { if (Math.hypot(s.x - from.x, s.z - from.z) < 60 && big.made.has(i)) near.push(...big.made.get(i)); });
       for (let k = 1; k <= 10; k++) {
         const x = from.x + (to.x - from.x) * k / 10, y = from.y + 1 + (to.y - from.y - 1) * k / 10, z = from.z + (to.z - from.z) * k / 10;
         for (const o of near) { const up = (y - o.y) / o.tall; if (up > -0.1 && up < 1.05 && Math.hypot(o.x - x, o.z - z) < 0.35 + (o.tree ? (up < 0.3 ? 0.25 : Math.max(o.thick, o.tall * 0.25)) : o.thick)) return (k - 1) / 10; }
       }
       return 1;
-    }
-  };
-}
+};

@@ -211,7 +211,7 @@ export function pacerField({ wkg, player, course }) {
     const { type, total: L } = course, from = type === 'outback' ? (dir > 0 ? pos : 2 * L - pos) : dir > 0 ? pos : L - pos, round = type === 'outback' ? 2 * L : L;
     x.d = 0; x.v = speed; x.facing = dir;
     x.track = (d) => {
-      const u = type === 'oneway' ? Math.min(L, from + 2 + d) : (from + 2 + d) % round; // two metres ahead, on your right
+      const u = type === 'oneway' ? Math.min(course.total, from + 2 + d) : (from + 2 + d) % round; // two metres ahead, on your right
       if (type === 'outback') return lapPos(type, L, u);
       return dir > 0 ? { pos: u, dir: 1 } : { pos: L - u, dir: -1 };
     };

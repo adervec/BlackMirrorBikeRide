@@ -13,7 +13,7 @@ export const markUnit = (units) => ({ m: units.distance === 'mi' ? 1609.344 : 10
 
 export function mapControls(minimap, onClose) {
   const m = getState().settings.map, key = div({ class: 'map-key' });
-  const set = (k, v) => { m[k] = v; save(); minimap.setOptions(m); drawKey(); };
+  const set = (k, v) => { m[k] = v; save(); minimap.setOptions({ [k]: v, turn: m.turn }); drawKey(); };
   function drawKey() {
     const v = minimap.view(), list = v === 'steepness' ? GRADES : v === 'surface' ? [...new Map(minimap.profile.points.map((p) => surfaceOf(p.surfaceId)).map((x) => [x[1], [0, ...x]])).values()] : [];
     key.replaceChildren(...list.map(([, color, name, ticks]) => el('span', {}, [el('i', { style: { background: ticks ? `repeating-linear-gradient(90deg, ${color} 0 ${Math.round(14 / ticks)}px, #05070c 0 ${Math.round(14 / ticks) + 2}px)` : color } }), t(name)])));
@@ -22,7 +22,7 @@ export function mapControls(minimap, onClose) {
   return div({ class: 'map-controls' }, [
     key,
     tiles(MAP_VIEWS.map((v) => ({ value: v, label: viewName(v) })), minimap.view(), (v) => set('view', v)),
-    tiles([{ value: 'all', label: t('Whole course') }, { value: 'north', label: t('Close up, north at the top') }, { value: 'turn', label: t('Close up, turning with me') }], m.near ? (m.turn ? 'turn' : 'north') : 'all', (v) => { m.turn = v === 'turn'; set('near', v !== 'all'); }),
+    tiles([{ value: 'all', label: t('Whole course') }, { value: 'north', label: t('Close up, north at the top') }, { value: 'turn', label: t('Close up, turning with me') }], minimap.options.near ? (m.turn ? 'turn' : 'north') : 'all', (v) => { m.turn = v === 'turn'; set('near', v !== 'all'); }),
     btn(t('Close'), onClose, 'btn')
   ]);
 }

@@ -24,6 +24,7 @@ import { createPhysics, computeCdA, totalMass } from '../physics/engine.js';
 import { computeBikeSpec } from '../profile/garage.js';
 import { createActivity, distanceAtTime, timeAtDistance, sampleAtTime, bestLap, lapSamples, lapsOf, uid } from './activity.js';
 import { nextBend } from './bends.js';
+import { cityNow, nearest, pathProfile, Roam } from '../routes/city.js';
 import { blockShare } from './fit.js';
 import { Field, makeRiders, pacerField } from './field.js';
 import { idealMeter } from './ideal.js';
@@ -54,7 +55,7 @@ export class Session {
       sensors, world, minimap, hud, settings,
       mode = 'ride', replayActivity = null, ghosts = [], ghostKinds = [],
       workout = null, ftp = null, race = null,
-      laps = 0, onEnd, onFrame, onRecord, onCue, onAutosave, onEndOfRoad
+      laps = 0, start = null, onEnd, onFrame, onRecord, onCue, onAutosave, onEndOfRoad
     } = opts;
 
     this.route = route;
@@ -114,6 +115,7 @@ export class Session {
     });
     this._cda = this.physics.config.cda;
 
+    this.from = start;       // free ride: { x, z, d, place, surprise }, see routes/city.js
     this._buildProfile();
     this._resetState();
     this.world.setHideAvatar(this.mode === 'preview');
@@ -122,7 +124,8 @@ export class Session {
   }
 
   // ---- computer riders (field.js) ----
-  _course() { return { profile: this.profile, type: this.type, total: this.total, lapLen: this.lapLen, airDensity: this.airDensity }; }
+  // In a free ride the road, and so its length, grows.
+  _course() { if (this.roam) { const s = this; return { get profile() { return s.profile; }, get total() { return s.total; }, type: 'oneway', lapLen: 0, airDensity: this.airDensity }; } return { profile: this.profile, type: this.type, total: this.total, lapLen: this.lapLen, airDensity: this.airDensity }; }
   _startRace() {
     const { kind, size, who, laps, draft, seed } = this.race, p = this.player;
     this.targetLaps = this.type === 'oneway' ? 1 : Math.max(1, laps || 1);
@@ -143,15 +146,25 @@ export class Session {
   rejoin() { if (this.field && !this.race) this.field.rejoin(this.pos, this.dir, this.speed); }
 
   _buildProfile() {
-    this.profile = buildProfile(this.route, { reverse: this.reverse });
-    this.total = this.profile.totalLength; // one way along the line
     this.type = courseType(this.route);
+    if (this.type === 'free') this._setOut(); else this.profile = buildProfile(this.route, { reverse: this.reverse });
+    this.total = this.profile.totalLength; // one way along the line
     this.lapLen = lapLength(this.route);
     this.world.build(this.profile, this.route, {
       rider: this.rider, bike: this.bike, player: this.player,
       decals: this.decals, skyboxDef: this.skyboxDef
     });
-    this.minimap.setProfile(this.profile, this.rider?.mapIconColor, this.type, this.world);
+    this.minimap.setProfile(this.profile, this.rider?.mapIconColor, this.type, this.world, this.roam);
+  }
+  // Free ride: the road is laid as you go. A replay has the road that was ridden.
+  _setOut() {
+    const path = this.replayActivity?.samples?.[0]?.path;
+    if (path) { this.profile = pathProfile(path); return; }
+    const city = cityNow(this.route.city), f = this.from || {}, at = nearest(city, f.x || 0, f.z || 0);
+    this.roam = new Roam(city, { ...at, d: f.d || 1 }); this.roam.surprise = !!f.surprise; this.profile = this.roam.profile;
+    this.wish = null;     // a turn asked for early: 'left' | 'right', kept for the next junction that has one
+    if (f.place) this.roam.go(0, f.place);
+    const p = this.profile.points[0]; this.home ||= { x: p.x, z: p.z };
   }
 
   _resetState() {
@@ -163,7 +176,7 @@ export class Session {
     this.yaw = 0;                         // 0 facing along the line, PI against it; eases during a U-turn
     this.laps = [];                       // finished laps, see activity.js
     this.marks = [];                      // laps the reader marked by hand: [{ t0, t1, d0, d1 }]
-    this.lap = { t0: 0, d0: 0, r: this.startReverse, ok: true };
+    this.lap = { t0: 0, d0: 0, r: this.startReverse, ok: this.type !== 'free' }; // free ride: no laps, no ghosts, no share done
     this._setClimbs();
     this.turning = false;                 // slowing for a U-turn
     this.hold = null;                     // null | 'braking' | 'held' (hard stop)
@@ -194,7 +207,7 @@ export class Session {
     this.ghostMarks = [];                 // [{ kind, pos, delta }], main first
     // workout / ERG
     this.workoutTime = 0;
-    this.photos = []; this._block = null; this.intervals = []; this.byClock = false;
+    this.photos = []; this._block = null; this.intervals = []; this.byClock = this.type === 'free';
     this.workoutDone = false;
     this.stepInfo = null;
     this.targetW = null;
@@ -210,6 +223,7 @@ export class Session {
 
   // A real bike was connected during practice: a new ride, from zero.
   restart() {
+    if (this.roam) { const p = profileAt(this.profile, this.pos), { surprise, target } = this.roam; this.from = { x: p.x, z: p.z, d: this.roam.legs[this.roam._at(this.pos)].d, place: target, surprise }; this._setOut(); this.total = this.profile.totalLength; this.minimap.setProfile(this.profile, this.rider?.mapIconColor, this.type, this.world, this.roam); this.world.profile = this.profile; }
     this._resetState();
     if (this.race) this._startRace(); else this.rejoin();
     this.practice = false; this.source = null; this.rideId = uid(); this._recorded = false;
@@ -368,6 +382,7 @@ export class Session {
   _advance(m) {
     this.distance += m;
     this.pos += this.dir * m;
+    if (this.roam) { this._roam(); return; }
     const L = this.total;
     if (this.type === 'loop') {
       if (this.pos >= L) { this.pos -= L; this.prevY = null; this._lapLine(this.pos); }
@@ -384,6 +399,21 @@ export class Session {
       this._lapLine(over);
     }
   }
+  // Lay more road, and keep to the turns asked for.
+  _roam() {
+    const r = this.roam; r.grow(this.pos); if (this.wish && r.turn(this.pos, this.wish)) this.wish = null; this.total = this.profile.totalLength;
+    if (r.arrived) { const name = r.arrived; r.arrived = null; this.onCue('arrived', name); }
+  }
+  // Left, right or straight on at the next junction that has one; null forgets it. Returns the exit if it is the next junction's.
+  steer(side) {
+    if (!this.roam || this.finished) return null;
+    this.wish = null; if (side && !this.roam.turn(this.pos, side)) this.wish = side === 'straight' ? null : side;
+    this.total = this.profile.totalLength; return this.wish ? null : this.roam.next(this.pos).taken;
+  }
+  takeExit(exit) { this.wish = null; this.roam.take(this.pos, exit); this.total = this.profile.totalLength; }
+  leadTo(place) { this.wish = null; this.roam.surprise = false; this.roam.go(this.pos, place); this.total = this.profile.totalLength; }
+  setSurprise(on) { if (on) this.roam.go(this.pos, null); this.roam.surprise = on; if (on) { const n = this.roam.next(this.pos); this.roam._cutAfter(n.leg); this.roam.grow(this.pos); this.total = this.profile.totalLength; } }
+
   // A one-way course is done, but the rider may want to ride back.
   _roadEnds(over, at) {
     this.pos = at; this.distance -= over;
@@ -472,9 +502,12 @@ export class Session {
     this.speed = Math.max(0, res.v - brake * dt);
     if (this.hold === 'held') this.speed = 0;
     if (this.turning && this.speed <= TURN_SPEED + 0.05) {
+      if (this.roam) { if (this.roam.back(this.pos)) { this.turning = false; this.yaw = Math.PI; this.wish = null; this.total = this.profile.totalLength; this.onCue('uturn'); } } // the road is laid back the way you came; in a corner, a moment later
+      else {
       this.turning = false; this.dir = -this.dir;
       this.lap.ok = false; this.byClock = true; this._setClimbs(); this.climbs = [];
       this.onCue('uturn');
+      }
     }
     this.smoothSpeed += (this.speed - this.smoothSpeed) * Math.min(1, dt / 4);
     this.time += dt;
@@ -618,7 +651,9 @@ export class Session {
     }
   }
 
+  _keepPath() { if (this.roam) this.samples[0].path = this.roam.path(this.pos); }
   _snapshot() { // enough to rebuild the ride after a crash
+    this._keepPath();
     return {
       routeId: this.route.id, routeName: this.route.name, reverse: this.startReverse,
       samples: this.samples, laps: this.laps, marks: this.marks, id: this.rideId, lapLen: this.lapLen, routeV: this.route.version || 1,
@@ -710,7 +745,7 @@ export class Session {
     if (this.race && !this.raceResult) this.raceResult = this._raceResult();
     if (this.mode !== 'ride' || this._recorded || this.practice || this.distance < 30) return;
     this._recorded = true;
-    this._sample();
+    this._sample(); this._keepPath();
     const activity = createActivity({
       id: this.rideId,
       route: this.route, reverse: this.startReverse,
@@ -736,7 +771,7 @@ export class Session {
 
   _telemetry() {
     const st = profileAt(this.profile, this.pos);
-    const remaining = this.mode === 'ride' ? Math.max(0, (this.targetLaps ? (this.targetLaps - this.doneLaps()) * this.lapLen : this.lapLen) - this.lapDistance())
+    const remaining = this.type === 'free' && this.mode === 'ride' ? this.roam.left(this.pos) : this.mode === 'ride' ? Math.max(0, (this.targetLaps ? (this.targetLaps - this.doneLaps()) * this.lapLen : this.lapLen) - this.lapDistance())
       : this.mode === 'replay' ? Math.max(0, this.replayActivity.distanceM - this.distance) : this.total - this.pos;
     const lapNow = this.mode === 'replay' ? this.replayLap : this.lap;
     const lapsDone = this.mode === 'replay' ? lapsOf(this.replayActivity).filter((l) => l.ok && l.t1 <= this.replayTime) : this.laps.filter((l) => l.ok);
@@ -767,7 +802,7 @@ export class Session {
       idealDistance: this.mode === 'ride' ? this.ideal.metres : this.replayActivity?.ideal ? this.replayActivity.ideal.mid * (this.replayTime / (this.replayActivity.durationS || 1)) : null,
       distanceRemaining: remaining,
       time: this.time,
-      timeRemaining: usableSpeed > 0.3 ? remaining / usableSpeed : null,
+      timeRemaining: usableSpeed > 0.3 && remaining != null ? remaining / usableSpeed : null,
       gradient: st.gradient * this.dir,
       altitude: st.y,
       ascent: this.ascent,
@@ -784,7 +819,8 @@ export class Session {
       }),
       progress: done.progress, climbDone: done.flat ? 'flat' : done.climb, effortDone: done.effort,
       nextTurn: this._bendText(),
-      lap: isPreview ? null : this.targetLaps ? t('{n} of {total}', { n: Math.min(this.targetLaps, lapsDone.length + 1), total: this.targetLaps }) : String(lapsDone.length + 1),
+      roam: this._junction(),
+      lap: isPreview || this.type === 'free' ? null : this.targetLaps ? t('{n} of {total}', { n: Math.min(this.targetLaps, lapsDone.length + 1), total: this.targetLaps }) : String(lapsDone.length + 1),
       lapTime: isPreview || !lapNow ? null : (isReplay ? this.replayTime : this.time) - lapNow.t0,
       lapDistance: isPreview || !lapNow ? null : this.distance - lapNow.d0,
       lastLap: last ? last.t1 - last.t0 : null,
@@ -812,10 +848,17 @@ export class Session {
 
   // Only for a bend sharper than the road you are on; nothing on a steady curve.
   _bendText() {
+    if (this.roam) { const n = this.roam.next(this.pos), x = n.taken, dist = Math.round(n.dist / 10) * 10; if (!x || x.side === 'straight') return null; const street = x.name || t('the next street'); return x.side === 'right' ? t('Right onto {street} in {dist} m', { street, dist }) : t('Left onto {street} in {dist} m', { street, dist }); }
     const b = nextBend(this.profile, this.pos, this.dir, this.type === 'loop');
     if (!b) return null;
     const dist = Math.round(b.dist / 10) * 10;
     return b.right ? t('Bear right in {dist} m', { dist }) : t('Bear left in {dist} m', { dist });
+  }
+
+  // Free ride, for the screen: this street, the next junction and where we are being led.
+  _junction() {
+    if (!this.roam) return null; const r = this.roam, n = r.next(this.pos);
+    return { street: r.street(this.pos), ...n, wish: this.wish, surprise: r.surprise, target: r.target?.name || null, left: r.left(this.pos), ridden: r.ridden };
   }
 
   _render(dt) {
@@ -824,7 +867,7 @@ export class Session {
     const others = this.field?.onRoad();
     this.world.update(dt, this.pos, { others, field: this.field?.riders.length, stopped: this.paused || this.countdown > 0, speed: this.paused ? 0 : this.curSpeed || 0, cadence: this.paused ? 0 : this.curCadence, power: this.curPower, yaw: this.yaw, practice: this.practice,
       bend: !!telem.nextTurn, sprint: this.curPower > this.ftp * 1.4, hard: telem.targetPower >= this.ftp }); // for the cinematic camera
-    this.minimap.render(this.pos, this.ghostMarks, this.dir < 0, this.practice, others, this._blocksAhead());
+    this.minimap.render(this.pos, this.ghostMarks, this.dir < 0, this.practice, others, this._blocksAhead(), telem.roam);
     this.onFrame(telem, dt);
   }
 
@@ -845,6 +888,7 @@ export class Session {
       ascent: isReplay ? this.replayActivity.ascentM : this.ascent,
       laps: isReplay ? lapsOf(this.replayActivity) : this.laps,
       marks: isReplay ? this.replayActivity.marks || [] : this.marks,
+      streets: this.roam ? [...this.roam.ridden.keys()] : isReplay ? this.replayActivity.streets : undefined,
       race: this.raceResult || null, photos: this.photos, curve: powerCurve(this.samples),
       intervals: isReplay ? this.replayActivity.intervals : this.intervals,
       zoneTime: this.zoneTime,

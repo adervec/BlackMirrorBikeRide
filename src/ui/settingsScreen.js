@@ -13,6 +13,7 @@ import { eraseRideStore } from '../rideStore.js';
 import { syncAvailable, isSignedIn, cloudLabel, lastSync, signIn, signOut, syncNow } from '../cloud/sync.js';
 import { ghostOptions } from './ghosts.js';
 import { hudEditor } from './hudEditor.js';
+import { COMMANDS, fetchVoice, voiceSupport, wakeWord } from '../game/voice.js';
 import { COACHES, coachById, voices, speak } from '../game/coach.js';
 import { t, num, fmtDateTime } from '../i18n.js';
 
@@ -43,6 +44,23 @@ export function renderSettings(ctx) {
   }, hint);
   const card = (...kids) => div({ class: 'card' }, kids);
 
+  function voiceCard() {
+    const status = div({ class: 'hint' }, t('Checking what this device can do…'));
+    const look = () => voiceSupport().then((v) => status.replaceChildren(...({
+      none: [t('This browser cannot listen for commands. Chrome and Edge on a computer can.')],
+      device: [t('Ready. Your words are recognised on this device and nothing is sent anywhere.')],
+      download: [div({}, t('This device can recognise your language by itself, after one download by the browser.')), btn(t('Get it'), async (e) => { e.target.disabled = true; e.target.textContent = t('Getting it…'); const ok = await fetchVoice(); if (!ok) toast(t('The download did not work. Try again later.')); look(); }, 'btn ghost')],
+      online: [div({}, t('On this browser, recognising speech means sending the sound of your voice to the company that makes the browser. Voice commands stay off here unless you allow that.')), checkbox(t('Allow it'), S.voice.online, (on) => put('voice.online', on))]
+    })[v].filter(Boolean)));
+    look();
+    return card(
+      choose('voice.mode', t('When it listens'), [{ value: 'off', label: t('Never') }, { value: 'push', label: t('When I press'), hint: t('The T key or the Speak button') }, { value: 'junction', label: t('At junctions'), hint: t('By itself as one comes near, and when I press') }, { value: 'always', label: t('All the time'), hint: t('Say "{word}" first', { word: wakeWord() }) }]),
+      status,
+      h(3, t('What you can say')),
+      el('ul', { class: 'say-list' }, [...Object.entries(COMMANDS()).filter(([k]) => k !== 'yes' && k !== 'no').map(([, words]) => words.split('/').map((x) => x.trim()).join(', ')), t('take me to {place}', { place: 'Times Square' })].map((x) => el('li', {}, x))),
+      div({ class: 'hint' }, t('Ending a ride by voice always asks first. The sound is never saved.')));
+  }
+
   const GROUPS = [
     { id: 'screen', title: t('Ride screen'), sub: t('Which stats you see, and where'), keys: ['hud', 'hudAuto', 'courseBar'], cards: () => [card(hudEditor(ctx))] },
     { id: 'rules', title: t('Ride rules'), sub: t('Laps, stopping, and how hard hills feel'), keys: ['rideLaps', 'stopMode', 'autoPause', 'trainerDifficulty'], cards: () => [card(
@@ -66,6 +84,7 @@ export function renderSettings(ctx) {
       percent('coach.volume', t('How loud')),
       div({ class: 'hint' }, t('Ride sounds get quieter while the coach speaks. Press M during a ride to mute everything.'))
     )] },
+    { id: 'voice', title: t('Voice commands'), sub: t('Turn, stop and ask without touching anything'), keys: ['voice'], cards: () => [voiceCard()] },
     { id: 'sound', title: t('Sound'), sub: t('Road, wind and signals'), keys: ['audio'], cards: () => [card(
       onOff('audio.enabled', t('Ride sounds'), t('Tyres, wind, chain, and signals for zones, workout blocks and climbs')),
       percent('audio.volume', t('Volume')),

@@ -7,6 +7,7 @@
 import { profileAt } from '../routes/virtualRoute.js';
 import { detectClimbs } from '../routes/climbs.js';
 import { BIOMES } from '../routes/biomes.js';
+import { paintCity, cityFrame } from './cityMap.js';
 import { GHOST_COLORS, GHOST_LETTERS } from '../game/activity.js';
 
 export const COURSE_COLOR = '#ffb52e';
@@ -54,8 +55,9 @@ export class Minimap {
   constructor(canvas) { this.canvas = canvas; this.ctx = canvas.getContext('2d'); this.options = { ...DEFAULT_MAP }; this.unit = { m: 1000, text: (n) => String(n) }; }
 
   // world: the 3D scene, for the ground's shape and the picture from above
-  setProfile(profile, iconColor = '#ffcc00', type = 'outback', world = null) {
-    Object.assign(this, { profile, iconColor, type, world });
+  // roam: a free ride (routes/city.js), whose road grows; before: streets ridden on other days
+  setProfile(profile, iconColor = '#ffcc00', type = 'outback', world = null, roam = null) {
+    Object.assign(this, { profile, iconColor, type, world, roam }); this.city = world?.city || roam?.city || null;
     this.climbs = detectClimbs(profile.segments); this.over = overpasses(profile.points);
     if (type === 'outback') this.climbs.push(...detectClimbs([...profile.segments].reverse().map((s) => ({ ...s, gradient: -(s.gradient || 0) }))).map((c) => ({ start: profile.totalLength - c.start })));
     this.resize();
@@ -72,6 +74,7 @@ export class Minimap {
   // The stretch of world on a layer: scale in pixels per metre, and its corner.
   _frame(at) {
     if (this.options.near) { const scale = Math.min(this.W, this.H) / 2 / NEAR_M, size = Math.hypot(this.W, this.H) * 1.5; return { scale, W: size, H: size, x0: at.x - size / 2 / scale, z0: at.z - size / 2 / scale, x: at.x, z: at.z }; }
+    if (this.roam) return { ...cityFrame(this.city, this.W, this.H), x: 0, z: 0 };
     const b = this.profile.bounds, pad = 18, bw = Math.max(1, b.maxX - b.minX), bh = Math.max(1, b.maxZ - b.minZ), scale = Math.min((this.W - pad * 2) / bw, (this.H - pad * 2) / bh);
     return { scale, W: this.W, H: this.H, x0: b.minX - (this.W / scale - bw) / 2, z0: b.minZ - (this.H / scale - bh) / 2, x: 0, z: 0 };
   }
@@ -81,9 +84,11 @@ export class Minimap {
     c.width = Math.round(f.W * this.dpr); c.height = Math.round(f.H * this.dpr); g.scale(this.dpr, this.dpr);
     const px = (p) => [(p.x - f.x0) * f.scale, (p.z - f.z0) * f.scale], view = this.view();
     g.fillStyle = '#1b2231'; g.fillRect(0, 0, f.W, f.H);
-    if (view === 'painted') this._paint(g, f);
-    if (view === 'satellite') { const pic = this.world?.overhead?.(f.x0 + f.W / 2 / f.scale, f.z0 + f.H / 2 / f.scale, f.W / 2 / f.scale, f.H / 2 / f.scale, Math.min(640, Math.round(f.W * 1.5))); if (pic) g.drawImage(pic, 0, 0, f.W, f.H); else this._paint(g, f); }
+    if (this.city && !(view === 'satellite' && this.options.near)) paintCity(g, f, this.city, { plain: view !== 'painted' && view !== 'satellite', ridden: this.roam && this.before });
+    else if (view === 'painted') this._paint(g, f);
+    if (view === 'satellite' && !(this.city && !this.options.near)) { const pic = this.world?.overhead?.(f.x0 + f.W / 2 / f.scale, f.z0 + f.H / 2 / f.scale, f.W / 2 / f.scale, f.H / 2 / f.scale, Math.min(640, Math.round(f.W * 1.5))); if (pic) g.drawImage(pic, 0, 0, f.W, f.H); else this._paint(g, f); }
 
+    if (this.roam) return { ...f, canvas: c };
     // ---- the course, over everything else
     const P = this.profile.points, L = this.profile.totalLength, step = this.options.near ? 1 : Math.max(1, Math.floor(P.length / 1200));
     const seen = (p, m = 40) => { const [x, y] = px(p); return x > -m && y > -m && x < f.W + m && y < f.H + m; };
@@ -150,8 +155,20 @@ export class Minimap {
     }
   }
 
+  // Free ride: the streets of this ride filled in, the road ahead bright, and the ways out of the next junction lit.
+  _free(ctx, f, pos, px, junction, near) {
+    const P = this.profile.points, w = near ? 7 : 3, line = (pts, colour, width) => { if (pts.length < 2) return; ctx.beginPath(); pts.forEach((p, i) => ctx[i ? 'lineTo' : 'moveTo'](...px(p))); ctx.strokeStyle = colour; ctx.lineWidth = width; ctx.stroke(); }, edge = (e, colour, width) => line(this.city.edges[e].pts.map(([x, z]) => ({ x, z })), colour, width);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round'; let k = 0; while (k < P.length - 1 && P[k].s < pos) k++;
+    for (const e of junction?.ridden.keys() || []) edge(e, '#ff8f5a', w * 0.75);
+    const me = profileAt(this.profile, pos), end = junction ? pos + junction.dist : pos, on = P.slice(k).filter((p) => p.s <= end + (near ? NEAR_M * 1.2 : 700));
+    if (junction) for (const x of junction.exits) { const E = this.city.edges[x.e], pts = (x.d > 0 ? E.pts : [...E.pts].reverse()).map(([a, b]) => ({ x: a, z: b })); let d = 0; const short = pts.filter((p, i) => { if (i) d += Math.hypot(p.x - pts[i - 1].x, p.z - pts[i - 1].z); return i < 2 || d < 130; }); if (short.length === 2 && d > 130) { const [a, b] = short, g = 110 / Math.hypot(b.x - a.x, b.z - a.z); short[1] = { x: a.x + (b.x - a.x) * g, z: a.z + (b.z - a.z) * g }; } if (near) { line(short, DARK, w + 3); line(short, '#8fe3ff', w); } }
+    line([me, ...on], DARK, w + 3.5); const steep = this.view() === 'steepness'; if (steep) [me, ...on].forEach((p, i, all) => i && line([all[i - 1], p], gradeOf(all[i - 1].gradient)[1], w)); else line([me, ...on], COURSE_COLOR, w);
+    if (this.options.marks && near) for (let i = Math.max(1, Math.ceil(((pos - 900) / this.unit.m) * 10)), s; (s = (i * this.unit.m) / 10) < pos; i++) { const p = profileAt(this.profile, s), [x, y] = px(p), long = i % 5 === 0, a = -Math.sin(p.heading), b = Math.cos(p.heading), n = long ? 9 : 5; ctx.beginPath(); ctx.moveTo(x - a * n, y - b * n); ctx.lineTo(x + a * n, y + b * n); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); }
+    const goal = this.roam.target; if (goal) { const [x, y] = px(goal); ctx.beginPath(); ctx.arc(x, y, near ? 8 : 5, 0, 7); ctx.fillStyle = '#ff5b5b'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); }
+  }
+
   // ghosts: [{ kind, pos }]. back: riding against the line. practice: an unfinished marker.
-  render(pos, ghosts = [], back = false, practice = false, others = null, blocks = null) {
+  render(pos, ghosts = [], back = false, practice = false, others = null, blocks = null, junction = null) {
     if (!this.profile || !this.ctx) return;
     const near = this.options.near, now = globalThis.performance?.now() ?? 0; if (now - (this._last || -1e9) < (near ? 30 : 90)) return; this._last = now;
     const { ctx, W, H } = this, me = profileAt(this.profile, pos), head = me.heading + (back ? Math.PI : 0);
@@ -162,11 +179,13 @@ export class Minimap {
     ctx.drawImage(f.canvas, 0, 0, f.W, f.H);
     const px = (p) => [(p.x - f.x0) * f.scale, (p.z - f.z0) * f.scale], turned = near && this.options.turn ? Math.PI / 2 + head : 0;
 
+    if (this.roam) this._free(ctx, f, pos, px, junction, near); else {
     // what is behind you, faded
     const P = this.profile.points, home = this.type === 'outback' && back, step = near ? 1 : Math.max(1, Math.floor(P.length / 500)), cut = (a, b) => this.profile.gaps?.some((s) => s >= a && s < b);
     ctx.strokeStyle = BEHIND; ctx.lineWidth = near ? 7 : 4; ctx.lineCap = 'butt'; ctx.lineJoin = 'round'; ctx.beginPath(); let on = false;
     for (let i = 0; i < P.length; i += step) { const p = P[i], done = home ? p.s >= pos : p.s <= pos; if (!done || (near && Math.hypot(p.x - me.x, p.z - me.z) > NEAR_M * 1.6)) { on = false; continue; } if (on && (p.gap || cut(P[i - step].s, p.s))) on = false; on ? ctx.lineTo(...px(p)) : ctx.moveTo(...px(p)); on = true; }
     ctx.stroke(); f.above(ctx, (p) => (home ? p.s >= pos : p.s <= pos));
+    }
 
     // hard workout blocks still to come
     for (const [a, b] of blocks || []) { ctx.strokeStyle = '#ff4d3d'; ctx.lineWidth = near ? 5 : 3; ctx.beginPath(); for (let i = 0, n = Math.max(1, Math.ceil((b - a) / 25)); i <= n; i++) { const s = a + ((b - a) * i) / n; ctx[i && !cut(s - (b - a) / n, s) ? 'lineTo' : 'moveTo'](...px(profileAt(this.profile, s))); } ctx.stroke(); }

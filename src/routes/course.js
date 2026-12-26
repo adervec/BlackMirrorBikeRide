@@ -1,6 +1,7 @@
 // What kind of course a route is, and what one lap of it means.
 //   loop    ends where it starts; a lap is once round
 //   outback ride to the far end, turn round, come home; a lap is there and back
+//   free    a city's streets, wherever you like; no laps
 //   oneway  start and finish are different places; the ride pauses at the end
 // A route may carry `course`; otherwise it is worked out from its shape. A GPX
 // that already goes out and back on the same road ends where it started, so it
@@ -27,10 +28,12 @@ export const outline = (route) => shapeOf(route); // { line: [[x, z, starts afre
 export const endsMeet = (route) => shapeOf(route).type === 'loop';
 // A saved "loop" only holds while the ends still meet: an edit may have opened it.
 export function courseType(route) {
+  if (route.course === 'free') return 'free'; // a city: no course at all
   if (route.course === 'loop') return shapeOf(route).type;
   return COURSE_TYPES.includes(route.course) ? route.course : shapeOf(route).type;
 }
 export function lapLength(route) {
+  if (route.course === 'free') return 0;
   const L = shapeOf(route).length;
   return courseType(route) === 'outback' ? L * 2 : L;
 }

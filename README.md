@@ -55,10 +55,26 @@ window with no browser chrome. A service worker precaches the shell, so it opens
 offline (rides, routes and history are local anyway). Icons are generated from a
 single glyph by `node tools/make-icons.mjs` — no image files to hand-edit.
 
+## New York, and free ride
+
+Central Park and Midtown as they are: 130 km of real streets and park drives, real hills, and 12,000 buildings at
+their real footprint and height. The walls and windows are made up. Set out from anywhere and choose a street at each
+junction, by tapping, with **← / →**, or by voice; or be led to a landmark, or be surprised. There are two set courses
+as well, and a free ride can be saved as a course.
+
+- `scripts/make-city.py` makes a city file from OpenStreetMap and USGS heights; `scripts/make-city-course.mjs` lays
+  courses through it. `src/routes/city.js` holds the streets and the choice of turns, `src/world/cityWorld.js` builds
+  the 3D city around the rider in 256 m squares.
+- Streets and buildings © OpenStreetMap contributors (ODbL); heights from the US Geological Survey (public domain).
+
+**Voice commands** (`src/game/voice.js`) are off by default. Speech is recognised on the device; where a browser can
+only do it by sending the sound to its maker, nothing listens unless the reader agrees.
+
 ## In-ride controls
 
 - **▲ / ▼** — adjust simulated watts
 - **C** cycles the camera; **0 to 9** pick one. **P** marks a moment for a picture. **?** lists every key.
+- **← / →** turn left or right at the next junction in a free ride. **T** speaks a command.
 - **Space** — pause/resume · **Esc** — exit to route list · **M** — mute
 - **[ / ]** — workout intensity ±5% · **N** — skip the current workout block
 

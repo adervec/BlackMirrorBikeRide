@@ -7,6 +7,7 @@ import { defaultBike } from '../profile/garage.js';
 import { resolveSkybox } from '../routes/skyboxes.js';
 import { outline } from '../routes/course.js';
 import { buildProfile } from '../routes/virtualRoute.js';
+import { loadCity, pathProfile } from '../routes/city.js';
 import { bestPictures, courseMoments, rideMoments, pictureUrl } from '../world/photo.js';
 import { t } from '../i18n.js';
 
@@ -44,13 +45,14 @@ export function rideImage(a) {
 
 // ---- making them ----
 // A world of its own, off the screen, for as long as `use` needs it.
-async function inWorld(route, { quality = null, plain = false }, use) {
+async function inWorld(route, { quality = null, plain = false, samples = null }, use) {
+  if (route.city) await loadCity(route.city);
   const [{ WorldScene }, s] = [await import('../world/scene.js'), getState()], was = s.settings.graphicsQuality;
   const host = div({ style: { position: 'fixed', left: '-9999px', width: '640px', height: '360px' } }); document.body.append(host);
   if (quality) s.settings.graphicsQuality = quality;
   const world = new WorldScene(host); s.settings.graphicsQuality = was;
   try {
-    const profile = buildProfile(route);
+    const profile = samples?.[0]?.path ? pathProfile(samples[0].path) : buildProfile(route);
     world.build(profile, route, plain ? { rider: defaultRider(), bike: defaultBike(), player: null, decals: [], skyboxDef: resolveSkybox(route.skybox, s.customSkyboxes) } : { rider: activeRider(), bike: activeBike(), player: activePlayer(), decals: s.decals, skyboxDef: resolveSkybox(route.skybox, s.customSkyboxes) });
     return await use(world);
   } finally { world.dispose(); host.remove(); }
@@ -89,7 +91,7 @@ export function fillRidePictures(done, most = 12) {
   return whenIdle('#/history', async () => {
     for (let a; (a = left.shift());) {
       if (await picOf('ride:' + a.id)) continue; const samples = await samplesOf(a.id); if (!samples) continue;
-      return async () => { const rec = await inWorld(getRoute(a.routeId), {}, (world) => pickRidePictures(world, a, samples)).catch((e) => (console.warn('No picture:', e.message), null)); if (rec) done(a); else await setPic('ride:' + a.id, { pics: [], pick: 0 }); };
+      return async () => { const rec = await inWorld(getRoute(a.routeId), { samples }, (world) => pickRidePictures(world, a, samples)).catch((e) => (console.warn('No picture:', e.message), null)); if (rec) done(a); else await setPic('ride:' + a.id, { pics: [], pick: 0 }); };
     }
     return null;
   });

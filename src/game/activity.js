@@ -10,6 +10,7 @@
 //   s  speed m/s
 //   hr heart rate bpm (or null)
 //   c  cadence rpm (or null)
+// The first sample of a free ride also has `path`, the road it took (routes/city.js).
 
 import { idealDistance } from './ideal.js';
 
@@ -50,6 +51,7 @@ export function createActivity({ route, reverse, samples, summary, total, source
     ideal: player ? idealDistance(samples, player) || undefined : undefined,
     intervals: summary.intervals?.length ? summary.intervals : undefined, // each workout block: { s, w target, p watts, hr, in: share of it on target, ftp }
     photos: summary.photos?.length ? summary.photos : undefined, // seconds into the ride the reader marked for a picture
+    streets: summary.streets?.length ? summary.streets : undefined, // free ride: which of the city's streets, by number
     curve: summary.curve || undefined, // best watts held for each of training.js's SPANS
     race: race || undefined,            // { place, of, beat, kind, draft, ... } against computer riders
     samples

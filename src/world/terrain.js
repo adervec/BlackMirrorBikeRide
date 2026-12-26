@@ -6,7 +6,6 @@
 // view draws only the tiles near you, and a tunnel or cave can later leave cells
 // out of a tile without touching the rest.
 const CELL = 32, SUB = 4, TILE = 8;    // metres, parts per side near a road, cells per tile side
-const REACH = 900;                     // how far the ground goes from the road; fog hides the edge
 const FINE = 40;                       // a cell with a corner this close to a road is split up
 const FLAT = 14;                       // the ground follows the road exactly this far out
 const UNDER = 0.25;                    // and lies this much below it, so it never pokes through
@@ -21,7 +20,10 @@ const roll = (x, z) => (Math.sin(x * 0.011 + z * 0.006) + Math.cos(z * 0.013 - x
 // rollAt(point) scales the hills (0 keeps a biome flat); wet(point) says where the
 // sea or a lake lies beside the road. All water is one level, just under the
 // lowest point of the course, so a road high up gets a cliff.
-export function buildGround(points, rollAt = () => 1, wet = null, { lift = {}, mouths = [] } = {}) {
+// A city gives more: reach (how far the ground goes; fog hides the edge), base(x, z)
+// (surveyed heights away from the road), point.flat (how far out it lies level),
+// dig (holes for water), fine (more small cells), and lazy: tiles meshed when asked for.
+export function buildGround(points, rollAt = () => 1, wet = null, { lift = {}, mouths = [], reach: REACH = 900, base: survey = null, wide = 3, lazy = false, dig = null, fine = null } = {}) {
   const P = points, Y = P.map((p) => p.y + (lift[p.built] || 0)), air = P.map((p) => p.built === 'bridge'), hill = P.map((p) => !!lift[p.built]), buckets = new Map();
   const turned = P[P.length - 1].heading - P[0].heading; // the water goes on the outside of a loop
   const sea = wet && P.some(wet) ? { level: P.reduce((a, p) => Math.min(a, p.y), Infinity) - 2.2, side: turned > 0 ? -1 : 1 } : null;
@@ -54,7 +56,8 @@ export function buildGround(points, rollAt = () => 1, wet = null, { lift = {}, m
   const N = nx.length, around = new Int32Array(N * 4);
   let base = Float64Array.from(near, (p) => Y[p]);
   for (let id = 0; id < N; id++) [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([a, b], n) => { around[id * 4 + n] = ids.get(key(nx[id] + a, nz[id] + b)) ?? id; });
-  for (let pass = 0; pass < 24; pass++) {
+  if (survey) base = Float64Array.from(nx, (i, id) => survey(i * CELL, nz[id] * CELL));
+  else for (let pass = 0; pass < 24; pass++) {
     const out = base.slice();
     for (let id = 0; id < N; id++) if (dist[id] > FINE) out[id] = (base[around[id * 4]] + base[around[id * 4 + 1]] + base[around[id * 4 + 2]] + base[around[id * 4 + 3]]) / 4;
     base = out;
@@ -73,9 +76,10 @@ export function buildGround(points, rollAt = () => 1, wet = null, { lift = {}, m
         if (air[n]) { if (q < 900) under = Math.min(under, p.y - 1.6 + Math.max(0, Math.sqrt(q) - 7) * 0.6); continue; }
         const w = 1 / (q * q + 1); sum += w * Y[n]; weight += w;
         if (q < d2) { d2 = q; closest = n; }
-        if (q < FLAT * FLAT && !hill[n]) { // level with the road where the road passes; the lowest road wins
+        const level = p.flat || FLAT;
+        if (q < level * level && !hill[n]) { // level with the road where the road passes; the lowest road wins
           const along = dx * Math.cos(p.heading) + dz * Math.sin(p.heading);
-          if (Math.abs(along) < 3) flat = Math.min(flat, p.y + p.gradient * along);
+          if (Math.abs(along) < wide) flat = Math.min(flat, p.y + p.gradient * along);
         }
       }
     }
@@ -105,21 +109,22 @@ export function buildGround(points, rollAt = () => 1, wet = null, { lift = {}, m
     const d = r ? r.d : mix(dist), far = mix(base);
     const y = r ? r.y + (far - r.y) * smooth(24, 60, d) : far, p = P[r ? r.n : near[c[(u > 0.5 ? 1 : 0) + (v > 0.5 ? 2 : 0)]]];
     const top = y - UNDER + roll(x, z) * Math.min(38, Math.max(0, d - 10) * 0.045 + Math.max(0, d - 120) * 0.07) * rollAt(p);
-    if (!sea) return top;
+    if (!sea) return dig ? dig(x, z, top, d) : top;
     if (wet(p) && ((z - p.z) * Math.cos(p.heading) - (x - p.x) * Math.sin(p.heading)) * sea.side > 0) return Math.min(top, top + (Math.max(sea.level - 5, p.y - (d - 12) * 0.8) - top) * smooth(FLAT, 26, d));
     return Math.max(top, sea.level + 0.8);
   }
 
   // ---- mesh
-  const tiles = new Map();
+  const tiles = new Map(), add = (t, [i, j]) => addCell(t, i, j, isFine(i, j) ? SUB : 1);
   for (let id = 0; id < N; id++) {
     const i = nx[id], j = nz[id], c = [id, corner(i + 1, j), corner(i, j + 1), corner(i + 1, j + 1)];
     if (c.includes(undefined)) continue;
     const k = key(Math.floor(i / TILE), Math.floor(j / TILE));
-    let t = tiles.get(k); if (!t) tiles.set(k, (t = { positions: [], points: [], index: [] }));
-    addCell(t, i, j, isFine(i, j) ? SUB : 1);
+    let t = tiles.get(k); if (!t) tiles.set(k, (t = { x: Math.floor(i / TILE), z: Math.floor(j / TILE), cells: [], positions: [], points: [], index: [] }));
+    t.cells.push([i, j]); if (!lazy) add(t, [i, j]);
   }
   function isFine(i, j) {
+    if (fine?.((i + 0.5) * CELL, (j + 0.5) * CELL)) return true;
     for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { const c = corner(i + a, j + b); if (c !== undefined && dist[c] < FINE) return true; }
     return false;
   }
@@ -150,5 +155,5 @@ export function buildGround(points, rollAt = () => 1, wet = null, { lift = {}, m
       return Math.min(...tri.map((v) => v[1])) < m.y + m.top + 1.5;
     });
   }
-  return { tiles: [...tiles.values()], sea, heightAt, roadDistance: toRoad, landDistance: (x, z) => toRoad(x, z, true), roll };
+  return { tiles: [...tiles.values()], add, sea, heightAt, roadDistance: toRoad, landDistance: (x, z) => toRoad(x, z, true), roll };
 }

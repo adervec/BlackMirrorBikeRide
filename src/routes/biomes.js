@@ -218,6 +218,20 @@ export const BIOMES = {
       { type: 'factory',    density: 0.5 }
     ]
   },
+  park: {
+    label: 'City park',
+    ground: 0x7fae52,
+    groundLow: 0x5f8c42,
+    fog: 0xd6dfe2,
+    fogDensity: 0.0020,
+    defaultSurface: 'smooth-asphalt',
+    artifacts: [
+      { type: 'deciduous',  density: 4.5 },
+      { type: 'streetlamp', every: 38 },
+      { type: 'hedge',      density: 0.8 },
+      { type: 'rock',       density: 0.5 }
+    ]
+  },
   suburban: {
     label: 'Suburban',
     ground: 0x7f9a5c,
@@ -822,7 +836,7 @@ export const BIOMES = {
 // water: the sea or a lake lies on the outer side of the road
 const LOOKS = {
   cover: {
-    grass: 'alpine farmland lakeside vineyard suburban orchard windfarm sunflower cornfield terraces airfield fjord satellite moorland swamp mangrove',
+    grass: 'park alpine farmland lakeside vineyard suburban orchard windfarm sunflower cornfield terraces airfield fjord satellite moorland swamp mangrove',
     ferns: 'forest jungle redwood bamboo karst mushroom',
     dry: 'savanna prairie olivegrove lavender ruins badlands graveyard',
     sand: 'mojave coastal oasis dunes canyon',
@@ -832,7 +846,7 @@ const LOOKS = {
   far: {
     peaks: 'alpine tundra glacier fjord karst snowforest volcanic geothermal temple',
     mesas: 'mojave canyon badlands ruins',
-    city: 'urban industrial oldtown servers',
+    city: 'urban park industrial oldtown servers',
     none: 'neongrid saltflat void mirrorfield staticfield chessboard',
   },
 };

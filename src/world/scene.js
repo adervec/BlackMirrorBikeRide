@@ -4,6 +4,8 @@
 // every frame goes through Picture, which paints and inks it (paint.js).
 
 import * as THREE from 'three';
+import { cityNow } from '../routes/city.js';
+import { buildCity } from './cityWorld.js';
 import { profileAt, ahead } from '../routes/virtualRoute.js';
 import { SURFACES, DEFAULT_SURFACE } from '../physics/surfaces.js';
 import { BIOMES } from '../routes/biomes.js';
@@ -81,11 +83,10 @@ export class WorldScene {
     // The road is drawn on past both ends, so it does not stop at your back wheel.
     const drawn = this.round ? profile : { ...profile, points: leadInOut(profile.points) };
     this.runs = builtRuns(profile); this.sense = { inside: 0, fall: 0, toGap: Infinity }; this._eye = 0;
-    this._buildTerrain(drawn);
-    this._buildRoad(drawn);
-
-    this.props = buildArtifacts(this.scene, profile, this.ground, this.q);
-    this.scene.add(startBanner(profile, route.name));
+    const city = (this.city = route.city && cityNow(route.city)); this.tiles = null; this.water = null;
+    if (city) { this.props = buildCity(this.scene, city, this.q); this.ground = this.props.ground; }
+    else { this._buildTerrain(drawn); this._buildRoad(drawn); this.props = buildArtifacts(this.scene, profile, this.ground, this.q); }
+    if (route.course !== 'free') this.scene.add(startBanner(profile, route.name));
     this.built = buildStructures(profile, this.ground, this.runs); this.scene.add(this.built.group);
     if (profile.landmarks?.length) this.scene.add(buildLandmarks(profile, this.ground));
 
@@ -111,6 +112,7 @@ export class WorldScene {
 
   // The biome with the most road sets the horizon.
   _mainBiome(profile) {
+    if (this.route.city) return BIOMES.urban;
     const metres = new Map();
     for (const seg of profile.segments) metres.set(seg.biome, (metres.get(seg.biome) || 0) + (seg.length || 0));
     return BIOMES[[...metres].sort((a, b) => b[1] - a[1])[0]?.[0]] || BIOMES.mojave;

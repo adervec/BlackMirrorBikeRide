@@ -53,7 +53,7 @@ assert(broken.length === 0, `all ${ARTIFACT_TYPES.length} builders produce an Ob
 // ---- unused builders are dead code (landmark props are separate) ----
 const used = new Set(Object.values(BIOMES).flatMap((b) => b.artifacts.map((a) => a.type)));
 for (const t of ['seapost', 'sailboat']) used.add(t); // placed wherever a biome has water
-const orphans = ARTIFACT_TYPES.filter((t) => !used.has(t));
+const orphans = ARTIFACT_TYPES.filter((t) => !used.has(t) && t !== 'watertank'); // water tanks stand on city roofs
 assert(orphans.length === 0, `no builder is unreferenced by any biome${orphans.length ? ' — orphans: ' + orphans.join(', ') : ''}`);
 
 const nanWire = ARTIFACT_TYPES.filter((t) => { let hit = false; buildArtifact(t).traverse((o) => { if (o.material?.wireframe && o.material.flatShading) hit = true; }); return hit; });

@@ -22,6 +22,9 @@ import { ghostFromHistory, lapsOf, lapTable, bestLap, lapSamples, GHOST_KINDS } 
 import { paceGhost } from '../game/paceGhost.js';
 import { ghostOptions, ghostLabel } from './ghosts.js';
 import { ridePanel } from './devices.js';
+import { Listener, understand } from '../game/voice.js';
+import { awaitCity, junctionPanel, saveAsCourse, streetsRidden, sharedKm } from './cityUi.js';
+import { cityNow } from '../routes/city.js';
 import { planned, intervalRows, blockColor } from './workoutUi.js';
 import { othersBox, pacerSheet, raceResults } from './raceUi.js';
 import { Coach, spokenTime } from '../game/coach.js';
@@ -40,7 +43,8 @@ export function renderRide(ctx) {
   const route = getRoute(ctx.params.routeId);
   if (!route) { ctx.router.go('routes'); return div(); }
 
-  const mode = ctx.params.mode || 'ride';
+  if (route.city && !cityNow(route.city)) return awaitCity(ctx, route.city, () => ctx.router.go('ride', ctx.params));
+  const mode = ctx.params.mode || 'ride', free = route.course === 'free', city = free ? cityNow(route.city) : null;
   const reverse = !!ctx.params.reverse;
   // whoever opens a replay reads the recording first (see historyScreen.js)
   const replayActivity = mode === 'replay' ? { ...getActivity(ctx.params.activityId), samples: ctx.params.samples } : null;
@@ -59,7 +63,7 @@ export function renderRide(ctx) {
     ghosts.push({ ...g, want });
   };
   let ghostsReady = Promise.resolve();
-  if (mode !== 'preview') {
+  if (mode !== 'preview' && !free) {
     const others = s.activities.filter((a) => a.id !== ctx.params.activityId);
     ghostsReady = Promise.all(GHOST_KINDS.map((k) => {
       const g = k === 'watts' ? (mode === 'ride' ? paceGhost({ route, reverse, player: activePlayer(), bike: activeBike(), watts: s.settings.ghost.watts, speed: s.settings.ghost.pace === 'speed' ? s.settings.ghost.speed : null }) : null)
@@ -70,7 +74,7 @@ export function renderRide(ctx) {
     if (lap) addGhost({ kind: 'pick', id: chosen.id, date: chosen.date, time: lap.t1 - lap.t0, lap }, 'pick');
   }
   const race = mode === 'ride' && ctx.params.race || null;
-  const ghostKinds = () => race ? [] : (!s.settings.ghost.enabled && !chosen ? [] : [...(chosen ? ['pick'] : []), ...(s.settings.ghost.enabled ? s.settings.ghost.kinds : [])].slice(0, 3));
+  const ghostKinds = () => race || free ? [] : (!s.settings.ghost.enabled && !chosen ? [] : [...(chosen ? ['pick'] : []), ...(s.settings.ghost.enabled ? s.settings.ghost.kinds : [])].slice(0, 3));
 
   const sceneContainer = div({ class: 'scene-container' });
   const hudEl = div({ class: 'hud' });
@@ -85,11 +89,12 @@ export function renderRide(ctx) {
 
   // The course's name, and how much of it is done. Tap to count by distance, climbing or effort.
   const COUNTS = ['progress', 'climbDone', 'effortDone'];
-  const courseFill = div(), courseText = el('span');
+  const courseFill = div(), courseText = el('span'), courseName = el('strong', {}, reverse ? t('{route}, reversed', { route: route.name }) : route.name), before = free ? streetsRidden(route.city) : null;
   const courseBar = el('button', { class: 'course-bar', title: t('Tap to count by distance, climbing or effort'), onclick: () => {
     s.settings.courseBar = COUNTS[(COUNTS.indexOf(s.settings.courseBar) + 1) % COUNTS.length]; save();
-  } }, [el('strong', {}, reverse ? t('{route}, reversed', { route: route.name }) : route.name), div({ class: 'bar' }, [courseFill]), courseText]);
+  } }, [courseName, div({ class: 'bar' }, [courseFill]), courseText]);
   function drawCourseBar(telem) {
+    if (free) { const j = telem.roam; if (!j) { courseText.textContent = ''; return; } courseName.textContent = `${route.name}: ${j.street || t('Path')}`; courseFill.parentNode.style.display = 'none'; courseText.textContent = j.target ? t('{dist} to {place}', { dist: formatString('distance', j.left, s.settings.units), place: j.target }) : t('{pct}% of the streets ridden', { pct: num(sharedKm(city, new Set([...before, ...j.ridden.keys()]))) }); return; }
     const kind = s.settings.courseBar, v = telem[kind], pct = v == null ? '–' : num(v * 100);
     courseFill.style.width = `${typeof v === 'number' ? v * 100 : 0}%`;
     courseText.textContent = v === 'flat' ? t('No climbing here') : kind === 'climbDone' ? t('Climbing {pct}%', { pct }) : kind === 'effortDone' ? t('Effort {pct}%, estimated', { pct }) : t('Distance {pct}%', { pct });
@@ -110,8 +115,9 @@ export function renderRide(ctx) {
   const unit = markUnit(s.settings.units), hills = s.settings.hills === false ? null : hillBar({ units: s.settings.units, unit, marks: () => s.settings.map.marks });
 
   // Which course this is, large, for the first few seconds.
+  const junction = free && mode === 'ride' ? junctionPanel({ session: () => session, city, onLead: (p) => flashBanner(t('On the way to {place}', { place: p.name }), 2500) }) : null;
   const lapClimb = route.segments.reduce((m, x) => m + (courseType(route) === 'outback' ? Math.abs(x.gradient || 0) : Math.max(0, (reverse ? -1 : 1) * (x.gradient || 0))) * x.length, 0);
-  const title = div({ class: 'ride-title', 'aria-hidden': 'true' }, [el('strong', {}, route.name), reverse ? el('span', {}, t('Reversed')) : null, el('span', {}, t('{dist}, {climb} of climbing', { dist: formatString('distance', lapLength(route), s.settings.units), climb: formatString('altitude', lapClimb, s.settings.units) }))]);
+  const title = div({ class: 'ride-title', 'aria-hidden': 'true' }, [el('strong', {}, route.name), reverse ? el('span', {}, t('Reversed')) : null, el('span', {}, free ? t('Free ride') : t('{dist}, {climb} of climbing', { dist: formatString('distance', lapLength(route), s.settings.units), climb: formatString('altitude', lapClimb, s.settings.units) }))]);
 
   const devicesHost = div(), others = othersBox({ onRejoin: () => session.rejoin() });
   const topRight = div({ class: 'ride-top-right' }, [
@@ -133,7 +139,7 @@ export function renderRide(ctx) {
       hudEl
     ]),
     topRight,
-    div({ class: 'ride-bottom' }, [camPanel, workoutBar ? div({ class: 'ride-mid' }, [workoutBar.root, hills?.root]) : hills?.root, controlsRegion]),
+    div({ class: 'ride-bottom' }, [camPanel, workoutBar || junction ? div({ class: 'ride-mid' }, [workoutBar?.root, junction?.root, hills?.root].filter(Boolean)) : hills?.root, controlsRegion]),
     banner,
     overlay
   ]);
@@ -200,6 +206,7 @@ export function renderRide(ctx) {
         race ? null : btn(t('U-turn'), () => session.uTurn(), 'btn ghost'),
         race ? null : btn(t('Ride with'), () => rideWith(), 'btn ghost'),
         btn(t('Photo'), () => session.markPhoto(), 'btn ghost'),
+        listening ? mic : null,
         btn(t('Finish'), () => finish(), 'btn ghost'),
         btn(t('‹ Exit'), () => leaveRide(), 'btn ghost')
       ].filter(Boolean)));
@@ -214,7 +221,7 @@ export function renderRide(ctx) {
   // Company and targets, kept behind one button so the road stays in view.
   function rideWith() {
     sheet(t('Ride with'), [
-      { label: t('Ghosts'), hint: t('Chase your own best laps'), onClick: () => { if (!ghostPicker) toggleGhostPicker(); } },
+      free ? null : { label: t('Ghosts'), hint: t('Chase your own best laps'), onClick: () => { if (!ghostPicker) toggleGhostPicker(); } },
       { label: t('Pacer'), hint: t('A computer rider who holds steady watts'), onClick: () => pacerSheet(session.field?.riders[0].wkg, (w) => session.setPacer(w)) },
       workout ? null : { label: t('Hold these watts'), hint: t('Set a target for as long as you like'), onClick: holdSheet }
     ]);
@@ -324,6 +331,7 @@ export function renderRide(ctx) {
         const a = getActivity(savedActivityId) && { ...getActivity(savedActivityId), samples: session.samples };
         if (a) downloadText(tcxFilename(a), activityToTcx(a, session.profile), 'application/vnd.garmin.tcx+xml');
       }, 'btn ghost') : null,
+      free && savedActivityId ? btn(t('Save as a course'), () => saveAsCourse(getActivity(savedActivityId), session.samples), 'btn ghost') : null,
       btn(t('History'), () => ctx.router.go('history', { routeId: route.id }), 'btn ghost'),
       btn(t('Back to Routes'), () => ctx.router.go('routes'), 'btn ghost')
     ]));
@@ -380,6 +388,7 @@ export function renderRide(ctx) {
       }
       case 'photo': flashBanner(t('Marked for a picture after the ride'), 2000); break;
       case 'mark': flashBanner(t('Lap {n}: {time}', { n: payload.n, time: formatTime(payload.time) }), 3000); break;
+      case 'arrived': say('mark', ''); flashBanner(t('You are there: {place}', { place: payload }), 5000); break;
       case 'turn': case 'uturn': flashBanner(t('Turning round'), 1600); break;
       case 'resume': flashBanner(t('Resumed'), 1200); break;
       default: break;
@@ -443,7 +452,7 @@ export function renderRide(ctx) {
 
     workoutBar?.update(telem);
     drawCourseBar(telem); drawHold(telem);
-    hills?.update(session, telem.climb ? [formatTime(telem.climbElapsed), telem.climbDelta == null ? '' : `${signed(telem.climbDelta)} s`].filter(Boolean).join(', ') : '');
+    junction?.update(telem.roam); listening?.update(V.mode === 'always' || (V.mode === 'junction' && telem.roam?.dist < 150 && !telem.paused), !!globalThis.speechSynthesis?.speaking); hills?.update(session, telem.climb ? [formatTime(telem.climbElapsed), telem.climbDelta == null ? '' : `${signed(telem.climbDelta)} s`].filter(Boolean).join(', ') : '');
     root.classList.toggle('from-bike', !world.rig.avatarVisible());
     root.classList.toggle('practising', mode === 'ride' && session.practice && s.settings.practiceLook !== false);
 
@@ -499,6 +508,50 @@ export function renderRide(ctx) {
     navigator.getBattery?.().then((b) => { battery = b; b._bmbr = onBattery(b); b.addEventListener('levelchange', b._bmbr); b._bmbr(); }).catch(() => {});
   }
 
+  // Free ride: a turn, or the same one again to go straight on after all.
+  function steer(side, said = false) {
+    const n = session.roam.next(session.pos), again = !said && (session.wish === side || n.taken?.side === side), x = session.steer(again ? 'straight' : side);
+    flashBanner(x ? (x.side === 'left' ? t('Left: {street}', { street: x.name || t('Path') }) : x.side === 'right' ? t('Right: {street}', { street: x.name || t('Path') }) : t('Straight on: {street}', { street: x.name || t('Path') })) : session.wish === 'left' ? t('Left at the next junction that has one') : session.wish === 'right' ? t('Right at the next junction that has one') : t('Straight on'), 1800);
+  }
+
+  // ---------- voice ----------
+  // Every command here has a key or a button too.
+  const V = s.settings.voice, listening = mode === 'ride' && V.mode !== 'off' ? new Listener({ online: V.online, hear: (all) => heard(all), show: (st) => { mic.classList.toggle('on', st === 'on'); if (st === 'denied') flashBanner(t('The microphone could not be used, so voice commands are off for this ride.'), 5000); } }) : null;
+  const mic = el('button', { class: 'btn ghost mic-mark', 'aria-label': t('Speak a command'), title: t('Speak a command (T)'), onclick: () => listening.ask() }, [el('i', { 'aria-hidden': 'true' }), el('span', {}, t('Speak'))]);
+  let asking = 0; // until when a "yes" ends the ride
+  if (listening) { listening.open().then((ok) => { if (!ok) { mic.remove(); flashBanner(t('Voice commands are not ready on this device. See Settings, Voice commands.'), 5000); } }); }
+  const answer = (text) => { flashBanner(text, 4000); if (!coach.muted) coach.sayAloud(text, { ...s.settings.coach, volume: s.settings.coach.volume || 0.8 }, (on) => audio?.duck(on)); };
+  function heard(all) {
+    const ask = performance.now() < listening.until || performance.now() < asking, known = all.map((x) => understand(x, { awake: V.mode === 'always' && !ask, places: city?.places })), x = known.find(Boolean);
+    if (!x) { if (V.mode !== 'always' || ask) flashBanner(t('Heard: {words}', { words: all[0].trim() }), 1800); return; }
+    if (performance.now() < asking) { asking = 0; if (x.cmd === 'yes') { finish(); return; } if (x.cmd === 'no') { flashBanner(t('Riding on.'), 1500); return; } }
+    obey(x);
+  }
+  function obey({ cmd, place }) {
+    const u = s.settings.units, m = session;
+    if (junction && ['left', 'right', 'straight'].includes(cmd)) steer(cmd, true);
+    else if (junction && cmd === 'surprise') { m.setSurprise(true); flashBanner(t('Surprise me'), 1500); }
+    else if (junction && cmd === 'take') { m.leadTo(place); answer(t('On the way to {place}', { place: place.name })); }
+    else if (cmd === 'cancel') { if (junction) { m.steer(null); if (m.roam.target) m.leadTo(null); } flashBanner(t('Cancelled'), 1200); }
+    else if (cmd === 'uturn') m.uTurn();
+    else if (cmd === 'stop') m.hardStop(); else if (cmd === 'go') { m.go(); if (m.paused) m.togglePause(); }
+    else if (cmd === 'pause') { if (!m.paused) m.togglePause(); } else if (cmd === 'resume') { if (m.paused) m.togglePause(); }
+    else if (cmd === 'camera') { world.cycleCamera(1); renderCamPanel(); }
+    else if (cmd === 'lap') m.markLap();
+    else if (cmd === 'howFar') answer(t('{dist} done.', { dist: formatString('distance', m.distance, u) }));
+    else if (cmd === 'howLong') { const x = m._telemetry(); answer(m.stepInfo ? t('{time} left in this block.', { time: spokenTime(m.stepInfo.remaining) }) : x.distanceRemaining == null ? t('There is no end to a free ride. Go as long as you like.') : t('{dist} to go.', { dist: formatString('distance', x.distanceRemaining, u) })); }
+    else if (cmd === 'heart') answer(m.curHR ? t('Your heart rate is {n}.', { n: num(m.curHR) }) : t('No heart rate is coming in.'));
+    else if (workout && cmd === 'skip') m.skipStep();
+    else if (cmd === 'easier' || cmd === 'harder') { const d = cmd === 'easier' ? -1 : 1; if (workout) flashBanner(t('Intensity {pct}%', { pct: Math.round(m.adjustIntensity(d * 0.05) * 100) }), 1500); else if (m.targetW) { m.setHold(m.targetW + d * 10); flashBanner(t('Hold {watts} W', { watts: num(m.targetW) }), 1500); } }
+    else if (cmd === 'mute') muteAll();
+    else if (cmd === 'finish') { asking = performance.now() + 9000; listening.ask(9000); answer(t('End the ride? Say yes or no.')); }
+  }
+  function muteAll() {
+    coach.muted = !coach.muted; if (coach.muted) coach.hush();
+    audio?.setVolume(coach.muted ? 0 : s.settings.audio.volume || 0.5);
+    flashBanner(coach.muted ? t('Muted') : t('Sound on'), 1200);
+  }
+
   // ---------- keyboard ----------
   const keyHandler = (e) => {
     if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
@@ -512,18 +565,16 @@ export function renderRide(ctx) {
     else if (mode === 'ride' && (k === 'l' || k === 'L')) session.markLap();
     else if (k === 'p' || k === 'P') { if (mode === 'ride') session.markPhoto(); else if (mode === 'replay') photoMode(); }
     else if (mode === 'ride' && (k === 's' || k === 'S')) stopOrGo();
-    else if (k === 'v' || k === 'V') { s.settings.map.view = MAP_VIEWS[(MAP_VIEWS.indexOf(minimap.view()) + 1) % MAP_VIEWS.length]; save(); minimap.setOptions(s.settings.map); flashBanner(t('Map: {view}', { view: viewName(s.settings.map.view) }), 1200); }
+    else if (k === 'v' || k === 'V') { s.settings.map.view = MAP_VIEWS[(MAP_VIEWS.indexOf(minimap.view()) + 1) % MAP_VIEWS.length]; save(); minimap.setOptions({ view: s.settings.map.view }); flashBanner(t('Map: {view}', { view: viewName(s.settings.map.view) }), 1200); }
     else if (k >= '0' && k <= '9') { const m = CAMERA_MODES[(+k + 9) % 10]; if (viewsFor(mode === 'preview').includes(m)) { world.setCameraMode(m); renderCamPanel(); } }
+    else if (junction && (k === 'ArrowLeft' || k === 'ArrowRight')) { e.preventDefault(); steer(k === 'ArrowLeft' ? 'left' : 'right'); }
     else if (mode === 'preview' && k === 'ArrowLeft') session.skip(-200);
     else if (mode === 'preview' && k === 'ArrowRight') session.skip(200);
     else if (workout && k === '[') flashBanner(t('Intensity {pct}%', { pct: Math.round(session.adjustIntensity(-0.05) * 100) }), 1200);
     else if (workout && k === ']') flashBanner(t('Intensity {pct}%', { pct: Math.round(session.adjustIntensity(0.05) * 100) }), 1200);
     else if (workout && (k === 'n' || k === 'N')) session.skipStep();
-    else if (coach && (k === 'm' || k === 'M')) {
-      coach.muted = !coach.muted; if (coach.muted) coach.hush();
-      audio?.setVolume(coach.muted ? 0 : s.settings.audio.volume || 0.5);
-      flashBanner(coach.muted ? t('Muted') : t('Sound on'), 1200);
-    }
+    else if (coach && (k === 'm' || k === 'M')) muteAll();
+    else if (listening && (k === 't' || k === 'T')) listening.ask();
   };
 
   // ---------- deferred init (needs layout for canvas sizing) ----------
@@ -540,7 +591,7 @@ export function renderRide(ctx) {
       sensors, world, minimap, hud, settings: s.settings,
       mode, replayActivity, ghosts, ghostKinds: ghostKinds(),
       laps: workout?.fit ? workoutLaps : ctx.params.laps ?? s.settings.rideLaps, onEndOfRoad: showEndOfRoad,
-      workout, ftp: player.ftpW, race,
+      workout, ftp: player.ftpW, race, start: free ? s.settings.city : null,
       onEnd: (sum) => showSummary(sum),
       onFrame,
       onCue,
@@ -561,7 +612,7 @@ export function renderRide(ctx) {
       if (innerWidth < 700 || innerHeight < 760) devices?.fold(); // on a small screen the open box covers the rider or the buttons
       flashBanner(workout ? t('Simulator on. It follows the workout.') : t('Practice, without a bike. Change the watts with the up and down keys.'), 6000);
     } else if (mode === 'ride') {
-      say('start', workout ? t('{workout} on {route}.', { workout: workout.name, route: route.name }) : t('{route}, {dist}.', { route: route.name, dist: formatString('distance', session.lapLen, s.settings.units) }), 5000);
+      say('start', workout ? t('{workout} on {route}.', { workout: workout.name, route: route.name }) : free ? t('{city}, free ride.', { city: route.name }) : t('{route}, {dist}.', { route: route.name, dist: formatString('distance', session.lapLen, s.settings.units) }), 5000);
       ghostsReady.then(() => {
         const g = ghosts.find((x) => x.want === ghostKinds()[0]);
         if (g && g.kind === 'all' && g.want === 'd90') setTimeout(() => flashBanner(t('No ride here in 90 days, so you are chasing your all-time best.'), 4500), 5200);
@@ -573,7 +624,7 @@ export function renderRide(ctx) {
     renderCamPanel();
     if (devices) { devicesHost.append(devices.root); renderSensorPanel(); }
     world.resize();
-    minimap.setProfile(session.profile, rider.mapIconColor, session.type, world);
+    minimap.before = before; if (free) minimap.setOptions({ ...s.settings.map, near: true }); minimap.setProfile(session.profile, rider.mapIconColor, session.type, world, session.roam);
   });
 
   let wasLost = false;
@@ -604,7 +655,7 @@ export function renderRide(ctx) {
     release?.();
     unsub();
     devices?.destroy();
-    coach?.hush();
+    coach?.hush(); listening?.close();
     if (session) session.stop();
     sensors.stopSimulator();
     audio?.stop();

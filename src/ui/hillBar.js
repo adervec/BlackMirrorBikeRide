@@ -27,7 +27,7 @@ export function hillBar({ units, marks = () => true, unit }) {
     const c = canvas.getContext('2d'), dpr = Math.min(3, devicePixelRatio || 1), W = canvas.clientWidth, H = canvas.clientHeight; if (!c || !W) return;
     if (canvas.width !== Math.round(W * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
     c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
-    const from = on ? Math.max(0, on.start - on.length * 0.08) : near ? Math.max(0, Math.min(len - 2000, d - 300)) : 0, to = on ? Math.min(len, on.end + on.length * 0.08) : near ? Math.min(len, from + 2000) : len;
+    const from = type === 'free' && !on ? Math.max(0, d - 200) : on ? Math.max(0, on.start - on.length * 0.08) : near ? Math.max(0, Math.min(len - 2000, d - 300)) : 0, to = type === 'free' && !on ? Math.min(len, d + 600) : on ? Math.min(len, on.end + on.length * 0.08) : near ? Math.min(len, from + 2000) : len;
     const n = Math.min(240, Math.round(W / 2)), at = (x) => { const s = x > L ? 2 * L - x : x, p = profileAt(profile, s); return { y: p.y, g: p.gradient * (x > L ? -1 : 1) }; }, pts = Array.from({ length: n + 1 }, (_, i) => at(from + ((to - from) * i) / n));
     // at least 40 m from bottom to top, so a flat road looks flat
     const lo = Math.min(...pts.map((p) => p.y)), hi = Math.max(lo + 40, ...pts.map((p) => p.y)), Y = (y) => H - 9 - ((y - lo) / (hi - lo)) * (H - 16), X = (x) => ((x - from) / (to - from)) * W;

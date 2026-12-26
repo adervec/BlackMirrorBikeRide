@@ -25,7 +25,8 @@ export class HUD {
   }
 
   render(telemetry, settings) {
-    const layout = this._layout(telemetry, settings).filter((l) => l.visible && READINGS[l.id]);
+    const noLaps = telemetry.roam && telemetry.lapTime === telemetry.time; // a free ride has none until you mark one
+    const layout = this._layout(telemetry, settings).filter((l) => l.visible && READINGS[l.id] && !(telemetry.roam && l.id === 'lap') && !(noLaps && l.id.startsWith('lap')));
     const wide = (this.container.ownerDocument?.defaultView?.innerWidth ?? 1280) > 700;
     const sig = layout.map((l) => `${l.id}:${l.size || ''}:${sparkSpan(l, wide) || ''}`).join('|');
     if (sig !== this._sig) { this._build(layout, wide); this._sig = sig; }

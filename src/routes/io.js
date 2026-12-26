@@ -2,6 +2,7 @@
 // users move them in and out as .json files and duplicate them.
 
 import { t } from '../i18n.js';
+import { CITIES } from './city.js';
 
 let _id = 0;
 const uid = (p) => `${p}-${Date.now().toString(36)}-${(_id++).toString(36)}`;
@@ -44,7 +45,7 @@ export function parseRoutesFile(text) {
   else if (data.segments) routes = [data];
   return routes
     .filter((r) => r && Array.isArray(r.segments))
-    .map((r) => ({ ...r, id: uid('import'), name: r.name ? t('{name} (imported)', { name: r.name }) : t('Imported Route') }));
+    .map(({ line, city, ...r }) => ({ ...r, ...(CITIES[city] && Array.isArray(line) && line.length > 5 && line.length % 3 === 0 && line.every(Number.isFinite) ? { line, city } : {}), id: uid('import'), name: r.name ? t('{name} (imported)', { name: r.name }) : t('Imported Route') }));
 }
 
 export function cloneRoute(route) {

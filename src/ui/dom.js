@@ -125,6 +125,13 @@ export function sheet(title, items, extra = null) {
   return d;
 }
 
+// Ask for a name; done(name) only when there is one.
+export function askName(title, value, done) {
+  const input = el('input', { type: 'text', value, maxlength: 60, enterkeyhint: 'done', 'aria-label': title }), ok = (e) => { e?.preventDefault(); const v = input.value.trim(); if (!v) return; d.close(); done(v); };
+  const d = el('dialog', { class: 'sheet', onclose: () => d.remove() }, [h(2, title), el('form', { onsubmit: ok }, [input]), div({ class: 'row' }, [btn(t('Save'), ok), btn(t('Cancel'), () => d.close(), 'btn ghost')])]);
+  document.body.append(d); d.showModal(); input.select();
+}
+
 // A row of tiles to choose from. value: one id, or an array when `max` is set
 // (up to that many, in the order picked).
 export function tiles(options, value, onChange, { max = 0 } = {}) {

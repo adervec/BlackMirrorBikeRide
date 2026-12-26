@@ -9,6 +9,7 @@
 import { DEFAULT_SURFACE } from '../physics/surfaces.js';
 import { DEFAULT_BIOME, BIOMES } from './biomes.js';
 import { DEFAULT_SKYBOX } from './skyboxes.js';
+import { linePoints, unpack } from './city.js';
 
 let _id = 0;
 const uid = (p) => `${p}-${Date.now().toString(36)}-${(_id++).toString(36)}`;
@@ -52,6 +53,14 @@ export function buildProfile(route, { reverse = false } = {}) {
       gradient: -(s.gradient || 0),
       turn: -(s.turn || 0)
     }));
+  }
+
+  // A course with its own surveyed line (a city's streets) follows that; the segments only describe it.
+  if (route.line) {
+    const ends = []; for (const q of segs) ends.push((ends[ends.length - 1] || 0) + q.length); const total = ends[ends.length - 1];
+    const line = unpack(route.line, 3), points = linePoints(line, { reverse, biomes: (v) => (segs[ends.findIndex((e) => e >= v - 0.01)] || segs[segs.length - 1]).biome }), at = (k) => points.map((p) => p[k]), least = (k) => at(k).reduce((a, b) => Math.min(a, b)), most = (k) => at(k).reduce((a, b) => Math.max(a, b));
+    const k = total / points[points.length - 1].s; for (const p of points) { p.s *= k; p.gradient /= k; } // the last decimetre of rounding
+    return { points, totalLength: points[points.length - 1].s, gaps: [], bounds: { minX: least('x'), maxX: most('x'), minZ: least('z'), maxZ: most('z'), minY: least('y'), maxY: most('y') }, skybox: route.skybox || DEFAULT_SKYBOX, airDensity: route.airDensity || ONTARIO_AIR_DENSITY, segments: segs, landmarks: [] };
   }
 
   const STEP = 4; // metres between samples
