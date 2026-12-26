@@ -14,7 +14,8 @@ import { startCowork } from './cloud/cowork.js';
 import { createActivity } from './game/activity.js';
 import { formatTime } from './game/units.js';
 import { renderMenu } from './ui/menuScreen.js';
-import { renderRoutes } from './ui/routesScreen.js';
+import { renderForm } from './ui/trainingUi.js';
+import { renderRoutes, renderCourse } from './ui/routesScreen.js';
 import { renderVirtualBuilder } from './ui/builderScreen.js';
 import { renderGpxImport } from './ui/gpxScreen.js';
 import { renderGarage } from './ui/garageScreen.js';
@@ -33,6 +34,8 @@ const router = new Router(app);
 router
   .register('menu', renderMenu)
   .register('routes', renderRoutes)
+  .register('course', renderCourse)
+  .register('form', renderForm)
   .register('builder', renderVirtualBuilder)
   .register('real', renderGpxImport)
   .register('garage', renderGarage)

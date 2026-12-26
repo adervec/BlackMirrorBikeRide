@@ -87,7 +87,9 @@ export function bestLaps(w, on, max = 20) {
   for (const laps of on.course.type === 'oneway' ? [1] : [guess, guess + 1, guess - 1, guess + 2]) if (laps >= 1 && laps <= max && !fitCourse(w, on, laps).bad) return laps;
   return null;
 }
-const lapSeconds = (on, w) => { const p = averageWatts(w, on.ftp); return timeAt(trace(on, () => p, { length: on.course.lapLen }), on.course.lapLen); };
+const lapSeconds = (on, w) => courseSeconds(on, averageWatts(w, on.ftp));
+// One lap at steady watts, in seconds.
+export const courseSeconds = (on, watts) => timeAt(trace(on, () => watts, { length: on.course.lapLen }), on.course.lapLen);
 export const averageWatts = (w, ftp) => w.steps.reduce((n, s) => n + mean(s) * (s.abs ? 1 : ftp) * s.dur, 0) / Math.max(1, seconds(w.steps));
 
 // The hills of one lap in riding order, the way back included.

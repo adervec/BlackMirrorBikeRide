@@ -6,7 +6,7 @@ import { t } from '../i18n.js';
 function showKeys(riding) {
   const row = ([k, what]) => div({ class: 'key-row' }, [el('kbd', {}, k), el('span', {}, what)]);
   const all = [[t('Esc'), t('Back, or close what is open')], ['/', t('Search')], ['?', t('This list')]];
-  const ride = [[t('Space'), t('Pause or carry on')], ['S', t('Stop, or go')], ['U', t('Turn round')], ['L', t('Mark a lap')], ['C, 0–9', t('Camera')], ['V', t('Map style')], ['M', t('Sound on or off')], ['N', t('Next workout step')], ['[ ]', t('Workout easier or harder')], ['↑ ↓', t('Practice watts')]];
+  const ride = [[t('Space'), t('Pause or carry on')], ['S', t('Stop, or go')], ['U', t('Turn round')], ['L', t('Mark a lap')], ['P', t('Mark a moment for a picture, or photo mode in a replay')], ['C, 0–9', t('Camera')], ['V', t('Map style')], ['M', t('Sound on or off')], ['N', t('Next workout step')], ['[ ]', t('Workout easier or harder')], ['↑ ↓', t('Practice watts')]];
   sheet(t('Keys'), [], div({ class: 'key-list' }, [...(riding ? ride : []), ...all, ...(riding ? [] : [[t('While riding'), ''], ...ride])].map(row)));
 }
 

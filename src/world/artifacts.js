@@ -855,8 +855,8 @@ const landmarkProps = {
   town: cottageRow,
   peak: summit,
   water() {
-    const m = new THREE.Mesh(circle(30, 24), M(0x2f9a96, { kind: 'water' }));
-    m.rotation.x = -Math.PI / 2; m.position.y = 0.05; return m;
+    const m = new THREE.Mesh(circle(19, 24), M(0x2f9a96, { kind: 'water' }));
+    m.geometry.rotateX(-Math.PI / 2); return m; // the shape lies flat, so turning it to face the road keeps it level
   },
   church: chapel,
   bridge() {
@@ -896,7 +896,7 @@ export function buildLandmarks(profile, ground = null) {
       const prop = buildProp();
       const off = lm.kind === 'bridge' ? 0 : (lm.kind === 'peak' ? 60 : 25);
       const x = st.x - latX * off, z = st.z - latZ * off;
-      const y = off && lm.kind !== 'water' ? ground?.heightAt(x, z) ?? st.y : st.y; // a bridge sits on the road, water lies level
+      const y = off ? (ground?.heightAt(x, z) ?? st.y) + (lm.kind === 'water' ? 0.12 : 0) : st.y; // a bridge sits on the road
       prop.position.set(x, y, z);
       prop.rotation.y = faceRider;
       prop.traverse((o) => { if (o.isMesh && lm.kind !== 'water') o.castShadow = true; });

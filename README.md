@@ -58,10 +58,9 @@ single glyph by `node tools/make-icons.mjs` — no image files to hand-edit.
 ## In-ride controls
 
 - **▲ / ▼** — adjust simulated watts
-- **C** — cycle camera; **1–5** — pick a camera directly
+- **C** cycles the camera; **0 to 9** pick one. **P** marks a moment for a picture. **?** lists every key.
 - **Space** — pause/resume · **Esc** — exit to route list · **M** — mute
 - **[ / ]** — workout intensity ±5% · **N** — skip the current workout block
-- Cameras: Chase · Oncoming (rear view of the bike) · Left Pan · Right Pan · Cockpit
 
 ## Workouts, trainer control, zones & export
 
@@ -70,11 +69,12 @@ single glyph by `node tools/make-icons.mjs` — no image files to hand-edit.
   Trainer difficulty*), and a **workout target** switches it to **ERG mode**. Read-only
   trainers (a Schwinn 130, a power meter) work exactly as before. Your speed in the world
   always uses the real gradient.
-- **Structured workouts.** The Workouts screen ships a small library — Ramp Test, 20-min FTP
-  Test, Sweet Spot 3×12, VO2max 5×3, Over-Unders, Endurance, Recovery — and imports Zwift
-  **`.zwo`** files (warm-ups, ramps, intervals, free-ride blocks, text cues). Pick a route, ride
-  it with the workout: a bar shows the block graph, live target, countdown, ±5% intensity and
-  skip. Without a trainer the **simulator follows the target**, so a workout can be previewed.
+- **Structured workouts** (`src/game/workouts.js`, `fit.js`). Sorted by goal, from 20 to 90 minutes, plus
+  FTP tests, your own from the builder, and Zwift **`.zwo`** files. A workout keeps its own length, is
+  fitted so it ends at the finish, or puts its hard blocks on the climbs. Afterwards you see how well you
+  held each block. Without a trainer the **simulator follows the target**.
+- **Hold these watts** sets a target on any free ride. **Power and fitness** (`src/game/training.js`) shows
+  your best watts for each length of time over 90 days, and fitness and tiredness as 42 and 7 day averages.
 - **FTP tests & zones.** Finish a test and the summary offers to **set your FTP** (ramp: 75% of
   best minute; 20-min: 95% of the test average). Live power tiles take the colour of your
   **Coggan zone**; the summary shows **time in zone**.
@@ -105,6 +105,16 @@ single glyph by `node tools/make-icons.mjs` — no image files to hand-edit.
   (`src/game/field.js`, dated in the file). They use the player's physics and never adapt to you.
 - **Slipstream** exists in races only and can be turned off. Drafted laps are never best times.
 - **Pacers:** seven levels from 1.5 to 4.5 W/kg, or your own, holding their average within 2%.
+
+## Pictures
+
+- `src/world/photo.js` draws stills from the 3D world and scores them: rider in clear view, something
+  behind, good light and colour, not like the last ones. After a ride the best four are offered. All of it
+  happens on the device, and only the chosen thumbnail syncs.
+- **Photo mode** in a replay: any angle, another sky, a border or poster frame, save or share.
+- **Course pictures** for the route picker ship in `public/pictures/`. After changing a course or the
+  graphics, run `node scripts/make-pictures.mjs http://localhost:4188/` with the dev server on that port,
+  then look through them. CI fails when a course has no up-to-date picture.
 
 ## Preview, replay, history & ghosts
 

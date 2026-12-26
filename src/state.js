@@ -48,6 +48,8 @@ export const defaultSettings = () => ({
   hudAuto: { workout: false, climb: false }, // layouts that come and go by themselves; off, since a screen that changes unasked surprises
   autoPair: true,         // look for this computer's devices at launch
   coachNote: '',          // the AI coach's latest advice
+  picker: { view: 'tiles', length: '', climb: '', time: '', place: '', later: false }, // the route picker and its filters
+  later: [],              // courses kept for another day
   race: { kind: 'mass', size: 25, who: 'level', laps: 1, draft: true }, // the last choices for a race
   sources: {}             // reading -> slot, where the reader chose one
 });
@@ -134,6 +136,7 @@ function load() {
         camera: { ...base.settings.camera, ...(parsed.settings?.camera || {}) },
         map: { ...base.settings.map, ...(parsed.settings?.map || {}) },
         hudAuto: { ...base.settings.hudAuto, ...(parsed.settings?.hudAuto || {}) },
+        picker: { ...base.settings.picker, ...(parsed.settings?.picker || {}) },
         race: { ...base.settings.race, ...(parsed.settings?.race || {}) },
         weekTarget: { ...base.settings.weekTarget, ...(parsed.settings?.weekTarget || {}) },
         sync: { ...base.settings.sync, ...(parsed.settings?.sync || {}) }
@@ -235,7 +238,7 @@ export async function openRides(opened) {
     const gone = new Set((state.deleted.activities || []).map((d) => d.id));
     state.activities = byDate([...kept.values()].filter((a) => !gone.has(a.id)));
     const old = (state.deleted.activities || []).filter((d) => Date.now() - d.updatedAt > TRASH_DAYS * DAY).map((d) => d.id);
-    if (old.length) await db.removeSamples(old);
+    if (old.length) { await db.removeSamples(old); await db.removePics?.(old.map((id) => 'ride:' + id)); }
     persist();
     return true;
   } catch (err) { console.warn('Ride database unavailable:', err); return false; }
@@ -278,6 +281,9 @@ export const rideStoreOpen = () => !!store;
 const byDate = (list) => list.sort((x, y) => (Date.parse(y.date) || 0) - (Date.parse(x.date) || 0));
 
 // A ride's recording, or null when this device does not have it (yet).
+// Pictures of rides ('ride:<id>') and of the reader's own courses ('route:<id>'), kept on this device.
+export const picOf = async (key) => { try { return (await store?.pic(key)) || null; } catch { return null; } };
+export const setPic = async (key, rec) => { try { await store?.putPic({ ...rec, id: key }); } catch (e) { console.warn('Picture not kept:', e.message); } };
 export async function samplesOf(id) {
   const a = getActivity(id);
   if (a?.samples) return a.samples;

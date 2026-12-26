@@ -12,6 +12,7 @@ import { downloadText } from '../routes/io.js';
 import { intervalRows } from './workoutUi.js';
 import { raceKind } from './raceUi.js';
 import { showCowork } from '../cloud/cowork.js';
+import { rideImage, fillRidePictures } from './pictures.js';
 import { t, num, fmtDate, fmtDateTime, isoDay } from '../i18n.js';
 
 
@@ -152,7 +153,8 @@ export function renderHistory(ctx) {
   ]);
 
   const COLS = [
-    { id: 'date', desc: true, sort: (a) => Date.parse(a.date), label: t('Ride'), cell: (a) => div({ class: 't-name' }, [
+    { id: 'date', desc: true, sort: (a) => Date.parse(a.date), label: t('Ride'), cell: (a) => div({ class: 't-name with-pic' }, [
+      rideImage(a),
       el('span', {}, a.reverse ? t('{route}, reversed', { route: a.routeName }) : a.routeName),
       isPB(a) ? el('span', { class: 'badge badge-pb' }, t('Best')) : null,
       a.race ? el('span', { class: 'badge badge-virtual' }, t('{kind}: {place} of {total}', { kind: raceKind(a.race.kind), place: num(a.race.place), total: num(a.race.of) })) : null,
@@ -179,10 +181,12 @@ export function renderHistory(ctx) {
 
   const rows = acts.map((a) => ({ ...a, _rowClass: isPB(a) ? 'is-pb' : null }));
 
+  fillRidePictures((a) => { document.querySelector(`[data-ride="${CSS.escape(a.id)}"]`)?.replaceWith(rideImage(a)); });
   return screen(route ? route.name : t('History'), ctx, [
     span ? spanCard(ctx, s, span, from, to, acts) : null,
     route ? div({ class: 'hint' }, t('Your best is your fastest full lap in each direction.')) : null,
     acts.length && !span ? div({ class: 'table-note' }, t.n('{n} ride, {dist} in all', '{n} rides, {dist} in all', acts.length, { dist: formatString('distance', acts.reduce((sum, a) => sum + a.distanceM, 0), u) })) : null,
+    route || span ? null : div({ class: 'row', style: { margin: '.6rem 0' } }, [btn(t('Power and fitness'), () => ctx.router.go('form'), 'btn ghost')]),
     table(COLS, rows, { page: 30, empty: span ? t('No rides then.') : t('Your rides will show up here. Pick a route to start one.'), sort: s.settings.sort.history || { by: 'date', desc: true }, onSort: (v) => { s.settings.sort.history = v; save(); } }),
     acts.some((a) => a.ideal?.est) ? div({ class: 'hint' }, t('* Worked out with your weight today, since none was saved with this ride.')) : null,
     route || span ? null : trashButton('activities', (d) => d.routeName && `${d.routeName}, ${fmtDateTime(d.date)}`, () => ctx.router.go('history', ctx.params)),

@@ -30,7 +30,8 @@ const screens = [
   ['historyScreen', 'renderHistory'],
   ['skyboxScreen', 'renderSkyboxes'],
   ['devices', 'renderDevices'],
-  ['workoutsScreen', 'renderWorkouts']
+  ['workoutsScreen', 'renderWorkouts'],
+  ['trainingUi', 'renderForm']
 ];
 
 for (const [mod, fn] of screens) {

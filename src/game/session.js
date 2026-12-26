@@ -28,6 +28,7 @@ import { blockShare } from './fit.js';
 import { Field, makeRiders, pacerField } from './field.js';
 import { idealMeter } from './ideal.js';
 import { lapPlan } from './effort.js';
+import { powerCurve } from './training.js';
 import { stepAt, targetWatts, zoneOf, ZONES, estimateFtp } from './workouts.js';
 import { formatTime } from './units.js';
 import { t } from '../i18n.js';
@@ -193,7 +194,7 @@ export class Session {
     this.ghostMarks = [];                 // [{ kind, pos, delta }], main first
     // workout / ERG
     this.workoutTime = 0;
-    this._block = null; this.intervals = []; this.byClock = false;
+    this.photos = []; this._block = null; this.intervals = []; this.byClock = false;
     this.workoutDone = false;
     this.stepInfo = null;
     this.targetW = null;
@@ -260,6 +261,9 @@ export class Session {
     if (this.mode === 'ride' && !this._recorded) this.onAutosave?.(null); // a recorded ride clears it once it is stored
   }
 
+  // Hold these watts, on a ride without a workout. Null lets go. A trainer that takes
+  // orders sets them itself; on any other bike the coach says when you drift.
+  setHold(w) { if (this.workout || this.race) return; this.targetW = w ? Math.max(30, Math.min(1500, Math.round(w))) : null; this._ctlAccum = CONTROL_S; }
   setCameraMode(m) { this.world.setCameraMode(m); }
   cycleCamera(d) { return this.world.cycleCamera(d); }
 
@@ -284,6 +288,8 @@ export class Session {
     this.pos = this.distance = f * this.total;
     this.previewAtEnd = this.pos >= this.total;
   }
+  // To one moment of a replay, also while it is paused.
+  replayTo(time) { this.replayTime = Math.max(0, Math.min(this.replayActivity.durationS - 0.1, time)); this._yawNow = true; this._tickReplay(0); }
   // Preview: along the road. Replay: through the ride. Ride: through this lap,
   // or through the whole ride when a number of laps was set.
   progressFraction() {
@@ -343,6 +349,8 @@ export class Session {
     if (this.targetLaps && n >= this.targetLaps) { this._finishRide(); return; }
     this.onCue('lap', { n, time, best: !!prevBest && time < prevBest.t1 - prevBest.t0, delta: prevBest ? time - (prevBest.t1 - prevBest.t0) : null });
   }
+  // Keep this moment for a picture after the ride.
+  markPhoto() { if (this.mode === 'ride' && !this.finished) { this.photos.push(Math.round(this.time)); this.onCue('photo'); } }
   markLap() {
     if (this.mode !== 'ride' || this.paused || this.finished) return;
     const last = this.marks[this.marks.length - 1], m = { t0: last?.t1 ?? 0, d0: last?.d1 ?? 0, t1: this.time, d1: this.distance };
@@ -837,7 +845,7 @@ export class Session {
       ascent: isReplay ? this.replayActivity.ascentM : this.ascent,
       laps: isReplay ? lapsOf(this.replayActivity) : this.laps,
       marks: isReplay ? this.replayActivity.marks || [] : this.marks,
-      race: this.raceResult || null,
+      race: this.raceResult || null, photos: this.photos, curve: powerCurve(this.samples),
       intervals: isReplay ? this.replayActivity.intervals : this.intervals,
       zoneTime: this.zoneTime,
       ftp: this.ftp,

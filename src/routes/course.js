@@ -16,11 +16,14 @@ function shapeOf(route) {
   if (hit && hit.segments === route.segments && hit.n === route.segments.length) return hit;
   const p = buildProfile(route), a = p.points[0], b = p.points[p.points.length - 1];
   const joins = p.totalLength > 200 && Math.hypot(b.x - a.x, b.z - a.z) <= JOIN_M && Math.abs(b.y - a.y) <= JOIN_RISE_M;
-  const out = { segments: route.segments, n: route.segments.length, type: joins ? 'loop' : 'outback', length: p.totalLength };
+  // a small outline and hill profile, for the picker's tiles
+  const step = Math.max(1, Math.floor(p.points.length / 90)), few = p.points.filter((_, i) => i % step === 0 || i === p.points.length - 1);
+  const out = { line: few.map((q) => [q.x, q.z]), hills: few.map((q) => q.y), segments: route.segments, n: route.segments.length, type: joins ? 'loop' : 'outback', length: p.totalLength };
   cache.set(route, out);
   return out;
 }
 
+export const outline = (route) => shapeOf(route); // { line: [[x, z]], hills: [y] }
 export const endsMeet = (route) => shapeOf(route).type === 'loop';
 // A saved "loop" only holds while the ends still meet: an edit may have opened it.
 export function courseType(route) {

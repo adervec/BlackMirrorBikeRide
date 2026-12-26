@@ -61,4 +61,17 @@ ok(CAMERA_MODES.length === SHOT_IDS.length + 1 && CAMERA_MODES[9] === 'cinematic
   let n = 0; for (const f of readdirSync('public/routes').filter((x) => x !== 'index.json')) { const r = JSON.parse(readFileSync('public/routes/' + f)); detectClimbs(r.segments).forEach((k, i) => { const q = climbRoute(climbId(r.id, i, 125), () => r, () => 'n'); n++; if (Math.abs(buildProfile(q).totalLength - k.length) > 5) ok(false, `${r.name}, climb ${i + 1}`); }); }
   ok(n > 5, `${n} climbs in the built-in courses can be ridden alone`);
 }
+// ---- pictures ----
+{
+  const { looks, signature, unlike, score, courseMoments, rideMoments } = await import('../src/world/photo.js');
+  const px = (f) => Uint8ClampedArray.from({ length: 32 * 18 * 4 }, (_, i) => { const k = i >> 2; return i % 4 === 3 ? 255 : f(k % 32, Math.floor(k / 32))[i % 4]; });
+  const dull = px(() => [120, 120, 120]), lively = px((x, y) => (y < 8 ? [60, 160, 200] : x % 6 < 3 ? [200, 90, 40] : [70, 150, 60])), good = { front: true, clear: 1, x: 0.3, top: 0.35, bottom: -0.4, landmark: false };
+  ok(score(good, looks(lively)) > score(good, looks(dull)) + 1, 'a colourful picture scores above a grey one');
+  ok(score({ ...good, clear: 0.5 }, looks(lively)) === 0 && score({ ...good, front: false }, looks(lively)) === 0, 'a picture with the rider hidden is never chosen');
+  ok(score({ ...good, landmark: true }, looks(lively)) > score(good, looks(lively)), 'a landmark helps');
+  ok(unlike(signature(lively), signature(lively)) === 0 && unlike(signature(lively), signature(dull)) > 0.5, 'two pictures can be told apart');
+  const p = buildProfile({ ...route, landmarks: [{ at: 900, label: 'X', kind: 'town' }] }), S = Array.from({ length: 600 }, (_, t) => ({ t, x: t * 5, d: t * 5, s: 5, p: 150 }));
+  ok(courseMoments(p).length === 14 && courseMoments(p).every((m) => m.pos > 0 && m.pos < p.totalLength) && Math.abs(courseMoments(p)[0].pos - 886) < 1, 'pictures along a course start at its landmarks');
+  ok(Math.abs(rideMoments({ photos: [333] }, S, p)[0].t - 333) <= 1 && rideMoments({}, S, p).length === 12 && rideMoments({}, [{ t: 0, d: 0 }], p).length === 0, 'a moment you marked comes first');
+}
 console.log(fails ? `${fails} FAILED` : '\n✅ ALL VIEW CHECKS PASSED'); process.exit(fails ? 1 : 0);

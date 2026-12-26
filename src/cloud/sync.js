@@ -6,7 +6,7 @@
 //   bmbr-ride-<id>.json  one ride's recording; written once, never changed
 //   bmbr-sync.json       the file older versions kept. Read, never written, so
 //                        a device still on an old version loses nothing.
-import { getState, save, exportSyncable, importSyncable, setBody, setFeed, importV1, rideStoreOpen, recordings, setOnChange } from '../state.js';
+import { getState, save, exportSyncable, importSyncable, setBody, setFeed, importV1, rideStoreOpen, recordings, setOnChange, picOf, setPic } from '../state.js';
 import { mergeSyncable, DAY, TRASH_DAYS } from './merge.js';
 import { parseFeed } from '../game/matching.js';
 import { parseBody } from '../profile/body.js';
@@ -78,6 +78,10 @@ async function readShared(c) {
   } catch (e) { console.warn('Garmin and Strava rides not read:', e.message); }
 }
 
+// Only the chosen thumbnail travels, with the recording. What comes back is checked: a picture, and small.
+const ridePicture = (rec) => { const p = rec?.pics?.[rec.pick || 0]; return p ? { img: p.img, sig: p.sig } : undefined; };
+export const cleanPicture = (p) => (typeof p?.img === 'string' && p.img.length < 300000 && /^data:image\/(webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(p.img) ? { img: p.img, sig: Array.isArray(p.sig) ? p.sig.slice(0, 36).map(Number) : [] } : null);
+
 function forgetSeen() {
   const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
   for (const k of keys) if (k?.startsWith('maker-sync:') && k.endsWith(':' + DOC)) localStorage.removeItem(k);
@@ -92,10 +96,10 @@ async function syncRecordings(c) {
     if (there.has(id) === here.has(id)) continue;
     await c.whenFree();
     try {
-      if (here.has(id)) await c.write(RIDE + id + '.json', JSON.stringify({ id, samples: await recordings.get(id) }));
+      if (here.has(id)) await c.write(RIDE + id + '.json', JSON.stringify({ id, samples: await recordings.get(id), pic: ridePicture(await picOf('ride:' + id)) }));
       else {
         const doc = globalThis.appFont.parseJSON(await c.read(RIDE + id + '.json'));
-        if (doc?.id === id && Array.isArray(doc.samples)) await recordings.put(id, doc.samples);
+        if (doc?.id === id && Array.isArray(doc.samples)) { await recordings.put(id, doc.samples); if (cleanPicture(doc.pic)) await setPic('ride:' + id, { pics: [cleanPicture(doc.pic)], pick: 0 }); }
       }
     } catch (e) { console.warn('Recording not synced:', id, e.message); }
   }

@@ -24,6 +24,15 @@ const parseOutdoor = (j) => parseFeed(j).filter((x) => x.out);
 const out = parseOutdoor({ activities: [{ ids: ['garmin:1'], kind: 'ride', type: 'road_biking', start: '2026-10-27T08:00:00+01:00', km: 42, minutes: 90 }, { ids: ['strava:2'], minutes: 40, kind: 'ride', type: 'VirtualRide', start: '2026-10-27T08:00:00Z', km: 20 }, { kind: 'run', start: '2026-10-27T08:00:00Z', km: 5 }, { kind: 'ride', start: 'x', km: 5 }, null] });
 assert(out.length === 1 && out[0].km === 42 && parseOutdoor(null).length === 0, 'outdoor rides only, never the indoor ones Strava also has');
 
+// ---- power curve and fitness ----
+const { SPANS, powerCurve, bestCurve, fitness } = await import('../src/game/training.js');
+const effort = Array.from({ length: 1501 }, (_, i) => ({ t: i, p: i > 300 && i <= 360 ? 400 : i > 600 && i <= 605 ? 900 : 150 })), curve = powerCurve(effort), by = (sec) => curve[SPANS.indexOf(sec)];
+assert(by(5) === 900 && by(60) === 400 && by(30) === 400 && by(120) === 275 && by(1200) === Math.round((60 * 400 + 5 * 900 + 1135 * 150) / 1200) && by(1800) === null && powerCurve([]) === null, 'best watts for each length of time, and none for longer than the ride');
+assert(bestCurve([curve, SPANS.map(() => 300), null])[0] === 900 && bestCurve([curve, SPANS.map(() => 300)])[9] === 300, 'the best of several rides');
+const daily = Array.from({ length: 300 }, (_, i) => { const d = new Date(2026, 9, 28 - i, 9); return ride(d.toISOString(), 60, { normPower: 200 }); }), steady = fitness(daily, 200, now), rested = fitness(daily.slice(14), 200, now).pop();
+assert(steady.length === 90 && Math.abs(steady[89].fit - 100) < 1 && Math.abs(steady[89].tired - 100) < 1 && rested.fit > rested.tired + 30, 'an hour at FTP every day is a fitness of 100; two weeks off leaves you fresh');
+assert(fitness([ride('2026-10-28T12:00:00', 99, { source: 'Simulator (manual)' })], 200, now).pop().fit === 0, 'practice adds no fitness');
+
 // ---- how much of the course is done ----
 const physics = { massKg: 85, cda: 0.32, airDensity: 1.2, eta: 0.97 }, crrOf = () => 0.005;
 let bad = [];

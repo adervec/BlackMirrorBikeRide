@@ -35,7 +35,7 @@ export function planned(w, route, fit, laps) {
 const hardness = (steps, ftp) => effortText(Math.pow(steps.reduce((n, s) => n + ((s.lo == null ? 0.65 : (s.lo + s.hi) / 2 / (s.abs ? ftp : 1)) ** 4) * s.dur, 0) / steps.reduce((n, s) => n + s.dur, 0), 0.25));
 
 // The blocks standing on the hills they fall on.
-function hillPicture(canvas, on, plan) {
+export function hillPicture(canvas, on, plan) {
   const dpr = Math.min(3, devicePixelRatio || 1), W = canvas.clientWidth, H = canvas.clientHeight, c = canvas.getContext('2d'); if (!W) return;
   canvas.width = W * dpr; canvas.height = H * dpr; c.scale(dpr, dpr);
   const { profile, type, total, lapLen } = on.course, y = (d) => profileAt(profile, lapPos(type, total, type === 'oneway' ? d : d % lapLen).pos).y, ys = Array.from({ length: W + 1 }, (_, i) => y((i / W) * plan.length)), lo = Math.min(...ys), hi = Math.max(lo + 40, ...ys);

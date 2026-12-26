@@ -1,4 +1,4 @@
-import { div, h, el, field, select, numberInput, textInput, colorInput, btn, screen, checkbox } from './dom.js';
+import { div, h, el, field, select, numberInput, textInput, colorInput, btn, screen, checkbox, toast } from './dom.js';
 import {
   getState, save, activePlayer, setActivePlayer, upsertPlayer, deletePlayer,
   activeRider, setActiveRider, upsertRider, deleteRider,
@@ -243,7 +243,7 @@ export function renderGarage(ctx) {
       ]),
       btn(t('+ Add decal'), () => {
         const kinds = [draft.vehicle && 'vehicle', draft.tattoo && 'tattoo'].filter(Boolean);
-        if (!kinds.length) { alert(t('Pick at least one kind.')); return; }
+        if (!kinds.length) { toast(t('Pick at least one kind.')); return; }
         addDecal(makeDecal({ label: draft.label, glyph: draft.glyph, color: draft.color, kinds }));
         renderTab();
       })

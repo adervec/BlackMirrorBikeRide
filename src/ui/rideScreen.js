@@ -25,6 +25,9 @@ import { ridePanel } from './devices.js';
 import { planned, intervalRows, blockColor } from './workoutUi.js';
 import { othersBox, pacerSheet, raceResults } from './raceUi.js';
 import { Coach, spokenTime } from '../game/coach.js';
+import { openPhotoMode } from './photoMode.js';
+import { afterRide } from './trainingUi.js';
+import { pickRidePictures, pictureChoice } from './pictures.js';
 import { targetWatts } from '../game/workouts.js';
 // Camera labels (world/cameras.js) and zone names (game/workouts.js) are translated where shown:
 
@@ -185,7 +188,7 @@ export function renderRide(ctx) {
         h(3, t('Replay, {date}', { date: fmtDate(replayActivity.date) })),
         div({ class: 'pc-row' }, [el('label', {}, t('Speed')), mult, multLbl]),
         div({ class: 'pc-row' }, [el('label', {}, t('Scrub')), scrub]),
-        div({ class: 'row' }, [pauseBtn, btn(t('‹ Exit'), () => leaveRide(), 'btn small ghost')])
+        div({ class: 'row' }, [pauseBtn, btn(t('Photo mode'), () => photoMode(), 'btn small ghost'), btn(t('‹ Exit'), () => leaveRide(), 'btn small ghost')])
       ]));
     } else {
       pauseBtn = btn(t('Pause'), () => session.togglePause());
@@ -193,16 +196,40 @@ export function renderRide(ctx) {
         pauseBtn,
         (stopBtn = btn(t('Stop'), () => stopOrGo(), 'btn ghost')),
         race ? null : btn(t('U-turn'), () => session.uTurn(), 'btn ghost'),
-        race ? null : btn(t('Ghosts'), () => toggleGhostPicker(), 'btn ghost'),
-        race ? null : btn(t('Pacer'), () => pacerSheet(session.field?.riders[0].wkg, (w) => session.setPacer(w)), 'btn ghost'),
+        race ? null : btn(t('Ride with'), () => rideWith(), 'btn ghost'),
+        btn(t('Photo'), () => session.markPhoto(), 'btn ghost'),
         btn(t('Finish'), () => finish(), 'btn ghost'),
         btn(t('‹ Exit'), () => leaveRide(), 'btn ghost')
       ].filter(Boolean)));
     }
   }
 
+  let photo = null;
+  function photoMode() { photo = openPhotoMode({ world, session, act: replayActivity, route, root }, () => { photo = null; }); }
   function stopOrGo() { session.hold ? session.go() : session.hardStop(); }
   function finish() { if (session && !session.finished) { session.finished = true; session.stop(); showSummary(session.summary()); } }
+
+  // Company and targets, kept behind one button so the road stays in view.
+  function rideWith() {
+    sheet(t('Ride with'), [
+      { label: t('Ghosts'), hint: t('Chase your own best laps'), onClick: () => { if (!ghostPicker) toggleGhostPicker(); } },
+      { label: t('Pacer'), hint: t('A computer rider who holds steady watts'), onClick: () => pacerSheet(session.field?.riders[0].wkg, (w) => session.setPacer(w)) },
+      workout ? null : { label: t('Hold these watts'), hint: t('Set a target for as long as you like'), onClick: holdSheet }
+    ]);
+  }
+  function holdSheet() {
+    const ftp = activePlayer().ftpW, now = Math.round(session.roll30), opt = (w, hint) => ({ value: w, label: `${num(w)} W`, hint }), at = (k) => Math.round(ftp * k);
+    const d = sheet(t('Hold these watts'), [], div({ class: 'race-setup' }, [
+      div({ class: 'hint' }, t('A trainer that can set its own resistance does it for you. On any other bike the coach tells you when you drift.')),
+      tiles([now >= 30 ? opt(now, t('What you ride now')) : null, opt(at(0.55), t('Very easy')), opt(at(0.68), t('Easy, for a long ride')), opt(at(0.83), t('Steady')), opt(at(0.95), t('Hard')), opt(at(1.05), t('Very hard'))].filter(Boolean), session.targetW, (w) => { session.setHold(w); d.close(); })
+    ]));
+  }
+  // Shown while a target is held on a free ride.
+  const step = (n, label) => el('button', { class: 'btn small ghost', 'aria-label': label, title: label, onclick: () => session.setHold(session.targetW + n) }, n < 0 ? '−5' : '+5');
+  const holdText = el('strong'), holdBox = div({ class: 'hold-box', style: { display: 'none' } }, [holdText, div({ class: 'row' }, [
+    step(-5, t('5 W less')), step(5, t('5 W more')), btn(t('Let go'), () => session.setHold(null), 'btn small ghost')])]);
+  topRight.insertBefore(holdBox, devicesHost);
+  function drawHold(telem) { const w = workout ? null : telem.targetPower; holdBox.style.display = w == null ? 'none' : ''; if (w != null) holdText.textContent = t('Hold {watts} W', { watts: num(w) }); }
 
   function toggleGhostPicker() {
     if (ghostPicker) { ghostPicker.remove(); ghostPicker = null; return; }
@@ -261,7 +288,7 @@ export function renderRide(ctx) {
       coachLine ? div({ class: 'coach-line' }, coachLine) : null,
       sum.race ? raceResults(sum.race) : race && !sum.replay ? div({ class: 'hint' }, t('You left before the finish, so there is no result.')) : null,
       practice ? div({ class: 'hint' }, t('Practice rides are not saved and do not count for best times.')) : null,
-      isPB ? div({ class: 'pb-flash' }, t('★ NEW PERSONAL BEST ★')) : null,
+      isPB ? div({ class: 'pb-flash' }, t('New personal best')) : null,
       h(2, sum.routeName), sum.workoutName ? div({}, sum.workoutName) : null,
       div({ class: 'summary-grid' }, [
         stat(t('Distance'), formatString('distance', sum.distance, u)),
@@ -291,7 +318,7 @@ export function renderRide(ctx) {
     if (sum.laps?.length) card.append(lapRows(sum.laps, samples));
     card.append(div({ class: 'row' }, [
       !sum.replay ? btn(race ? t('Race them again') : t('Ride Again'), () => ctx.router.go('ride', { routeId: route.id, reverse, workoutId: workout?.id, fit, workoutLaps, race })) : null,
-      savedActivityId ? btn('⤓ TCX', () => {
+      savedActivityId ? btn(t('Save as a TCX file'), () => {
         const a = getActivity(savedActivityId) && { ...getActivity(savedActivityId), samples: session.samples };
         if (a) downloadText(tcxFilename(a), activityToTcx(a, session.profile), 'application/vnd.garmin.tcx+xml');
       }, 'btn ghost') : null,
@@ -299,6 +326,15 @@ export function renderRide(ctx) {
       btn(t('Back to Routes'), () => ctx.router.go('routes'), 'btn ghost')
     ]));
     overlay.append(card);
+    if (savedActivityId && session.samples.length > 30) { choosePicture(card); afterRide(getActivity(savedActivityId), session.samples).then((x) => { if (x) card.insertBefore(x, card.lastChild); }).catch((e) => console.warn('No curve:', e.message)); }
+  }
+  // The world is still there, so the ride's pictures can be drawn behind the summary.
+  async function choosePicture(card) {
+    const wait = div({ class: 'hint' }, t('Choosing a picture from your ride…')); card.querySelector('h1').after(wait); sceneContainer.style.visibility = 'hidden';
+    const rec = await pickRidePictures(world, getActivity(savedActivityId), session.samples, () => card.isConnected).catch((e) => (console.warn('No picture:', e.message), null));
+    if (!card.isConnected) return;
+    sceneContainer.style.visibility = ''; session._render(0);
+    if (rec?.pics.length) wait.replaceWith(pictureChoice(getActivity(savedActivityId), rec)); else wait.remove();
   }
 
   function flashBanner(text, ms = 2600, big = false) {
@@ -340,6 +376,7 @@ export function renderRide(ctx) {
         else say('lap', d == null || d <= 0 ? t('Lap {n}: {time}.', { n, time }) : t('Lap {n}: {time}, {secs} off your best today.', { n, time, secs: spokenTime(d) }));
         break;
       }
+      case 'photo': flashBanner(t('Marked for a picture after the ride'), 2000); break;
       case 'mark': flashBanner(t('Lap {n}: {time}', { n: payload.n, time: formatTime(payload.time) }), 3000); break;
       case 'turn': case 'uturn': flashBanner(t('Turning round'), 1600); break;
       case 'resume': flashBanner(t('Resumed'), 1200); break;
@@ -402,7 +439,7 @@ export function renderRide(ctx) {
     } else climbReadout.style.display = 'none';
 
     workoutBar?.update(telem);
-    drawCourseBar(telem);
+    drawCourseBar(telem); drawHold(telem);
     hills?.update(session, telem.climb ? [formatTime(telem.climbElapsed), telem.climbDelta == null ? '' : `${signed(telem.climbDelta)} s`].filter(Boolean).join(', ') : '');
     root.classList.toggle('from-bike', !world.rig.avatarVisible());
     root.classList.toggle('practising', mode === 'ride' && session.practice && s.settings.practiceLook !== false);
@@ -464,11 +501,13 @@ export function renderRide(ctx) {
     if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
     if (!world || !session) return;
     const k = e.key;
+    if (photo) { if (k === 'Escape' && !document.querySelector('dialog[open]')) photo.close(); return; }
     if (k === 'c' || k === 'C') { const m = world.cycleCamera(1); renderCamPanel(); flashBanner(t('Camera: {camera}', { camera: t(CAMERA_LABELS[m]) }), 1200); }
     else if (k === ' ') { e.preventDefault(); session.togglePause(); }
     else if (k === 'Escape') leaveRide();
     else if (mode === 'ride' && (k === 'u' || k === 'U')) session.uTurn();
     else if (mode === 'ride' && (k === 'l' || k === 'L')) session.markLap();
+    else if (k === 'p' || k === 'P') { if (mode === 'ride') session.markPhoto(); else if (mode === 'replay') photoMode(); }
     else if (mode === 'ride' && (k === 's' || k === 'S')) stopOrGo();
     else if (k === 'v' || k === 'V') { s.settings.map.view = MAP_VIEWS[(MAP_VIEWS.indexOf(minimap.view()) + 1) % MAP_VIEWS.length]; save(); minimap.setOptions(s.settings.map); flashBanner(t('Map: {view}', { view: viewName(s.settings.map.view) }), 1200); }
     else if (k >= '0' && k <= '9') { const m = CAMERA_MODES[(+k + 9) % 10]; if (viewsFor(mode === 'preview').includes(m)) { world.setCameraMode(m); renderCamPanel(); } }

@@ -9,7 +9,9 @@ const uid = (p) => `${p}-${Date.now().toString(36)}-${(_id++).toString(36)}`;
 const FILE_TAG = 'bmbr-route';
 
 export function downloadText(filename, text, type = 'text/plain') {
-  const blob = new Blob([text], { type });
+  downloadBlob(filename, new Blob([text], { type }));
+}
+export function downloadBlob(filename, blob) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url; a.download = filename;

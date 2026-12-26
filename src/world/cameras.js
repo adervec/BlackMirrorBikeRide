@@ -42,7 +42,8 @@ export class CameraRig {
 
   setMode(m) { if (!CAMERA_MODES.includes(m) || m === this.mode) return; this.mode = m; this._start(m === 'cinematic' ? 'chase' : m); this.until = 4; }
   cycle(dir = 1, among = CAMERA_MODES) { const i = among.indexOf(this.mode); this.setMode(among[(i + dir + among.length) % among.length]); return this.mode; }
-  avatarVisible() { return !SHOTS[this.shot].first; }
+  // free: { yaw, up, away, lift, tilt, fov }, a camera set by hand for a photo.
+  avatarVisible() { return !!this.free || !SHOTS[this.shot].first; }
   // Dragging looks around; it swings back a little after letting go.
   drag(dx, dy) { this.look.yaw += dx; this.look.pitch = Math.max(-0.5, Math.min(0.9, this.look.pitch + dy)); this.look.idle = 0; }
 
@@ -52,6 +53,7 @@ export class CameraRig {
   _place(r, shot = this.shot) {
     const f = V(Math.cos(r.heading), 0, Math.sin(r.heading)), s = V(-f.z, 0, f.x), p = V(r.pos.x, r.pos.y, r.pos.z), tall = r.tall || 1, t = this.options.calm ? 0 : this.age, side = this.side || 1, v = Math.min(r.speed || 0, 20);
     const at = (a, b, c, from = p) => from.clone().addScaledVector(f, a).addScaledVector(s, b).addScaledVector(UP, c), road = (d, up) => { const q = r.along(d); return V(q.x, q.y + up, q.z); };
+    if (this.free) { const c = this.free; return [at(Math.cos(c.yaw) * c.away, Math.sin(c.yaw) * c.away, c.up), at(0, 0, tall + (c.lift || 0)), c.fov]; }
     switch (shot) {
       case 'rear': return [at(6.5, 0.9 * side, 1.8 * tall), at(0, 0, tall), 56];
       case 'left': case 'right': { const k = shot === 'left' ? -1 : 1; return [at(0, -k * 0.6, 1.6 * tall), at(4, k * 12, 1), 62]; }
@@ -97,23 +99,23 @@ export class CameraRig {
       else if (this.age > this.until) this._next(r);
       else if (this.age > 1.5 && r.clear && this.shot !== 'chase' && r.clear(r.pos, this.pos) < 0.99) this._next(r);
     }
-    const first = SHOTS[this.shot].first, [pos, at, wide] = this._place(r), p = V(r.pos.x, r.pos.y, r.pos.z), l = this.look;
+    const first = !this.free && SHOTS[this.shot].first, [pos, at, wide] = this._place(r), p = V(r.pos.x, r.pos.y, r.pos.z), l = this.look;
     l.idle += dt; if (l.idle > 2) { const k = Math.exp(-dt * 2); l.yaw *= k; l.pitch *= k; }
     if (Math.abs(l.yaw) + Math.abs(l.pitch) > 0.001) {
       const turn = (o, by) => { const v = o.sub(by); v.applyAxisAngle(UP, -l.yaw); const flat = V(-v.z, 0, v.x).normalize(); return v.applyAxisAngle(flat, first ? l.pitch : -l.pitch).add(by); };
       if (first) turn(at, pos.clone()); else { const mid = p.clone().addScaledVector(UP, 1); turn(pos, mid); at.lerp(mid, Math.min(1, Math.abs(l.yaw) * 1.5)); }
     }
-    if (!first && !this.stand && r.clear) { const f = r.clear(p, pos); if (f < 1) { const mid = p.clone().addScaledVector(UP, 1.2); pos.sub(mid).multiplyScalar(Math.max(0.25, f)).add(mid); } }
+    if (!first && !this.free && !this.stand && r.clear) { const f = r.clear(p, pos); if (f < 1) { const mid = p.clone().addScaledVector(UP, 1.2); pos.sub(mid).multiplyScalar(Math.max(0.25, f)).add(mid); } }
     // Follow in the rider's own frame, so speed never leaves the camera behind.
     pos.sub(p); at.sub(p);
     const still = this.stand && this.shot === 'roadside', k = this._cut || still ? 1 : 1 - Math.exp(-dt * (first ? 12 : 5));
-    this.pos.sub(this._p || p).lerp(pos, k); this.at.sub(this._p || p).lerp(at, this._cut ? 1 : still ? 1 - Math.exp(-dt * 9) : k); this.wide += ((calm && this.shot === 'chase' ? 64 : wide) - this.wide) * (this._cut ? 1 : 1 - Math.exp(-dt * 3));
+    this.pos.sub(this._p || p).lerp(pos, k); this.at.sub(this._p || p).lerp(at, this._cut ? 1 : still ? 1 - Math.exp(-dt * 9) : k); this.wide += ((calm && !this.free && this.shot === 'chase' ? 64 : wide) - this.wide) * (this._cut ? 1 : 1 - Math.exp(-dt * 3));
     this.pos.add(p); this.at.add(p); this._p = p; this._cut = false;
     const floor = r.ground?.(this.pos.x, this.pos.z); if (floor != null && this.pos.y < floor + 0.35) this.pos.y = floor + 0.35;
     camera.position.copy(this.pos); camera.lookAt(this.at);
     // Lean into a bend, a few degrees at most.
     const lean = calm || (this.shot !== 'chase' && this.shot !== 'cockpit') ? 0 : Math.max(-0.06, Math.min(0.06, (r.turn || 0) * (r.speed || 0) * 0.35));
-    this.roll += (lean - this.roll) * (1 - Math.exp(-dt * 2)); camera.rotateZ(-this.roll);
+    if (this.free) this.roll = this.free.tilt || 0; else this.roll += (lean - this.roll) * (1 - Math.exp(-dt * 2)); camera.rotateZ(-this.roll);
     if (Math.abs(camera.fov - this.wide) > 0.05) { camera.fov = this.wide; camera.updateProjectionMatrix(); }
   }
 }

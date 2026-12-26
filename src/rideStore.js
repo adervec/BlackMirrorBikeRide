@@ -3,7 +3,8 @@
 // rides loads at once and a recording is read only when something needs it:
 //   rides    { id, ...everything but the samples }
 //   samples  { id, samples: [...] }
-const NAME = 'bmbr', VERSION = 1;
+//   pics     { id: 'ride:<id>' or 'route:<id>', pics: [{ img: data URL, sig, ... }], pick, own, v }
+const NAME = 'bmbr', VERSION = 2;
 
 function open() {
   return new Promise((resolve, reject) => {
@@ -11,6 +12,7 @@ function open() {
     rq.onupgradeneeded = (e) => {
       // Keep every step: a restored old backup must still open.
       if (e.oldVersion < 1) { rq.result.createObjectStore('rides', { keyPath: 'id' }); rq.result.createObjectStore('samples', { keyPath: 'id' }); }
+      if (e.oldVersion < 2) rq.result.createObjectStore('pics', { keyPath: 'id' });
     };
     rq.onsuccess = () => { rq.result.onversionchange = () => rq.result.close(); resolve(rq.result); };
     rq.onerror = () => reject(rq.error);
@@ -37,6 +39,9 @@ export async function openRideStore() {
       if (samples) store('samples').put({ id: ride.id, samples });
     })),
     putSamples: (id, samples) => write('samples', (store) => store('samples').put({ id, samples })),
+    pic: (id) => read('pics', (s) => s.get(id)),
+    putPic: (rec) => write('pics', (store) => store('pics').put(rec)),
+    removePics: (ids) => write('pics', (store) => ids.forEach((id) => store('pics').delete(id))),
     removeRide: (id) => write('rides', (store) => store('rides').delete(id)),
     removeSamples: (ids) => write('samples', (store) => ids.forEach((id) => store('samples').delete(id)))
   };

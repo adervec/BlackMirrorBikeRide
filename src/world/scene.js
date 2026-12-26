@@ -63,6 +63,7 @@ export class WorldScene {
   // view = { rider, bike, player, decals, skyboxDef }
   build(profile, route, view) {
     this.dispose(false);
+    this.view = view; this.route = route; // to build it again under another sky
     this.profile = profile; this.round = courseType(route) === 'loop';
     this.scene = new THREE.Scene();
     this._dynamic = [];

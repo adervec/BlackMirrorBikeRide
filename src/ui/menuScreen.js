@@ -1,3 +1,4 @@
+import { rideImage } from './pictures.js';
 import { div, h, el, btn } from './dom.js';
 import { getState, activePlayer, getRoute } from '../state.js';
 import { formatString, formatTime } from '../game/units.js';
@@ -69,7 +70,7 @@ export function renderMenu(ctx) {
 
   const again = last && getRoute(last.routeId);
   const start = div({ class: 'start-row' }, [
-    again ? el('button', { class: 'btn start-btn', onclick: () => ctx.router.go('ride', { routeId: again.id, reverse: last.reverse }) }, [el('strong', {}, t('Ride again')), el('span', {}, again.name)]) : null,
+    again ? el('button', { class: 'btn start-btn', onclick: () => ctx.router.go('ride', { routeId: again.id, reverse: last.reverse }) }, [rideImage(last), el('span', { class: 'start-text' }, [el('strong', {}, t('Ride again')), el('span', {}, again.name)])]) : null,
     el('button', { class: 'btn start-btn' + (again ? ' ghost' : ''), onclick: () => ctx.router.go('routes') }, [el('strong', {}, again ? t('Pick a route') : t('Ride')), again ? null : el('span', {}, t('Pick a route'))])
   ]);
 

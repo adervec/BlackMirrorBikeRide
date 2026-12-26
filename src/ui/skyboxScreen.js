@@ -1,4 +1,4 @@
-import { div, h, el, field, select, textInput, numberInput, colorInput, checkbox, btn, screen } from './dom.js';
+import { div, h, el, field, select, textInput, numberInput, colorInput, checkbox, btn, screen, toast } from './dom.js';
 import { getState, addCustomSkybox, deleteCustomSkybox, save } from '../state.js';
 import { SKYBOXES, makeCustomSkybox, SKYBOX_SPECIALS, WEATHERS, colorCss } from '../routes/skyboxes.js';
 import { downloadJSON } from '../routes/io.js';
@@ -19,7 +19,7 @@ export function renderSkyboxes(ctx) {
         const list = Array.isArray(data) ? data : data.skyboxes || (data.skybox ? [data.skybox] : [data]);
         list.filter((x) => x && x.top && x.bottom).forEach((x) => addCustomSkybox({ ...makeCustomSkybox(x.label || t('Imported')), ...x, id: makeCustomSkybox().id, custom: true }));
         ctx.router.go('skyboxes');
-      } catch (err) { alert(t('Import failed: {error}', { error: err.message })); }
+      } catch (err) { toast(t('Import failed: {error}', { error: err.message })); }
     }
   });
 

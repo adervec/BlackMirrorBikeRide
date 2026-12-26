@@ -49,6 +49,8 @@ export function createActivity({ route, reverse, samples, summary, total, source
     weightKg: player?.weightKg, heightCm: player?.heightCm, // as on the day, so later weigh-ins never change this ride
     ideal: player ? idealDistance(samples, player) || undefined : undefined,
     intervals: summary.intervals?.length ? summary.intervals : undefined, // each workout block: { s, w target, p watts, hr, in: share of it on target, ftp }
+    photos: summary.photos?.length ? summary.photos : undefined, // seconds into the ride the reader marked for a picture
+    curve: summary.curve || undefined, // best watts held for each of training.js's SPANS
     race: race || undefined,            // { place, of, beat, kind, draft, ... } against computer riders
     samples
   };

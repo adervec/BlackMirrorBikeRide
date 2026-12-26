@@ -338,6 +338,7 @@ export function buildAvatar({ rider, bike, player, decals = [], sketch = null })
   let spin = 0, pedal = 0.9, turning = 0;
   return {
     group: g,
+    pedalTo(angle) { pedal = angle; step(angle); }, // for a picture
     update({ speed = 0, cadence = null, power = 0, dt = 0.016 }) {
       spin += speed * dt;
       for (const { o, R } of wheels) o.rotation.z = -spin / R;
