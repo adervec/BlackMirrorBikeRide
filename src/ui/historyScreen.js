@@ -1,77 +1,67 @@
 import { div, el, h, btn, screen, table, tiles, field, numberInput, sheet, toast } from './dom.js';
-import { getState, activePlayer, getRoute, deleteActivity, restore, samplesOf, isBestRide, save, setActivityReview } from '../state.js';
+import { getState, activePlayer, getRoute, deleteActivity, restore, samplesOf, isBestRide, save, feedMatches, answerMatch } from '../state.js';
 import { formatTime, formatString, idealText, toUnit, fromUnit, unitSymbol } from '../game/units.js';
 import { trashButton } from './trash.js';
 import { startOf, endOf, addDays, ridesIn, weekOf, totals } from '../game/summary.js';
 import { effortText, weekBars, targetBar, changeText } from './menuScreen.js';
 import { lapsOf } from '../game/activity.js';
 import { buildProfile } from '../routes/virtualRoute.js';
-import { activityToTcx, tcxFilename } from '../game/tcx.js';
+import { matchFeed, gapsOf, spanOf, stravaUrl, garminUrl } from '../game/matching.js';
+import { ridesToTcx, tcxFilename } from '../game/tcx.js';
 import { downloadText } from '../routes/io.js';
-import { COWORK_APP, coworkManifest, parseReviews } from '../cloud/brief.js';
-import { loadCowork, pushCoworkFolder, filesNow } from '../cloud/coworkFolder.js';
-import { t, fmtDate, fmtDateTime, isoDay } from '../i18n.js';
+import { showCowork } from '../cloud/cowork.js';
+import { t, num, fmtDate, fmtDateTime, isoDay } from '../i18n.js';
 
 
-// Folder cowork through the maker's shared panel (https://adervec.github.io/cowork.js, fs mode):
-// the panel drives a folder you pick; we hand it the brief digest + the ride history (see
-// cloud/brief.js) and show whatever an agent writes to coach/reply.json. Nothing here talks to a
-// network. The same files are rewritten headlessly after every ride (cloud/coworkFolder.js).
-function coworkReplyText(reply) {
-  return typeof reply === "string" ? reply : (reply && (reply.reply || (reply.payload && reply.payload.reply))) || JSON.stringify(reply, null, 2);
-}
-function coachSection(s) {
+// The AI coach: its latest advice, and the panel that asks for more.
+function coachSection() {
   const host = div({ class: 'coach-host' });
-  const out = el('pre', { class: 'coach-reply hint', style: 'white-space:pre-wrap;display:none;margin-top:10px' });
-  const show = (text) => { out.textContent = text; out.style.display = text ? '' : 'none'; };
-  try { show(localStorage.getItem('bmbr-coach-reply') || ''); } catch { /* private mode */ }
-  Promise.all([loadCowork(), filesNow(s)]).then(([cw, files]) => {
-    if (!cw || host.childElementCount) return;
-    cw.mount(host, {
-      app: COWORK_APP, manifest: coworkManifest(),
-      // each channel writes only its own files, so its declared requestHash is its own
-      files: (ch) => Object.fromEntries(Object.entries(files).filter(([p]) => ch === 'coach' ? !p.startsWith('ride-review/') : p.startsWith(ch + '/'))),
-      // cowork v2 (house standard): review before the advice replaces the current one; undo from the history.
-      // BRIEF.md stays ours (coworkFiles writes it, and so does the headless push after every ride).
-      channels: {
-        coach: {
-          label: t('Ride coach'),
-          preview: (reply) => [{ id: 'reply', label: t('Show this advice (replaces the current one)'), detail: coworkReplyText(reply).slice(0, 400) }],
-          apply: (reply) => {
-            let prev = ''; try { prev = localStorage.getItem('bmbr-coach-reply') || ''; } catch { /* private mode */ }
-            const text = coworkReplyText(reply);
-            try { localStorage.setItem('bmbr-coach-reply', text); } catch { /* quota */ }
-            show(text);
-            return { summary: t('new coaching advice shown'), undo: { prev } };
-          },
-          undo: (data) => { try { localStorage.setItem('bmbr-coach-reply', data.prev || ''); } catch { /* quota */ } show(data.prev || ''); }
-        },
-        'ride-review': {
-          label: t('Ride review (AI grade per ride)'),
-          schedule: 'daily', // and the folder push after every ride rewrites the request
-          preview: (reply) => parseReviews(reply, s.activities.map((a) => a.id)).map((r) => {
-            const a = s.activities.find((x) => x.id === r.sessionId);
-            return { id: r.sessionId, label: t('{route}, {date}: {grade}', { route: a.routeName, date: fmtDate(a.date), grade: r.grade }), detail: r.summary };
-          }),
-          apply: (reply, acceptedIds) => {
-            const ok = new Set(acceptedIds), prev = {}, at = new Date().toISOString();
-            for (const r of parseReviews(reply, s.activities.map((a) => a.id))) {
-              if (!ok.has(r.sessionId)) continue;
-              prev[r.sessionId] = s.activities.find((a) => a.id === r.sessionId).aiReview || null;
-              setActivityReview(r.sessionId, { ...r, at });
-            }
-            pushCoworkFolder();
-            return { summary: t.n('{n} ride review added', '{n} ride reviews added', Object.keys(prev).length), undo: { prev } };
-          },
-          undo: (data) => { for (const [id, r] of Object.entries(data.prev || {})) setActivityReview(id, r); pushCoworkFolder(); }
-        }
-      }
-    });
-  });
+  showCowork(host);
+  const note = getState().settings.coachNote;
   return div({ class: 'coach' }, [
-    div({ class: 'hint' }, t('Hand your rides to your AI helper for coaching. The reply shows here.')),
-    host, out
+    h(2, t('AI coach')),
+    div({ class: 'hint' }, t('Sends your rides to your own cloud, where the AI runner on your computer reads them and answers. Nothing is changed until you accept it.')),
+    note ? div({ class: 'coach-reply', 'data-clamp': '' }, note) : null,
+    host
   ]);
+}
+
+// What a watch or Strava recorded, and the rides from here that fall inside it.
+const actId = (g) => g.act.ids.find((x) => x.startsWith('strava:')) || g.act.ids[0];
+const copy = (text) => navigator.clipboard.writeText(text).then(() => toast(t('Copied')), () => toast(t('Your browser did not allow copying.')));
+function feedCard(g, u, redraw) {
+  const { act, rides, maybe } = g, { breaks, other } = gapsOf(g), strava = stravaUrl(act), garmin = garminUrl(act);
+  const note = rides.map((r) => r.note).find((n) => n && act.ids.includes(n.activityId));
+  const answer = (r, yes) => {
+    const old = answerMatch(r.id, act.ids, yes); redraw();
+    toast(yes ? t('Ride linked') : t('Ride not linked'), 8000, { label: t('Undo'), onClick: () => { answerMatch(r.id, null, null, old); redraw(); } });
+  };
+  const line = (r) => el('li', {}, [r.routeName, div({ class: 't-sub' }, `${fmtDateTime(spanOf(r).at)}, ${formatTime(r.durationS)}, ${formatString('distance', r.distanceM, u)}`)]);
+  return div({ class: 'card feed-card' }, [
+    h(3, fmtDateTime(act.at)),
+    div({ class: 'hint' }, [formatTime(act.min * 60), act.km ? formatString('distance', act.km * 1000, u) : null, act.hr ? t('average heart rate {bpm}', { bpm: num(act.hr) }) : null, act.maxHr ? t('highest {bpm}', { bpm: num(act.maxHr) }) : null].filter(Boolean).join(', ')),
+    el('ul', {}, rides.flatMap((r, i) => [line(r), breaks[i] > 60 ? el('li', { class: 'dim' }, t('Break, {time}', { time: formatTime(breaks[i]) })) : null].filter(Boolean))),
+    other > 180 && rides.length ? div({ class: 'hint small' }, t('{time} of it was not ridden here.', { time: formatTime(other) })) : null,
+    ...maybe.map((r) => div({ class: 'feed-ask' }, [
+      div({}, [t('Was this ride part of it?'), el('ul', {}, line(r))]),
+      div({ class: 'row' }, [btn(t('Yes'), () => answer(r, true)), btn(t('No'), () => answer(r, false), 'btn ghost')])
+    ])),
+    note ? div({ class: 'ai-review', 'data-clamp': '6' }, [el('strong', {}, note.title), div({}, note.text)]) : null,
+    div({ class: 'row' }, [
+      strava ? el('a', { class: 'btn ghost', href: strava, target: '_blank', rel: 'noopener noreferrer' }, t('Open on Strava')) : null,
+      !strava && garmin ? el('a', { class: 'btn ghost', href: garmin, target: '_blank', rel: 'noopener noreferrer' }, t('Open on Garmin')) : null,
+      note ? btn(t('Copy title and text'), () => copy(`${note.title}\n\n${note.text}`), 'btn ghost') : null,
+      rides.length > 1 ? btn(t('Unlink a ride'), () => sheet(t('Which ride was not part of it?'), rides.map((r) => ({ label: r.routeName, hint: fmtDateTime(spanOf(r).at), onClick: () => answer(r, false) }))), 'btn ghost') : rides.length ? btn(t('Unlink'), () => answer(rides[0], false), 'btn ghost') : null,
+      rides.length > 1 && !strava ? btn(t('Save as one TCX file'), () => exportTcx(rides), 'btn ghost') : null
+    ])
+  ]);
+}
+function feedSection(ctx, u) {
+  const groups = feedMatches(); if (!groups.length) return null;
+  const redraw = () => ctx.router.go('history', ctx.params), box = div({ class: 'feed-cards' });
+  const draw = (n) => box.replaceChildren(...[...groups.slice(0, n).map((g) => feedCard(g, u, redraw)), groups.length > n ? btn(t('Show all {n}', { n: num(groups.length) }), () => draw(groups.length), 'btn ghost') : null].filter(Boolean));
+  draw(3);
+  return div({}, [h(2, t('On Garmin and Strava')), div({ class: 'hint' }, t('What your watch recorded while you rode here. It is not added to your totals, since it is the same riding.')), box]);
 }
 
 // The AI's grade, shown under the ride, beside (never replacing) the app's own numbers.
@@ -88,12 +78,15 @@ function aiReviewBlock(r) {
 const noRecording = () => t('The recording of this ride is still on your other device. It arrives with the next sync.');
 
 // TCX with altitude when the route still exists; without it when it doesn't.
-async function exportTcx(ride) {
-  const samples = await samplesOf(ride.id);
-  if (!samples) { toast(noRecording()); return; }
-  const a = { ...ride, samples };
-  const r = getRoute(a.routeId);
-  downloadText(tcxFilename(a), activityToTcx(a, r ? buildProfile(r, { reverse: a.reverse }) : null), 'application/vnd.garmin.tcx+xml');
+// Several rides, oldest first, become one activity with the breaks kept.
+async function exportTcx(rides) {
+  const list = [];
+  for (const ride of rides) {
+    const samples = await samplesOf(ride.id), r = getRoute(ride.routeId);
+    if (!samples) { toast(noRecording()); return; }
+    list.push({ ride: { ...ride, samples }, profile: r ? buildProfile(r, { reverse: ride.reverse }) : null });
+  }
+  downloadText(tcxFilename(rides[0]), ridesToTcx(list), 'application/vnd.garmin.tcx+xml');
 }
 
 // A day or a week: step back and forth, its totals, and for a week the target.
@@ -134,7 +127,6 @@ export function renderHistory(ctx) {
   const routeId = ctx.params.routeId || null;
   const route = routeId ? getRoute(routeId) : null;
   const u = s.settings.units;
-  pushCoworkFolder(s); // keep the folder current whenever someone looks at history
 
   // One day or one week, opened from the main screen: { unit, from }
   const span = ctx.params.span || null, from = span && new Date(span.from + 'T00:00:00'), to = span && endOf(span.unit, from);
@@ -145,14 +137,14 @@ export function renderHistory(ctx) {
   const open = (a, extra) => ctx.router.go('ride', { routeId: a.routeId, reverse: a.reverse, ...extra });
   const replay = async (a) => { const samples = await samplesOf(a.id); if (samples) open(a, { mode: 'replay', activityId: a.id, samples }); else toast(noRecording()); };
   const remove = (a) => {
-    const redraw = () => { pushCoworkFolder(); ctx.router.go('history', ctx.params); };
+    const redraw = () => ctx.router.go('history', ctx.params);
     deleteActivity(a.id); redraw();
     toast(t('Ride deleted'), 8000, { label: t('Undo'), onClick: () => { restore('activities', a.id); redraw(); } });
   };
   const more = (a) => sheet(`${a.routeName}, ${fmtDate(a.date)}`, [
     getRoute(a.routeId) ? { label: t('Ride again'), hint: t('The same course and direction.'), onClick: () => open(a, {}) } : null,
     getRoute(a.routeId) && lapCount(a) ? { label: t('Chase this ride'), hint: t('Its best lap rides with you on the map.'), onClick: () => open(a, { ghostId: a.id }) } : null,
-    { label: t('Save as a TCX file'), hint: t('For Strava, Garmin Connect and others.'), onClick: () => exportTcx(a) },
+    { label: t('Save as a TCX file'), hint: matchFeed([a], s.feed).some((g) => g.rides.length && stravaUrl(g.act)) ? t('Strava already has this ride, so adding it would show it twice.') : t('For Strava, Garmin Connect and others.'), onClick: () => exportTcx([a]) },
     { label: t('Delete'), danger: true, onClick: () => remove(a) }
   ]);
 
@@ -187,9 +179,10 @@ export function renderHistory(ctx) {
     span ? spanCard(ctx, s, span, from, to, acts) : null,
     route ? div({ class: 'hint' }, t('Your best is your fastest full lap in each direction.')) : null,
     acts.length && !span ? div({ class: 'table-note' }, t.n('{n} ride, {dist} in all', '{n} rides, {dist} in all', acts.length, { dist: formatString('distance', acts.reduce((sum, a) => sum + a.distanceM, 0), u) })) : null,
-    table(COLS, rows, { empty: span ? t('No rides then.') : t('Your rides will show up here. Pick a route to start one.'), sort: s.settings.sort.history || { by: 'date', desc: true }, onSort: (v) => { s.settings.sort.history = v; save(); } }),
+    table(COLS, rows, { page: 30, empty: span ? t('No rides then.') : t('Your rides will show up here. Pick a route to start one.'), sort: s.settings.sort.history || { by: 'date', desc: true }, onSort: (v) => { s.settings.sort.history = v; save(); } }),
     acts.some((a) => a.ideal?.est) ? div({ class: 'hint' }, t('* Worked out with your weight today, since none was saved with this ride.')) : null,
     route || span ? null : trashButton('activities', (d) => d.routeName && `${d.routeName}, ${fmtDateTime(d.date)}`, () => ctx.router.go('history', ctx.params)),
-    route || span ? null : coachSection(s)
+    route || span ? null : feedSection(ctx, u),
+    route || span ? null : coachSection()
   ], { backTo: route ? 'routes' : 'menu' });
 }

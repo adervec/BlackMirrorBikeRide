@@ -8,7 +8,7 @@ import { t, num, fmtDate, isoDay } from '../i18n.js';
 export const effortText = (hard) => ({ easy: t('Easy'), steady: t('Steady'), hard: t('Hard'), 'very hard': t('Very hard') }[effortWord(hard)] || '–');
 const big = (value, label) => div({ class: 'sum-stat' }, [el('strong', {}, value), el('span', {}, label)]);
 const outdoorLine = (from, to, u) => {
-  const list = getState().outdoor.filter((x) => x.at >= +from && x.at < +to);
+  const list = getState().feed.filter((x) => x.out && x.at >= +from && x.at < +to);
   return list.length ? div({ class: 'sum-note' }, t.n('Outdoors: {n} ride, {dist}', 'Outdoors: {n} rides, {dist}', list.length, { dist: formatString('distance', list.reduce((s, x) => s + x.km * 1000, 0), u) })) : null;
 };
 

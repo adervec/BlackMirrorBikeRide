@@ -11,7 +11,7 @@ import { hillBar } from './hillBar.js';
 import { mapControls, markUnit, viewName, lookAround } from './mapPanel.js';
 import { formatString, formatTime, idealText } from '../game/units.js';
 import { idealDistance } from '../game/ideal.js';
-import { pushCoworkFolder } from '../cloud/coworkFolder.js';
+import { sendAfterRide } from '../cloud/cowork.js';
 import { RideAudio } from '../game/audio.js';
 import { ZONES } from '../game/workouts.js';
 import { activityToTcx, tcxFilename } from '../game/tcx.js';
@@ -403,6 +403,8 @@ export function renderRide(ctx) {
     sheet(t('Leave this ride?'), [{ label: t('End and save it'), hint: t('It goes to History.'), onClick: () => ctx.router.go(to, params) }]);
   }
 
+  ctx.onBack(() => { if (!rideInProgress()) return false; leaveRide(); return true; });
+
   const autosave = (snap) => {
     try { if (snap) localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(snap)); else localStorage.removeItem(AUTOSAVE_KEY); }
     catch { /* quota — the pagehide path still records the ride */ }
@@ -474,7 +476,7 @@ export function renderRide(ctx) {
       onAutosave: mode === 'ride' ? autosave : null,
       onRecord: (act) => {
         savedActivityId = act.id;
-        addActivity(act).then((ok) => { if (ok) autosave(null); pushCoworkFolder(); });
+        addActivity(act).then((ok) => { if (ok) autosave(null); sendAfterRide(); });
       }
     });
     session.start();

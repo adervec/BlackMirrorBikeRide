@@ -6,7 +6,7 @@ import { MAP_VIEWS } from '../world/minimap.js';
 import { viewName, viewHint } from './mapPanel.js';
 import { div, h, el, field, select, textInput, numberInput, checkbox, btn, screen, tiles, sheet, toast } from './dom.js';
 import { getState, save, resetState, eraseLocalKeys, defaultSettings } from '../state.js';
-import { forgetCoworkFolder } from '../cloud/coworkFolder.js';
+import { forgetCowork } from '../cloud/cowork.js';
 import { MEASUREMENTS, unitOptions, applyPreset, toUnit, fromUnit, unitSymbol, formatString } from '../game/units.js';
 import { qualityOptions } from '../world/quality.js';
 import { eraseRideStore } from '../rideStore.js';
@@ -167,7 +167,7 @@ export function renderSettings(ctx) {
     signOut();
     eraseLocalKeys();
     await eraseRideStore();
-    await forgetCoworkFolder();
+    await forgetCowork();
     try { for (const k of await caches.keys()) if (k.startsWith('bmbr-')) await caches.delete(k); } catch { /* no Cache API */ }
     location.reload();
   };

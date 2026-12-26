@@ -6,9 +6,9 @@
 //   bmbr-ride-<id>.json  one ride's recording; written once, never changed
 //   bmbr-sync.json       the file older versions kept. Read, never written, so
 //                        a device still on an old version loses nothing.
-import { getState, save, exportSyncable, importSyncable, setBody, setOutdoor, importV1, rideStoreOpen, recordings, setOnChange } from '../state.js';
+import { getState, save, exportSyncable, importSyncable, setBody, setFeed, importV1, rideStoreOpen, recordings, setOnChange } from '../state.js';
 import { mergeSyncable, DAY, TRASH_DAYS } from './merge.js';
-import { parseOutdoor } from '../game/summary.js';
+import { parseFeed } from '../game/matching.js';
 import { parseBody } from '../profile/body.js';
 
 const DOC = 'bmbr-doc.json', V1 = 'bmbr-sync.json', RIDE = 'bmbr-ride-';
@@ -72,10 +72,10 @@ async function readShared(c) {
   } catch (e) { console.warn('Weigh-ins not read:', e.message); }
   try {
     const text = await c.read('shared-activities.json');
-    const rides = text ? parseOutdoor(globalThis.appFont.parseJSON(text)) : [];
+    const rides = text ? parseFeed(globalThis.appFont.parseJSON(text)) : [];
     await c.whenFree();
-    if (rides.length) setOutdoor(rides);
-  } catch (e) { console.warn('Outdoor rides not read:', e.message); }
+    if (rides.length) setFeed(rides);
+  } catch (e) { console.warn('Garmin and Strava rides not read:', e.message); }
 }
 
 function forgetSeen() {

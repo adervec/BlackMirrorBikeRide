@@ -33,10 +33,3 @@ export function weekOf(acts, start, now, ftp) {
   const upTo = now >= end ? start : new Date(before.getFullYear(), before.getMonth(), before.getDate() + i, n.getHours(), n.getMinutes(), n.getSeconds());
   return { ...totals(ridesIn(acts, start, end), ftp), days, daysRidden: days.filter((d) => d.rides).length, before: totals(ridesIn(acts, before, upTo), ftp) };
 }
-
-// Outdoor rides from shared-activities.json (the AI runner's file, only read here).
-export function parseOutdoor(json) {
-  const list = Array.isArray(json?.activities) ? json.activities : [];
-  return list.filter((a) => a && a.kind === 'ride' && !/virtual|indoor/i.test(String(a.type || '')) && Number.isFinite(Date.parse(a.start)) && a.km > 0 && a.km < 2000)
-    .slice(-2000).map((a) => ({ at: Date.parse(a.start), km: +a.km, min: Number.isFinite(+a.minutes) ? +a.minutes : 0 }));
-}

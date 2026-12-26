@@ -15,6 +15,7 @@ import { lapLength } from './routes/course.js';
 import { climbRoute } from './routes/climbs.js';
 import { t } from './i18n.js';
 import { DEFAULT_QUALITY } from './world/quality.js';
+import { matchFeed } from './game/matching.js';
 import { idealDistance, IDEAL_V } from './game/ideal.js';
 import { applyWeighIn, weightOn } from './profile/body.js';
 import { KINDS, DAY, TRASH_DAYS, mergeSyncable, upgradeV1, markOld, fade } from './cloud/merge.js';
@@ -46,6 +47,7 @@ export const defaultSettings = () => ({
   weekTarget: { kind: '', hours: 3, metres: 100000 }, // kind: '' off, 'time' or 'distance'
   hudAuto: { workout: false, climb: false }, // layouts that come and go by themselves; off, since a screen that changes unasked surprises
   autoPair: true,         // look for this computer's devices at launch
+  coachNote: '',          // the AI coach's latest advice
   sources: {}             // reading -> slot, where the reader chose one
 });
 
@@ -64,7 +66,7 @@ function freshState() {
     settings: defaultSettings(),
     deleted: {},              // kind -> [{ ...record, deleted: true, updatedAt }], kept so a deletion syncs and can be undone
     devices: [],              // bikes and sensors this computer has used: { slot, id, name, alias, maker, model, battery, lastSeen }
-    outdoor: [],              // outdoor rides read from shared-activities.json; stays on this device
+    feed: [],                 // rides in Garmin and Strava, from shared-activities.json (game/matching.js); stays on this device
     body: [],                 // weigh-ins read from shared-body.json; stays on this device
     stamps: {}                // when each synced setting last changed
   };
@@ -103,6 +105,9 @@ function load() {
 
     if (parsed.settings?.units?.distance === 'mi' && !parsed.settings.units.altitude) parsed.settings.units.altitude = 'ft';
     delete parsed.settings?.sync?.driveClientId;
+    delete parsed.outdoor; // now part of `feed`
+    const oldNote = localStorage.getItem('bmbr-coach-reply'); // the coach's advice, kept apart before schema 5
+    if (oldNote && parsed.settings && !parsed.settings.coachNote) parsed.settings.coachNote = oldNote;
     delete parsed.settings?.sessionEndMode; // each course now has a type that decides what its end does
     const loaded = {
       ...base,
@@ -150,7 +155,7 @@ function load() {
 // ---- what syncs, and when it changed ----
 // Screens edit records in place and call save(). So save() compares each record
 // with how it was last time, stamps what changed, and notes what is gone.
-const SYNCED_PREFS = ['rideLaps', 'stopMode', 'ghost', 'trainerDifficulty', 'autoPause', 'audio', 'previewSpeedMs', 'replaySpeedMul'];
+const SYNCED_PREFS = ['rideLaps', 'stopMode', 'ghost', 'trainerDifficulty', 'autoPause', 'audio', 'previewSpeedMs', 'replaySpeedMul', 'coachNote'];
 const DISMISSED = 'dismissed:';
 const prefsOf = (st) => [
   ...SYNCED_PREFS.map((id) => ({ id, value: st.settings[id] })),
@@ -204,8 +209,8 @@ export function getState() { return state; }
 // Back to the defaults for everything except the rides.
 // Returns a function that puts everything back.
 export function resetState() {
-  const old = state, { activities, deleted, devices, body, outdoor } = state;
-  state = { ...freshState(), activities, deleted, devices, body, outdoor }; save();
+  const old = state, { activities, deleted, devices, body, feed } = state;
+  state = { ...freshState(), activities, deleted, devices, body, feed }; save();
   return () => { state = { ...old, activities: state.activities, deleted: state.deleted }; save(); };
 }
 
@@ -258,7 +263,9 @@ export async function fillIdeal() {
   return done;
 }
 // New weigh-ins from the shared file (cloud/sync.js reads it).
-export function setOutdoor(list) { state.outdoor = list; persist(); }
+export function setFeed(list) { state.feed = list; persist(); }
+export const feedMatches = () => matchFeed(state.activities, state.feed);
+export function setCoachNote(text) { state.settings.coachNote = text; save(); }
 export function setBody(body) {
   if (JSON.stringify(body) === JSON.stringify(state.body)) return;
   state.body = body;
@@ -427,8 +434,30 @@ export function restore(kind, id) {
 export function setActivityReview(id, review) {
   const a = getActivity(id); if (!a) return;
   if (review) a.aiReview = review; else delete a.aiReview;
-  a.updatedAt = Date.now();
-  store?.put([a]); persist(); onChange?.();
+  touchRide(a);
+}
+const touchRide = (a) => { a.updatedAt = Date.now(); store?.put([a]); persist(); onChange?.(); };
+// A title and description for the Strava activity this ride is (the first) part
+// of. Returns what was there before, for undo.
+export function setActivityNote(id, note) {
+  const a = getActivity(id); if (!a) return null;
+  const old = a.note || null;
+  if (note) a.note = note; else delete a.note;
+  touchRide(a);
+  return old;
+}
+// The reader's answer to "is this ride part of that activity?". `old` puts an
+// earlier answer back. Returns the answer before this one.
+export function answerMatch(id, ids, yes, old = null) {
+  const a = getActivity(id); if (!a) return null;
+  const was = { linked: a.linked || [], notLinked: a.notLinked || [] };
+  const next = old || {
+    linked: [...was.linked.filter((x) => !ids.includes(x)), ...(yes ? ids : [])],
+    notLinked: [...was.notLinked.filter((x) => !ids.includes(x)), ...(yes ? [] : ids)]
+  };
+  Object.assign(a, next);
+  touchRide(a);
+  return was;
 }
 export function getActivity(id) { return state.activities.find((a) => a.id === id); }
 export function getActivitiesForRoute(routeId, reverse) {

@@ -67,6 +67,7 @@ export function checkbox(labelText, checked, onChange) {
 // click for the first order, again to reverse. Rows with nothing to sort on
 // (null) always go last. `sort` = { by, desc } is where it starts; null keeps
 // the rows as given. onSort(sort) lets the caller remember the choice.
+// `page` rows show at first, with a button for more.
 export function sortRows(cols, rows, sort) {
   const c = sort && cols.find((x) => x.id === sort.by && x.sort);
   if (!c) return rows;
@@ -77,7 +78,7 @@ export function sortRows(cols, rows, sort) {
     return (typeof a === 'string' ? words.compare(a, b) : a - b) * (sort.desc ? -1 : 1);
   }).map(([, r]) => r);
 }
-export function table(cols, rows, { empty, sort = null, onSort } = {}) {
+export function table(cols, rows, { empty, sort = null, onSort, page = Infinity } = {}) {
   if (!rows.length) return div({ class: 'empty' }, empty ?? t('Nothing here yet.'));
   const cls = (c) => (c.align === 'right' ? 'num' : null);
   const heads = cols.map((c) => {
@@ -96,13 +97,17 @@ export function table(cols, rows, { empty, sort = null, onSort } = {}) {
       heads[i].setAttribute('aria-sort', on ? (sort.desc ? 'descending' : 'ascending') : 'none');
       heads[i].querySelector('.sort-arrow').textContent = on ? (sort.desc ? '▼' : '▲') : '';
     });
-    body.replaceChildren(...sortRows(cols, rows, sort).map((r) => el('tr', { class: r._rowClass || null },
+    body.replaceChildren(...sortRows(cols, rows, sort).slice(0, page).map((r) => el('tr', { class: r._rowClass || null },
       cols.map((c) => el('td', { class: cls(c), 'data-label': c.label || null }, c.cell(r))))));
   };
   fill();
+  const more = rows.length > page ? btn(t('Show more ({n} left)', { n: rows.length - page }), () => {
+    page += 100; fill();
+    if (page >= rows.length) more.remove(); else more.textContent = t('Show more ({n} left)', { n: rows.length - page });
+  }, 'btn ghost table-more') : null;
   return div({ class: 'table-wrap' }, [
-    el('table', { class: 'data-table' }, [el('thead', {}, [el('tr', {}, heads)]), body])
-  ]);
+    el('table', { class: 'data-table' }, [el('thead', {}, [el('tr', {}, heads)]), body]), more
+  ].filter(Boolean));
 }
 
 // A list of named actions that slides up. items: [{ label, hint, onClick, danger }].
@@ -142,7 +147,7 @@ export function tiles(options, value, onChange, { max = 0 } = {}) {
 export function screen(title, ctx, bodyChildren, { backTo = 'menu' } = {}) {
   const root = div({ class: 'screen' });
   const bar = div({ class: 'topbar' }, [
-    backTo ? btn(t('‹ Back'), () => ctx.router.go(backTo), 'btn ghost') : null,
+    backTo ? btn(t('‹ Back'), () => ctx.router.back(backTo), 'btn ghost back') : null,
     h(1, title, { class: 'screen-title' }),
     // house standard: the signed-in Google picture on every screen's title bar (font.js <app-account>)
     document.createElement('app-account')

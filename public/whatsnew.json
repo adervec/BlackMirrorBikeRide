@@ -1,80 +1,85 @@
 [
- {
-  "date": "2026-12-26",
-  "items": [
-   "Every world has been repainted in the style of a French travel poster from the 1890s: ink outlines, brushwork, layered clouds, a sun that throws long shadows, and proper roads with cracks, patches and edge lines.",
-   "The country is fuller. Trees stand in groups, towns have real street fronts, fields are planted, and grass, flowers, stones and fallen leaves line the road.",
-   "Riders and bikes have been redrawn, with feet on the pedals and hands on the bars. The Garage has two new bikes, an 1890s safety bicycle and a penny-farthing, and an 1890s outfit with a straw boater. Your own rider keeps the clothes you chose.",
-   "If the picture starts to stutter, the app lowers the sharpness a little by itself. The lowest detail level draws much less, for phones.",
-   "Fourteen camera views, among them a drone, a helicopter, roadside and close-ups. Press 0 for cinematic, which cuts between them like a race on television. Drag the picture to look around. Look left and Look right used to be swapped; that is fixed.",
-   "The map has five styles: plain, painted, from above, by steepness and by road surface. It marks every kilometre or mile, shows the climbs, and can follow you close up. Tap it to make it large.",
-   "The hills of the lap run along the bottom of the ride, coloured by steepness, with what is left of the climb you are on.",
-   "Ride one climb on its own, at 50, 75, 100 or 125% of its height. It is under More on any course with a climb.",
-   "Practice rides draw you as an unfinished sketch, so you can see at once that the ride is not saved."
-  ]
- },
- {
-  "date": "2026-12-25",
-  "items": [
-   "Fixed: the Mojave courses were mostly black at the higher graphics levels.",
-   "The main screen now starts with today and this week: time, distance, ideal distance, energy and a bar for each day. Tap either to see the rides or step back in time. You can set a weekly target.",
-   "Settings are sorted into groups with a search. The ride screen has a live preview: drag the stats around, resize them, add trend lines, or pick a ready-made layout. Anything you changed is marked and can be put back.",
-   "Choose a coach: seven characters who speak or write during a ride, from Neutral to the Drill Sergeant. You decide how much they say.",
-   "The bar under the map names the course and shows how much is behind you. Tap it to count by distance, climbing or effort.",
-   "New Devices screen: connect a bike or trainer, a power meter, a cadence sensor and a heart rate strap or watch, all at once. It names what gives each number and remembers your devices. A device that drops out in mid ride is taken back by itself, and browsers that allow it connect to your bike when the app opens.",
-   "Rides on the simulator are now practice. They are marked on screen, never saved, and never count as a best time. Old ones moved out of History; you can bring them back for 30 days.",
-   "Every ride now shows its ideal distance: how far the same watts would take you on a freshly waxed aero bike, on a flat smooth road with no wind.",
-   "Your weight can follow your scale. Tick This is me under Garage & Rider, on the Player tab.",
-   "Every ride is now kept. Before, only the newest 200 fitted, and a long history could fill the space. Your existing rides move over by themselves.",
-   "Sync now carries every change between your devices: edited bikes and riders, imported workouts, settings and deletions. It waits while you ride. Deleting a ride, route or workout offers Undo.",
-   "The ground no longer hangs in the sky on bends and climbs, trees and buildings are properly lit, and hills fade into the sky without a white stripe.",
-   "Rides keep lapping until you press Finish. You see the lap number and lap time, get a message at each lap line, and a lap table afterwards. You can still set a number of laps, in Settings or under More on a route.",
-   "Every course is now a loop, an out and back, or one way. The 19 circuits have been redrawn so the end really meets the start, so their old best times stay in History but are not compared with the new course.",
-   "On rides of several laps, older versions saved only the distance of the last one. Those rides are repaired where the recording shows each lap.",
-   "New ride buttons: Stop, U-turn and Ghosts. In Settings you can have the bike brake when you stop pedalling. Press L to mark a lap yourself.",
-   "Chase up to three ghosts: previous lap, best today, best in 90 days, this year, all time, your last ride, a typical lap, any ride you pick, or a pace you set.",
-   "The rider's legs stop when yours do, \"bear right\" only appears for real bends, and the course stands out clearly on the map.",
-   "The sensor panel says what is connected. Your garage tyres now count, so speeds may change slightly.",
-   "The route and history tables can be sorted, and on a phone each route is a tile with its buttons in reach. Text on tiles and over the ride is easier to read."
-  ]
- },
- {
-  "date": "2026-11-15",
-  "items": [
-   "The app now speaks 16 more languages: French, Spanish, Portuguese, Italian, Croatian, German, Chinese, Ukrainian, Esperanto, Swahili, Hindi, Bengali, Indonesian, Urdu, Farsi and Arabic. Pick one under the font picker in Settings. They are machine translated from English and have not been checked by a person.",
-   "Dates and numbers now follow your language and region."
-  ]
- },
- {
-  "date": "2026-11-14",
-  "items": [
-   "New colour themes, the same 15 as the other apps from this maker (Settings > Appearance). System, the default, follows your device's light or dark mode. If you had picked a theme before, you get the closest new one.",
-   "AI ride reviews: connect a cowork folder from History and an AI coach grades each ride A–F, with strengths, fixes and what to ride next. You review each grade before it's kept. It sits beside the app's own numbers, and you can undo it."
-  ]
- },
- {
-  "date": "2026-11-13",
-  "items": [
-   "While Google Drive sync is on, your Google picture now sits at the top of the app on every screen, so you can always see which account is syncing. Tap it to open the sync settings."
-  ]
- },
- {
-  "date": "2026-11-10",
-  "items": [
-   "Coach replies now wait for your review before they replace the current advice, and you can undo them.",
-   "Settings has a button that erases all of this app's data on this device. Your Google Drive copy is not touched.",
-   "The app starts in a light or dark theme to match your device, until you pick one.",
-   "Atkinson Hyperlegible is now the default font, and you can change it in Settings."
-  ]
- },
- {
-  "date": "2026-11-09",
-  "items": [
-   "Structured workouts: built-in sessions, .zwo import, an FTP ramp test and a 20-minute test.",
-   "Smart trainers are controlled directly: ERG mode follows workout targets, and Sim mode feels the gradient.",
-   "Power zones, categorised climbs with a live climb readout, auto-pause, and recovery of rides cut short by a crash.",
-   "Export any ride as a TCX file for Strava or Garmin.",
-   "Ride sounds, plus rain, snow, fog and night-ride skies."
-  ]
- }
+  {
+    "date": "2026-12-26",
+    "items": [
+      "The AI coach now works through your own cloud and the AI runner on your computer, on the phone too. The old folder method is gone. Open History and press Use my cloud once.",
+      "Rides are matched with what your watch or Strava recorded, even when one recording holds several rides. You can link or unlink any of them, and nothing is counted twice.",
+      "The AI can write one title and description for everything you rode in one go, ready to copy into Strava. Several rides can also be saved as one TCX file, breaks included.",
+      "The back button and back gesture now go back one screen, and in the middle of a ride they ask first. Reloading keeps you on the same screen.",
+      "Press ? for a list of keys. The home-screen icon has shortcuts for riding again, routes, workouts and history.",
+      "Every world has been repainted in the style of a French travel poster from the 1890s: ink outlines, brushwork, layered clouds, a sun that throws long shadows, and proper roads with cracks, patches and edge lines.",
+      "The country is fuller. Trees stand in groups, towns have real street fronts, fields are planted, and grass, flowers, stones and fallen leaves line the road.",
+      "Riders and bikes have been redrawn, with feet on the pedals and hands on the bars. The Garage has two new bikes, an 1890s safety bicycle and a penny-farthing, and an 1890s outfit with a straw boater. Your own rider keeps the clothes you chose.",
+      "If the picture starts to stutter, the app lowers the sharpness a little by itself. The lowest detail level draws much less, for phones.",
+      "Fourteen camera views, among them a drone, a helicopter, roadside and close-ups. Press 0 for cinematic, which cuts between them like a race on television. Drag the picture to look around. Look left and Look right used to be swapped; that is fixed.",
+      "The map has five styles: plain, painted, from above, by steepness and by road surface. It marks every kilometre or mile, shows the climbs, and can follow you close up. Tap it to make it large.",
+      "The hills of the lap run along the bottom of the ride, coloured by steepness, with what is left of the climb you are on.",
+      "Ride one climb on its own, at 50, 75, 100 or 125% of its height. It is under More on any course with a climb.",
+      "Practice rides draw you as an unfinished sketch, so you can see at once that the ride is not saved."
+    ]
+  },
+  {
+    "date": "2026-12-25",
+    "items": [
+      "Fixed: the Mojave courses were mostly black at the higher graphics levels.",
+      "The main screen now starts with today and this week: time, distance, ideal distance, energy and a bar for each day. Tap either to see the rides or step back in time. You can set a weekly target.",
+      "Settings are sorted into groups with a search. The ride screen has a live preview: drag the stats around, resize them, add trend lines, or pick a ready-made layout. Anything you changed is marked and can be put back.",
+      "Choose a coach: seven characters who speak or write during a ride, from Neutral to the Drill Sergeant. You decide how much they say.",
+      "The bar under the map names the course and shows how much is behind you. Tap it to count by distance, climbing or effort.",
+      "New Devices screen: connect a bike or trainer, a power meter, a cadence sensor and a heart rate strap or watch, all at once. It names what gives each number and remembers your devices. A device that drops out in mid ride is taken back by itself, and browsers that allow it connect to your bike when the app opens.",
+      "Rides on the simulator are now practice. They are marked on screen, never saved, and never count as a best time. Old ones moved out of History; you can bring them back for 30 days.",
+      "Every ride now shows its ideal distance: how far the same watts would take you on a freshly waxed aero bike, on a flat smooth road with no wind.",
+      "Your weight can follow your scale. Tick This is me under Garage & Rider, on the Player tab.",
+      "Every ride is now kept. Before, only the newest 200 fitted, and a long history could fill the space. Your existing rides move over by themselves.",
+      "Sync now carries every change between your devices: edited bikes and riders, imported workouts, settings and deletions. It waits while you ride. Deleting a ride, route or workout offers Undo.",
+      "The ground no longer hangs in the sky on bends and climbs, trees and buildings are properly lit, and hills fade into the sky without a white stripe.",
+      "Rides keep lapping until you press Finish. You see the lap number and lap time, get a message at each lap line, and a lap table afterwards. You can still set a number of laps, in Settings or under More on a route.",
+      "Every course is now a loop, an out and back, or one way. The 19 circuits have been redrawn so the end really meets the start, so their old best times stay in History but are not compared with the new course.",
+      "On rides of several laps, older versions saved only the distance of the last one. Those rides are repaired where the recording shows each lap.",
+      "New ride buttons: Stop, U-turn and Ghosts. In Settings you can have the bike brake when you stop pedalling. Press L to mark a lap yourself.",
+      "Chase up to three ghosts: previous lap, best today, best in 90 days, this year, all time, your last ride, a typical lap, any ride you pick, or a pace you set.",
+      "The rider's legs stop when yours do, \"bear right\" only appears for real bends, and the course stands out clearly on the map.",
+      "The sensor panel says what is connected. Your garage tyres now count, so speeds may change slightly.",
+      "The route and history tables can be sorted, and on a phone each route is a tile with its buttons in reach. Text on tiles and over the ride is easier to read."
+    ]
+  },
+  {
+    "date": "2026-11-15",
+    "items": [
+      "The app now speaks 16 more languages: French, Spanish, Portuguese, Italian, Croatian, German, Chinese, Ukrainian, Esperanto, Swahili, Hindi, Bengali, Indonesian, Urdu, Farsi and Arabic. Pick one under the font picker in Settings. They are machine translated from English and have not been checked by a person.",
+      "Dates and numbers now follow your language and region."
+    ]
+  },
+  {
+    "date": "2026-11-14",
+    "items": [
+      "New colour themes, the same 15 as the other apps from this maker (Settings > Appearance). System, the default, follows your device's light or dark mode. If you had picked a theme before, you get the closest new one.",
+      "AI ride reviews: connect a cowork folder from History and an AI coach grades each ride A–F, with strengths, fixes and what to ride next. You review each grade before it's kept. It sits beside the app's own numbers, and you can undo it."
+    ]
+  },
+  {
+    "date": "2026-11-13",
+    "items": [
+      "While Google Drive sync is on, your Google picture now sits at the top of the app on every screen, so you can always see which account is syncing. Tap it to open the sync settings."
+    ]
+  },
+  {
+    "date": "2026-11-10",
+    "items": [
+      "Coach replies now wait for your review before they replace the current advice, and you can undo them.",
+      "Settings has a button that erases all of this app's data on this device. Your Google Drive copy is not touched.",
+      "The app starts in a light or dark theme to match your device, until you pick one.",
+      "Atkinson Hyperlegible is now the default font, and you can change it in Settings."
+    ]
+  },
+  {
+    "date": "2026-11-09",
+    "items": [
+      "Structured workouts: built-in sessions, .zwo import, an FTP ramp test and a 20-minute test.",
+      "Smart trainers are controlled directly: ERG mode follows workout targets, and Sim mode feels the gradient.",
+      "Power zones, categorised climbs with a live climb readout, auto-pause, and recovery of rides cut short by a crash.",
+      "Export any ride as a TCX file for Strava or Garmin.",
+      "Ride sounds, plus rain, snow, fog and night-ride skies."
+    ]
+  }
 ]

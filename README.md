@@ -108,16 +108,17 @@ single glyph by `node tools/make-icons.mjs` — no image files to hand-edit.
 - Turn on the **player ghost** (Settings, Ghosts and replays, on by default): your all-time
   PB rides alongside you as a **ghost icon on the overhead map only**, with a live
   **time-behind / time-ahead** readout. Never a second rider in the 3D world.
-- **Coach & briefs (cowork folder).** History → Coach connects a local folder through the
-  maker's shared cowork panel. The app writes `cowork.json` (house protocol v1), a
-  **precomputed brief** (`BRIEF.md` + `brief.json`: today / 7 / 28-day totals with the previous
-  week for trend, last ride, per-day and per-week tables, consistency, routes & PBs, workouts
-  & zone split, FTP, data gaps, possible data errors) so a daily or weekly brief reads one
-  page instead of re-deriving it, plus `coach/request.json` with the last 40 rides in full
-  (source, workout, NP, max, HR, kJ, TSS, zones). The folder is rewritten **after every ride,
-  on launch and when History opens** — no Sync button needed once the browser keeps the
-  folder permission. An agent (CoworkSyncHub, Claude Desktop, a person) answers in
-  `coach/reply.json`, shown under the panel. Nothing leaves the machine.
+- **AI coach (cowork).** History, AI coach: the shared house panel (`cowork.js`) keeps request files
+  in the reader's own cloud, and the reader's AI runner answers them there (`src/cloud/cowork.js`,
+  `src/cloud/brief.js`). Three channels: `coach` (advice from the last 40 rides), `ride-review` (a
+  grade for each new ride, asked for after every ride) and `strava-notes` (a title and text for a
+  Strava activity). Replies are checked, reviewed before they are applied, and can be undone. A
+  precomputed `BRIEF.md` / `brief.json` goes along for a daily or weekly brief.
+- **Garmin and Strava.** The runner's `shared-activities.json` is matched with the rides here by time
+  (`src/game/matching.js`): several rides in one recording, one ride split over two, clocks a few
+  minutes apart. Doubtful matches are asked about; nothing is counted twice.
+- **Addresses and keys.** Every screen has an address (`src/ui/router.js`), back asks before it leaves
+  a ride, and `?` lists the keys (`src/ui/keys.js`).
 
 ## Tests
 
@@ -125,7 +126,10 @@ single glyph by `node tools/make-icons.mjs` — no image files to hand-edit.
 node scripts/selftest.mjs    # physics, units, route geometry, activity/PB math
 node scripts/sessiontest.mjs # Session ride-recording / preview / replay / ghost (headless)
 node scripts/trainingtest.mjs # .zwo parsing, ERG targets, FTP estimates, zones, climbs, TCX, FTMS encoding
-node scripts/brieftest.mjs   # cowork brief digest (totals, trend, PBs, gaps, anomalies) + folder file set
+node scripts/brieftest.mjs   # cowork brief digest (totals, trend, PBs, gaps, anomalies) + the files of each channel
+node scripts/matchtest.mjs   # rides matched to Garmin and Strava activities
+node scripts/yearstest.mjs   # five years of rides stay quick
+node scripts/routertest.mjs  # addresses and the back button
 node scripts/erasetest.mjs   # "Erase all data" removes only this app's keys (the origin is shared)
 node scripts/i18ntest.mjs    # all 16 languages cover every English string, placeholders intact
 node scripts/gpxtest.mjs     # GPX parsing / downsampling / gradient clamping / landmarks

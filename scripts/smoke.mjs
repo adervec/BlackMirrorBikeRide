@@ -18,7 +18,7 @@ global.requestAnimationFrame = () => 0;
 global.cancelAnimationFrame = () => {};
 
 let fails = 0;
-const ctx = { router: { go: () => {} }, params: {}, onCleanup: () => {} };
+const ctx = { router: { go: () => {}, back: () => {} }, params: {}, onCleanup: () => {}, onBack: () => {} };
 
 const screens = [
   ['menuScreen', 'renderMenu'],

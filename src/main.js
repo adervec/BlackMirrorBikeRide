@@ -1,15 +1,16 @@
 import './style.css';
-import { Router } from './ui/router.js';
+import { Router, fromHash } from './ui/router.js';
+import { houseKeys } from './ui/keys.js';
 import { migrateTheme } from './ui/themes.js';
 import { toast } from './ui/dom.js';
-import { getState, getActivity, save, mergeBundledRoutes, addActivity, openRides } from './state.js';
+import { getState, getRoute, getActivity, save, mergeBundledRoutes, addActivity, openRides } from './state.js';
 import { openRideStore } from './rideStore.js';
 import { loadBundledRoutes } from './routes/bundled.js';
 import * as state from './state.js';
 import { sensors } from './sensors/sensorManager.js';
 import { renderDevices } from './ui/devices.js';
 import * as sync from './cloud/sync.js';
-import { pushCoworkFolder } from './cloud/coworkFolder.js';
+import { startCowork } from './cloud/cowork.js';
 import { createActivity } from './game/activity.js';
 import { formatTime } from './game/units.js';
 import { renderMenu } from './ui/menuScreen.js';
@@ -44,7 +45,12 @@ router
 
 const ridesOpen = openRides(openRideStore());
 await Promise.all([i18nReady(), Promise.race([ridesOpen, new Promise((r) => setTimeout(r, 1500))])]); // rides first, but never hang on them; and draw the first screen in the reader's language
-router.go('menu');
+{ // the address says where to start: a reload, a link or a home-screen shortcut
+  const { name, params } = fromHash(location.hash), last = getState().activities.find((a) => getRoute(a.routeId));
+  if (name === 'again' && last) { router.go('menu'); router.go('ride', { routeId: last.routeId, reverse: last.reverse }); }
+  else router.go(router.routes[name] && name !== 'ride' ? name : 'menu', params);
+}
+houseKeys(router);
 
 // A ride snapshot left behind means the last session never got to finish
 // (crash, killed tab, dead battery). Land it in History rather than lose it.
@@ -59,7 +65,7 @@ try {
       act.date = new Date(snap.savedAt || Date.now()).toISOString();
       await addActivity(act);
       toast(t('Recovered an unfinished ride on {route} ({time}) into History.', { route: snap.routeName, time: formatTime(snap.summary?.time || 0) }));
-      router.go('menu');
+      if (router.current === 'menu') router.go('menu');
     }
     localStorage.removeItem(AUTOSAVE_KEY);
   }
@@ -75,6 +81,7 @@ loadBundledRoutes().then((routes) => {
 // only shows things is drawn again when something new arrived.
 const refresh = () => { if (['menu', 'routes', 'history'].includes(router.current)) router.go(router.current, router.params); };
 addEventListener('bmbr-pulled', () => { refresh(); state.fillIdeal(); });
+addEventListener('bmbr-cowork', () => { if (router.current === 'history') refresh(); });
 ridesOpen.then((ok) => {
   if (!ok) toast(t('Your ride database could not be opened. New rides are still saved, but older ones may be missing until you reload.'), 12000);
   else {
@@ -83,7 +90,7 @@ ridesOpen.then((ok) => {
     refresh(); sync.startAutoSync();
     setTimeout(async () => { if (await state.fillIdeal() && router.current === 'history') refresh(); }, 1500);
   }
-  pushCoworkFolder(); // the cowork folder (if one was ever connected) reflects today's state
+  if (navigator.onLine !== false) startCowork(); // its schedule runs while the app is open
 });
 
 // Service worker: makes the app installable and usable offline. Production only,

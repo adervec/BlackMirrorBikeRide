@@ -7,7 +7,28 @@ import { distanceAtTime } from './activity.js';
 
 const iso = (ms) => new Date(ms).toISOString();
 
-export function activityToTcx(activity, profile = null) {
+// One ride, or several from one outing with the breaks between them kept: a list
+// of { ride, profile }, oldest first.
+export const activityToTcx = (ride, profile = null) => ridesToTcx([{ ride, profile }]);
+export function ridesToTcx(list) {
+  let before = 0;
+  const parts = list.map(({ ride, profile }) => { const x = lapsOf(ride, profile, before); before += ride.distanceM || 0; return x; });
+  const names = [...new Set(list.map(({ ride: a }) => `${a.routeName || 'Ride'}${a.reverse ? ' (reverse)' : ''}`))].join(', ');
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2" xmlns:ns3="http://www.garmin.com/xmlschemas/ActivityExtension/v2">
+  <Activities>
+    <Activity Sport="Biking">
+      <Id>${parts[0].start}</Id>
+${parts.map((p) => p.laps).join('\n')}
+      <Notes>${escapeXml(names)}, Black Mirror Bike Ride</Notes>
+    </Activity>
+  </Activities>
+</TrainingCenterDatabase>
+`;
+}
+
+// before: metres ridden earlier in the same file, since its distance only grows.
+function lapsOf(activity, profile, before) {
   const endMs = Date.parse(activity.date) || Date.now();
   const startMs = endMs - (activity.durationS || 0) * 1000;
   const S = activity.samples || [];
@@ -18,7 +39,7 @@ export function activityToTcx(activity, profile = null) {
     return `      <Trackpoint>
         <Time>${iso(startMs + x.t * 1000)}</Time>${alt != null ? `
         <AltitudeMeters>${alt.toFixed(1)}</AltitudeMeters>` : ''}
-        <DistanceMeters>${(x.d || 0).toFixed(1)}</DistanceMeters>${x.hr != null ? `
+        <DistanceMeters>${(before + (x.d || 0)).toFixed(1)}</DistanceMeters>${x.hr != null ? `
         <HeartRateBpm><Value>${Math.round(x.hr)}</Value></HeartRateBpm>` : ''}${x.c != null ? `
         <Cadence>${Math.round(x.c)}</Cadence>` : ''}
         <Extensions><ns3:TPX><ns3:Speed>${(x.s || 0).toFixed(2)}</ns3:Speed><ns3:Watts>${Math.round(x.p || 0)}</ns3:Watts></ns3:TPX></Extensions>
@@ -48,17 +69,7 @@ ${pts.map(tp).join('\n')}
       </Lap>`;
   };
 
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2" xmlns:ns3="http://www.garmin.com/xmlschemas/ActivityExtension/v2">
-  <Activities>
-    <Activity Sport="Biking">
-      <Id>${iso(startMs)}</Id>
-${marks.slice(1).map((t1, i) => lap(marks[i], t1, i === marks.length - 2)).join('\n')}
-      <Notes>${escapeXml(activity.routeName || 'Ride')}${activity.reverse ? ' (reverse)' : ''}, Black Mirror Bike Ride</Notes>
-    </Activity>
-  </Activities>
-</TrainingCenterDatabase>
-`;
+  return { start: iso(startMs), laps: marks.slice(1).map((t1, i) => lap(marks[i], t1, i === marks.length - 2)).join('\n') };
 }
 
 function escapeXml(s) {

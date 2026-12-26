@@ -1,6 +1,7 @@
 // Day and week totals, and how much of a course is done. Run: node scripts/summarytest.mjs
 process.env.TZ = 'Europe/Zagreb'; // clocks change on 2026-10-25
-const { startOf, endOf, ridesIn, totals, weekOf, effortWord, parseOutdoor } = await import('../src/game/summary.js');
+const { startOf, endOf, ridesIn, totals, weekOf, effortWord } = await import('../src/game/summary.js');
+const { parseFeed } = await import('../src/game/matching.js');
 const { lapPlan } = await import('../src/game/effort.js');
 const { sampleRoutes } = await import('../src/routes/sampleRoutes.js');
 const { buildProfile } = await import('../src/routes/virtualRoute.js');
@@ -19,7 +20,8 @@ assert(day.rides === 2 && day.time === 5400 && day.ideal === 46800, 'today: from
 assert(week.rides === 3 && week.daysRidden === 2 && week.days[2].rides === 2 && week.days[0].time === 2700, 'this week, day by day');
 assert(week.before.rides === 1 && week.before.time === 2400, 'last week counts only up to the same day and time, also when the clocks change');
 assert(effortWord(day.hard) === 'very hard' && effortWord(totals([ride('2026-10-28T17:00:00', 60, { normPower: 100 })], 200).hard) === 'easy' && totals([], 200).hard === null, 'how hard it was, against your FTP');
-const out = parseOutdoor({ activities: [{ kind: 'ride', type: 'road_biking', start: '2026-10-27T08:00:00+01:00', km: 42, minutes: 90 }, { kind: 'ride', type: 'VirtualRide', start: '2026-10-27T08:00:00Z', km: 20 }, { kind: 'run', start: '2026-10-27T08:00:00Z', km: 5 }, { kind: 'ride', start: 'x', km: 5 }, null] });
+const parseOutdoor = (j) => parseFeed(j).filter((x) => x.out);
+const out = parseOutdoor({ activities: [{ ids: ['garmin:1'], kind: 'ride', type: 'road_biking', start: '2026-10-27T08:00:00+01:00', km: 42, minutes: 90 }, { ids: ['strava:2'], minutes: 40, kind: 'ride', type: 'VirtualRide', start: '2026-10-27T08:00:00Z', km: 20 }, { kind: 'run', start: '2026-10-27T08:00:00Z', km: 5 }, { kind: 'ride', start: 'x', km: 5 }, null] });
 assert(out.length === 1 && out[0].km === 42 && parseOutdoor(null).length === 0, 'outdoor rides only, never the indoor ones Strava also has');
 
 // ---- how much of the course is done ----

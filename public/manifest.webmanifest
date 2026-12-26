@@ -1,7 +1,7 @@
 {
   "name": "Black Mirror Bike Ride",
   "short_name": "Bike Ride",
-  "description": "A homebrew alternative to Zwift — BLE-powered indoor cycling sim with virtual and GPX-imported real-world routes. Runs entirely in your browser; your rides stay on your device.",
+  "description": "Indoor cycling in painted worlds, driven by your own bike over Bluetooth. Runs in your browser; your rides stay on your device and in your own cloud.",
   "start_url": "./",
   "scope": "./",
   "id": "./",
@@ -9,6 +9,12 @@
   "orientation": "any",
   "background_color": "#0b0d14",
   "theme_color": "#0b0d14",
+  "shortcuts": [
+    { "name": "Ride again", "url": "./#/again", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "Pick a route", "url": "./#/routes", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "Workouts", "url": "./#/workouts", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "History", "url": "./#/history", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] }
+  ],
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
