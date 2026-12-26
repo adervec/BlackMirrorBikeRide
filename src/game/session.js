@@ -24,6 +24,7 @@ import { createPhysics, computeCdA, totalMass } from '../physics/engine.js';
 import { computeBikeSpec } from '../profile/garage.js';
 import { createActivity, distanceAtTime, timeAtDistance, sampleAtTime, bestLap, lapSamples, lapsOf, uid } from './activity.js';
 import { nextBend } from './bends.js';
+import { Field, makeRiders, pacerField } from './field.js';
 import { idealMeter } from './ideal.js';
 import { lapPlan } from './effort.js';
 import { stepAt, targetWatts, zoneOf, ZONES, estimateFtp } from './workouts.js';
@@ -50,7 +51,7 @@ export class Session {
       route, reverse, player, bike, rider, decals = [], skyboxDef = null,
       sensors, world, minimap, hud, settings,
       mode = 'ride', replayActivity = null, ghosts = [], ghostKinds = [],
-      workout = null, ftp = null,
+      workout = null, ftp = null, race = null,
       laps = 0, onEnd, onFrame, onRecord, onCue, onAutosave, onEndOfRoad
     } = opts;
 
@@ -109,11 +110,35 @@ export class Session {
       airDensity: this.airDensity,
       drivetrainEfficiency: bikeSpec.drivetrainEfficiency
     });
+    this._cda = this.physics.config.cda;
 
     this._buildProfile();
     this._resetState();
     this.world.setHideAvatar(this.mode === 'preview');
+    this.race = mode === 'ride' ? race : null; // { kind, size, who, laps, draft, seed }
+    if (this.race) this._startRace();
   }
+
+  // ---- computer riders (field.js) ----
+  _course() { return { profile: this.profile, type: this.type, total: this.total, lapLen: this.lapLen, airDensity: this.airDensity }; }
+  _startRace() {
+    const { kind, size, who, laps, draft, seed } = this.race, p = this.player;
+    this.targetLaps = this.type === 'oneway' ? 1 : Math.max(1, laps || 1);
+    this.field = new Field({ kind, course: this._course(), laps: this.targetLaps, draft, seed, riders: makeRiders({ seed, size, who, me: { age: p.age, sex: p.sex, w20: this.ftp / 0.95 / p.weightKg } }) });
+    this.countdown = 5; this._count = 6;
+  }
+  // A pacer to ride with, or none. Not in a race.
+  setPacer(wkg) {
+    if (this.race || this.mode !== 'ride') return;
+    this.field = wkg ? pacerField({ wkg, player: this.player, course: this._course() }) : null;
+    this.rejoin();
+  }
+  // Time spent beside the pacer, and one word from the coach when you drift off.
+  _ridePacer(dt) {
+    const x = this.field.riders[0], gap = this.field.gap(this.pos, this.dir), s = gap == null ? null : gap / Math.max(3, x.v);
+    if (s != null && Math.abs(s) < 3) { x.with += dt; x.told = false; } else if (s > 8 && !x.told && x.with > 20) { x.told = true; this.onCue('drift', x.name); }
+  }
+  rejoin() { if (this.field && !this.race) this.field.rejoin(this.pos, this.dir, this.speed); }
 
   _buildProfile() {
     this.profile = buildProfile(this.route, { reverse: this.reverse });
@@ -183,6 +208,7 @@ export class Session {
   // A real bike was connected during practice: a new ride, from zero.
   restart() {
     this._resetState();
+    if (this.race) this._startRace(); else this.rejoin();
     this.practice = false; this.source = null; this.rideId = uid(); this._recorded = false;
     this.autoPaused = false; this.resume();
   }
@@ -208,7 +234,7 @@ export class Session {
   // Stop pedalling on a real trainer and the clock stops with you; pedal and it
   // resumes. Never for the simulator (its power starts at zero on purpose).
   _autoPause(dt) {
-    if (!this.settings.autoPause || this.sensors.simulatorActive || (!this.sensors.powerSource && !this.sensors.lost)) return;
+    if (this.countdown > 0 || !this.settings.autoPause || this.sensors.simulatorActive || (!this.sensors.powerSource && !this.sensors.lost)) return;
     const p = this.sensors.power || 0;
     if (this.autoPaused) {
       if (p > 10) { this.autoPaused = false; this.resume(); this.onCue('resume'); }
@@ -367,7 +393,7 @@ export class Session {
   }
 
   // ---- ride commands ----
-  uTurn() { if (this.mode === 'ride' && !this.finished && !this.atEnd) this.turning = true; }
+  uTurn() { if (this.mode === 'ride' && !this.race && !this.finished && !this.atEnd) this.turning = true; }
   hardStop() { if (this.mode === 'ride' && !this.hold) { this.hold = 'braking'; this._relaxed = false; } }
   go() { this.hold = null; this._coastFor = 0; }
 
@@ -411,6 +437,12 @@ export class Session {
   }
 
   _tickRide(dt) {
+    if (this.countdown > 0) {
+      this.countdown -= dt;
+      const n = Math.ceil(this.countdown);
+      if (n < this._count) { this._count = n; this.onCue('count', n); }
+      return;
+    }
     const power = Math.max(0, this.sensors.power || 0);
     if (this.sensors.simulatorActive) this.practice = true;
     this.source = this.sensors.powerSource || this.source;
@@ -421,6 +453,11 @@ export class Session {
     const crr = Math.max(0.0015, surfaceCrr(st.surfaceId) + this.bikeSpec.crr - REF_TYRE_CRR);
     const brake = this._brakes(dt, st, crr, power);
 
+    if (this.field) {
+      this.field.step(dt, this.distance);
+      if (!this.race) this._ridePacer(dt);
+      if (this.field.draft) this.physics.config.cda = this._cda * this.field.me.draftBy;
+    }
     const res = this.physics.step(this.speed, this.hold ? 0 : power, grade, crr, dt);
     this.speed = Math.max(0, res.v - brake * dt);
     if (this.hold === 'held') this.speed = 0;
@@ -632,6 +669,7 @@ export class Session {
   }
 
   _finalizeRecording() {
+    if (this.race && !this.raceResult) this.raceResult = this._raceResult();
     if (this.mode !== 'ride' || this._recorded || this.practice || this.distance < 30) return;
     this._recorded = true;
     this._sample();
@@ -639,9 +677,23 @@ export class Session {
       id: this.rideId,
       route: this.route, reverse: this.startReverse,
       samples: this.samples, summary: this.summary(), total: this.total, laps: this.laps, marks: this.marks, lapLen: this.lapLen,
-      source: this.source, sources: this.sources, workoutName: this.workout?.name || null, player: this.player
+      source: this.source, sources: this.sources, workoutName: this.workout?.name || null, player: this.player,
+      race: this.raceResult && { kind: this.race.kind, who: this.race.who, size: this.race.size, laps: this.targetLaps, draft: !!this.field.draft, seed: this.race.seed, place: this.raceResult.place, of: this.raceResult.of, beat: this.raceResult.beat }
     });
     this.onRecord(activity);
+  }
+
+  // Only for a race ridden to the line.
+  _raceResult() {
+    if (this.doneLaps() < this.targetLaps) return null;
+    const time = this.laps[this.laps.length - 1].t1;
+    return this.field.result(time, { name: this.player.name, wkg: this.sumPowerTime / this.time / this.player.weightKg });
+  }
+  _others() {
+    if (!this.field) return null;
+    if (this.race) return { race: true, ...this.field.standing(this.distance, this.smoothSpeed) };
+    const x = this.field.riders[0], gap = this.field.gap(this.pos, this.dir);
+    return { together: x.with, name: x.name, wkg: x.wkg, watts: Math.round(x.watts || x.target), gap, seconds: gap == null ? null : gap / Math.max(3, x.v) };
   }
 
   _telemetry() {
@@ -707,6 +759,7 @@ export class Session {
       zoneNum: isPreview ? null : this.zone,
       // extras consumed by the ride screen, not the HUD tiles
       ghosts: this.ghostMarks,
+      others: this._others(),
       stepInfo: si,
       workoutTime: this.workoutTime,
       workoutDone: this.workoutDone,
@@ -730,9 +783,10 @@ export class Session {
   _render(dt) {
     const telem = this._telemetry();
     this.hud.render(telem, this.settings);
-    this.world.update(dt, this.pos, { speed: this.paused ? 0 : this.curSpeed || 0, cadence: this.paused ? 0 : this.curCadence, power: this.curPower, yaw: this.yaw, practice: this.practice,
+    const others = this.field?.onRoad();
+    this.world.update(dt, this.pos, { others, field: this.field?.riders.length, stopped: this.paused || this.countdown > 0, speed: this.paused ? 0 : this.curSpeed || 0, cadence: this.paused ? 0 : this.curCadence, power: this.curPower, yaw: this.yaw, practice: this.practice,
       bend: !!telem.nextTurn, sprint: this.curPower > this.ftp * 1.4, hard: telem.targetPower >= this.ftp }); // for the cinematic camera
-    this.minimap.render(this.pos, this.ghostMarks, this.dir < 0, this.practice);
+    this.minimap.render(this.pos, this.ghostMarks, this.dir < 0, this.practice, others);
     this.onFrame(telem, dt);
   }
 
@@ -752,6 +806,7 @@ export class Session {
       ascent: isReplay ? this.replayActivity.ascentM : this.ascent,
       laps: isReplay ? lapsOf(this.replayActivity) : this.laps,
       marks: isReplay ? this.replayActivity.marks || [] : this.marks,
+      race: this.raceResult || null,
       zoneTime: this.zoneTime,
       ftp: this.ftp,
       workoutName: this.workout?.name || null,

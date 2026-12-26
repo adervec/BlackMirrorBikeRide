@@ -98,6 +98,14 @@ single glyph by `node tools/make-icons.mjs` — no image files to hand-edit.
   puts a headlamp on the bike — see *Rainy Dusk*, *Snowfall*, *Pea-Souper*, *Night Ride*, or
   set them on a custom skybox.
 
+## Races and pacers
+
+- **Race computer riders:** 10 to 100 of them, with a mass start or as a time trial, over laps, a
+  whole course or one climb. Their strength follows published Zwift figures by age and sex
+  (`src/game/field.js`, dated in the file). They use the player's physics and never adapt to you.
+- **Slipstream** exists in races only and can be turned off. Drafted laps are never best times.
+- **Pacers:** seven levels from 1.5 to 4.5 W/kg, or your own, holding their average within 2%.
+
 ## Preview, replay, history & ghosts
 
 - **Preview** a route (button on the route list): scrub/fast-forward through it with **no
@@ -124,6 +132,7 @@ single glyph by `node tools/make-icons.mjs` — no image files to hand-edit.
 
 ```bash
 node scripts/selftest.mjs    # physics, units, route geometry, activity/PB math
+node scripts/fieldtest.mjs   # Computer riders and pacers: strength, races, held watts
 node scripts/sessiontest.mjs # Session ride-recording / preview / replay / ghost (headless)
 node scripts/trainingtest.mjs # .zwo parsing, ERG targets, FTP estimates, zones, climbs, TCX, FTMS encoding
 node scripts/brieftest.mjs   # cowork brief digest (totals, trend, PBs, gaps, anomalies) + the files of each channel

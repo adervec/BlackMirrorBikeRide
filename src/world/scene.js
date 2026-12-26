@@ -9,6 +9,7 @@ import { SURFACES, DEFAULT_SURFACE } from '../physics/surfaces.js';
 import { BIOMES } from '../routes/biomes.js';
 import { SKYBOXES, DEFAULT_SKYBOX } from '../routes/skyboxes.js';
 import { buildAvatar } from './avatar.js';
+import { Peloton } from './peloton.js';
 import { buildArtifacts, buildLandmarks } from './artifacts.js';
 import { CameraRig, MIX, viewsFor } from './cameras.js';
 import { courseType } from '../routes/course.js';
@@ -89,6 +90,7 @@ export class WorldScene {
     this.scene.add(this.avatar.group);
     this.tall = Math.max(1, new THREE.Box3().setFromObject(this.avatar.group).max.y / 1.85);
     this.trail = looseStrokes(); this.avatar.group.add(this.trail);
+    this.others = null;
 
     this._buildSkySpecials(sky);
     this._buildWeather(sky);
@@ -415,6 +417,11 @@ export class WorldScene {
     this.rig.update(this.camera, { pos: st, heading, distance: way * distance, speed: telem.speed || 0, gradient: st.gradient * way, turn: Math.abs(on) < 1 ? (on * way) / 9 : 0, tall: this.tall, hidden: this.forceHideAvatar, landmark,
       bend: telem.bend, hard: telem.hard, sprint: telem.sprint, along: place, ground: this.ground.heightAt, clear: this.props.clear }, dt);
 
+    if (telem.others) {
+      this.others ||= new Peloton(this.scene, { count: Math.max(1, telem.others.length, telem.field || 0), near: this.q.shadows === false ? 2 : 5, shadows: this.q.shadows !== false });
+      this.others.update(telem.others, this.profile, this.camera, telem.stopped ? 0 : dt);
+    }
+
     this.sky.group.position.copy(this.camera.position); this.sky.update(paintTime.value);
     if (this.water) { this.water.position.x = this.camera.position.x; this.water.position.z = this.camera.position.z; }
     for (const m of this.tiles || []) m.visible = m.geometry.boundingSphere.center.distanceTo(this.camera.position) < SEE + m.geometry.boundingSphere.radius;
@@ -461,6 +468,7 @@ export class WorldScene {
   }
 
   dispose(full = true) {
+    this.others?.dispose();
     if (this.scene) {
       this.scene.traverse((o) => {
         if (o.geometry) o.geometry.dispose?.();

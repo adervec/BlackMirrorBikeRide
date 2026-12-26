@@ -22,6 +22,7 @@ import { ghostFromHistory, lapsOf, lapTable, bestLap, lapSamples, GHOST_KINDS } 
 import { paceGhost } from '../game/paceGhost.js';
 import { ghostOptions, ghostLabel } from './ghosts.js';
 import { ridePanel } from './devices.js';
+import { othersBox, pacerSheet, raceResults } from './raceUi.js';
 import { Coach, spokenTime } from '../game/coach.js';
 import { targetWatts } from '../game/workouts.js';
 // Camera labels (world/cameras.js) and zone names (game/workouts.js) are translated where shown:
@@ -63,7 +64,8 @@ export function renderRide(ctx) {
     const lap = chosen && bestLap(lapsOf(chosen), reverse);
     if (lap) addGhost({ kind: 'pick', id: chosen.id, date: chosen.date, time: lap.t1 - lap.t0, lap }, 'pick');
   }
-  const ghostKinds = () => (!s.settings.ghost.enabled && !chosen ? [] : [...(chosen ? ['pick'] : []), ...(s.settings.ghost.enabled ? s.settings.ghost.kinds : [])].slice(0, 3));
+  const race = mode === 'ride' && ctx.params.race || null;
+  const ghostKinds = () => race ? [] : (!s.settings.ghost.enabled && !chosen ? [] : [...(chosen ? ['pick'] : []), ...(s.settings.ghost.enabled ? s.settings.ghost.kinds : [])].slice(0, 3));
 
   const sceneContainer = div({ class: 'scene-container' });
   const hudEl = div({ class: 'hud' });
@@ -106,10 +108,11 @@ export function renderRide(ctx) {
   const lapClimb = route.segments.reduce((m, x) => m + (courseType(route) === 'outback' ? Math.abs(x.gradient || 0) : Math.max(0, (reverse ? -1 : 1) * (x.gradient || 0))) * x.length, 0);
   const title = div({ class: 'ride-title', 'aria-hidden': 'true' }, [el('strong', {}, route.name), reverse ? el('span', {}, t('Reversed')) : null, el('span', {}, t('{dist}, {climb} of climbing', { dist: formatString('distance', lapLength(route), s.settings.units), climb: formatString('altitude', lapClimb, s.settings.units) }))]);
 
-  const devicesHost = div();
+  const devicesHost = div(), others = othersBox({ onRejoin: () => session.rejoin() });
   const topRight = div({ class: 'ride-top-right' }, [
     mapBox,
     courseBar,
+    others.root,
     ghostReadout,
     climbReadout,
     devicesHost
@@ -188,11 +191,12 @@ export function renderRide(ctx) {
       controlsRegion.append(div({ class: 'ride-controls' }, [
         pauseBtn,
         (stopBtn = btn(t('Stop'), () => stopOrGo(), 'btn ghost')),
-        btn(t('U-turn'), () => session.uTurn(), 'btn ghost'),
-        btn(t('Ghosts'), () => toggleGhostPicker(), 'btn ghost'),
+        race ? null : btn(t('U-turn'), () => session.uTurn(), 'btn ghost'),
+        race ? null : btn(t('Ghosts'), () => toggleGhostPicker(), 'btn ghost'),
+        race ? null : btn(t('Pacer'), () => pacerSheet(session.field?.riders[0].wkg, (w) => session.setPacer(w)), 'btn ghost'),
         btn(t('Finish'), () => finish(), 'btn ghost'),
         btn(t('‹ Exit'), () => leaveRide(), 'btn ghost')
-      ]));
+      ].filter(Boolean)));
     }
   }
 
@@ -254,6 +258,7 @@ export function renderRide(ctx) {
     const card = div({ class: 'summary-card' }, [
       h(1, sum.replay ? t('Replay Finished') : practice ? t('Practice finished') : t('Ride complete')),
       coachLine ? div({ class: 'coach-line' }, coachLine) : null,
+      sum.race ? raceResults(sum.race) : race && !sum.replay ? div({ class: 'hint' }, t('You left before the finish, so there is no result.')) : null,
       practice ? div({ class: 'hint' }, t('Practice rides are not saved and do not count for best times.')) : null,
       isPB ? div({ class: 'pb-flash' }, t('★ NEW PERSONAL BEST ★')) : null,
       h(2, sum.routeName), sum.workoutName ? div({}, sum.workoutName) : null,
@@ -283,7 +288,7 @@ export function renderRide(ctx) {
     if (sum.marks?.length) card.append(div({ class: 'summary-sub' }, t('Laps you marked')), lapRows(sum.marks.map((m) => ({ ...m, ok: true })), samples));
     if (sum.laps?.length) card.append(lapRows(sum.laps, samples));
     card.append(div({ class: 'row' }, [
-      !sum.replay ? btn(t('Ride Again'), () => ctx.router.go('ride', { routeId: route.id, reverse, workoutId: workout?.id })) : null,
+      !sum.replay ? btn(race ? t('Race them again') : t('Ride Again'), () => ctx.router.go('ride', { routeId: route.id, reverse, workoutId: workout?.id, race })) : null,
       savedActivityId ? btn('⤓ TCX', () => {
         const a = getActivity(savedActivityId) && { ...getActivity(savedActivityId), samples: session.samples };
         if (a) downloadText(tcxFilename(a), activityToTcx(a, session.profile), 'application/vnd.garmin.tcx+xml');
@@ -294,7 +299,8 @@ export function renderRide(ctx) {
     overlay.append(card);
   }
 
-  function flashBanner(text, ms = 2600) {
+  function flashBanner(text, ms = 2600, big = false) {
+    banner.classList.toggle('big', big);
     banner.textContent = text; banner.style.opacity = '1';
     clearTimeout(flashBanner._t);
     flashBanner._t = setTimeout(() => { banner.style.opacity = '0'; }, ms);
@@ -317,6 +323,8 @@ export function renderRide(ctx) {
         say('top', d == null ? t('Climb done in {time}.', { time }) : d < 0 ? t('Climb done in {time}, {secs} faster than your ghost.', { time, secs }) : t('Climb done in {time}, {secs} slower than your ghost.', { time, secs }));
         break;
       }
+      case 'drift': say('race', t('{name} is getting away. A little more, or press Rejoin.', { name: payload })); break;
+      case 'count': if (payload > 0) flashBanner(num(payload), 1100, true); else { flashBanner(t('Go!'), 1200, true); say('race', ''); } break;
       case 'autoPause': flashBanner(t('Paused. Pedal to carry on.'), 4000); break;
       case 'lap': {
         const n = payload.n, time = spokenTime(payload.time), d = payload.delta == null ? null : Math.round(payload.delta);
@@ -335,6 +343,17 @@ export function renderRide(ctx) {
   const coach = mode === 'ride' ? new Coach(s.settings.coach, { show: flashBanner, duck: (on) => audio?.duck(on), units: s.settings.units }) : null;
   const say = (kind, fact, ms) => { if (!coach?.event(kind, fact, ms) && fact) flashBanner(fact, ms ?? 4000); };
 
+  // Your place, said now and then: each quarter of the race.
+  let calledAt = 0;
+  function callRace(o) {
+    if (!o?.race || session.finished) return;
+    const quarter = Math.floor((session.distance / (session.targetLaps * session.lapLen)) * 4);
+    if (quarter <= calledAt || quarter > 3) return;
+    calledAt = quarter;
+    const place = num(o.place), total = num(o.of);
+    say('race', o.ahead ? t('You are {place} of {total}. {name} is {s} seconds ahead.', { place, total, name: o.ahead.name, s: num(o.ahead.gap) }) : t('You are leading.'));
+  }
+
   // ---------- per-frame UI updates ----------
   const climbLabel = el('span'), climbTime = el('span', { class: 'dim' }), climbDelta = el('span');
   climbReadout.append(climbLabel, ' ', climbTime, ' ', climbDelta);
@@ -352,6 +371,8 @@ export function renderRide(ctx) {
     if (stopBtn) { const label = telem.hold ? t('Go') : t('Stop'); if (stopBtn.textContent !== label) stopBtn.textContent = label; }
 
     const gaps = telem.ghosts.filter((g) => g.delta != null);
+    others.update(telem.others);
+    callRace(telem.others);
     ghostReadout.style.display = gaps.length ? '' : 'none';
     while (ghostReadout.children.length < gaps.length) ghostReadout.append(div({}, [el('span', { class: 'pick-mark' }), el('span'), el('strong')]));
     [...ghostReadout.children].forEach((row, i) => {
@@ -469,7 +490,7 @@ export function renderRide(ctx) {
       sensors, world, minimap, hud, settings: s.settings,
       mode, replayActivity, ghosts, ghostKinds: ghostKinds(),
       laps: ctx.params.laps ?? s.settings.rideLaps, onEndOfRoad: showEndOfRoad,
-      workout, ftp: player.ftpW,
+      workout, ftp: player.ftpW, race,
       onEnd: (sum) => showSummary(sum),
       onFrame,
       onCue,
@@ -479,6 +500,8 @@ export function renderRide(ctx) {
         addActivity(act).then((ok) => { if (ok) autosave(null); sendAfterRide(); });
       }
     });
+    if (window.__bmbr) window.__bmbr.session = session; // for page tests
+    if (ctx.params.pacer) session.setPacer(ctx.params.pacer);
     session.start();
     root.append(title); setTimeout(() => title.remove(), 6500); // only now: building the world takes a moment
     audio?.start();

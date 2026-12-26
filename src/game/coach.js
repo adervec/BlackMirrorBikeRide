@@ -8,7 +8,7 @@ import { formatString } from './units.js';
 
 export const LEVELS = { off: 0, key: 1, normal: 2, chatty: 3 };
 // How much a coach must be allowed to say before an event is worth a line.
-const NEEDS = { start: 1, finish: 1, best: 1, work: 1, easy: 1, lost: 1, back: 1, low: 2, high: 2, half: 2, climb: 2, top: 2, lap: 2, mark: 3 };
+const NEEDS = { start: 1, finish: 1, best: 1, work: 1, easy: 1, lost: 1, back: 1, low: 2, high: 2, half: 2, climb: 2, top: 2, lap: 2, mark: 3, race: 1 };
 
 export const COACHES = [
   { id: 'neutral', rate: 1, pitch: 1, label: () => t('Neutral'), about: () => t('Just the facts'), say: () => ({}) },

@@ -11,9 +11,9 @@ const assert = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${m}`); if (!c) 
 
 const av = buildAvatar({ rider: defaultRider(), bike: defaultBike(), player: defaultPlayer(), decals: [] });
 
-let meshCount = 0;
-av.group.traverse((o) => { if (o.isMesh) meshCount++; });
-assert(meshCount > 60, `avatar is high-detail (${meshCount} meshes)`);
+let meshCount = 0, triangles = 0;
+av.group.traverse((o) => { if (o.isMesh) { meshCount++; triangles += o.geometry.index.count / 3; } });
+assert(triangles > 20000 && meshCount < 45, `avatar is detailed (${triangles} triangles) and drawn in few parts (${meshCount})`);
 
 // head assembly = the group rotated to face +X
 let head = null;
@@ -21,9 +21,10 @@ av.group.traverse((o) => { if (o.isGroup && Math.abs(o.rotation.y - Math.PI / 2)
 assert(!!head, 'head assembly exists and is oriented to face forward');
 
 if (head) {
-  let faceMeshes = 0;
-  head.traverse((o) => { if (o.isMesh) faceMeshes++; });
-  assert(faceMeshes > 15, `face has detailed features (${faceMeshes} sub-meshes: eyes/brows/nose/lips/ears…)`);
+  // The parts are merged, so find the eyes by their colour.
+  const eye = new THREE.Color(defaultRider().face.eyeColor); let n = 0, x = 0;
+  av.group.traverse((o) => { const c = o.isMesh && o.geometry.attributes.color; if (c) for (let i = 0; i < c.count; i++) if (Math.abs(c.getX(i) - eye.r) + Math.abs(c.getY(i) - eye.g) + Math.abs(c.getZ(i) - eye.b) < 1e-4) { n++; x += o.geometry.attributes.position.getX(i); } });
+  assert(n > 20 && x / n > head.position.x + 0.05, `the eyes are on the front of the face (${(x / n - head.position.x).toFixed(2)} m ahead of its middle)`);
   av.group.updateWorldMatrix(true, true);
   const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(head.getWorldQuaternion(new THREE.Quaternion()));
   assert(fwd.x > 0.9, `face points forward (+X): forward.x = ${fwd.x.toFixed(3)} (was sideways before the fix)`);

@@ -48,6 +48,7 @@ export const defaultSettings = () => ({
   hudAuto: { workout: false, climb: false }, // layouts that come and go by themselves; off, since a screen that changes unasked surprises
   autoPair: true,         // look for this computer's devices at launch
   coachNote: '',          // the AI coach's latest advice
+  race: { kind: 'mass', size: 25, who: 'level', laps: 1, draft: true }, // the last choices for a race
   sources: {}             // reading -> slot, where the reader chose one
 });
 
@@ -133,6 +134,7 @@ function load() {
         camera: { ...base.settings.camera, ...(parsed.settings?.camera || {}) },
         map: { ...base.settings.map, ...(parsed.settings?.map || {}) },
         hudAuto: { ...base.settings.hudAuto, ...(parsed.settings?.hudAuto || {}) },
+        race: { ...base.settings.race, ...(parsed.settings?.race || {}) },
         weekTarget: { ...base.settings.weekTarget, ...(parsed.settings?.weekTarget || {}) },
         sync: { ...base.settings.sync, ...(parsed.settings?.sync || {}) }
       }

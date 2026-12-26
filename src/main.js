@@ -109,4 +109,4 @@ sensors.prefer = getState().settings.sources;
 sensors.onRemember = state.rememberDevice;
 if (getState().settings.autoPair) sensors.autoConnect(getState().devices);
 
-window.__bmbr = { router, state, sync }; // sync-recipe.mjs drives the two-device test through this
+window.__bmbr = { router, state, sync, sensors }; // sync-recipe.mjs drives the two-device test through this

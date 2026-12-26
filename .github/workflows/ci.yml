@@ -61,7 +61,7 @@ jobs:
 
       - name: Devices, ideal distance, summaries and the coach
 
-        run: node scripts/devicetest.mjs && node scripts/idealtest.mjs && node scripts/summarytest.mjs && node scripts/matchtest.mjs && node scripts/yearstest.mjs && node scripts/routertest.mjs && node scripts/coachtest.mjs
+        run: node scripts/devicetest.mjs && node scripts/idealtest.mjs && node scripts/summarytest.mjs && node scripts/matchtest.mjs && node scripts/fieldtest.mjs && node scripts/yearstest.mjs && node scripts/routertest.mjs && node scripts/coachtest.mjs
 
       - name: Workouts, zones, climbs, TCX, FTMS
         run: node scripts/trainingtest.mjs

@@ -16,7 +16,7 @@ import { idealDistance } from './ideal.js';
 let _id = 0;
 export const uid = () => `act-${Date.now().toString(36)}-${(_id++).toString(36)}`;
 
-export function createActivity({ route, reverse, samples, summary, total, source = null, workoutName = null, laps = null, marks = null, lapLen = null, id = null, player = null, sources = null }) {
+export function createActivity({ route, reverse, samples, summary, total, source = null, workoutName = null, laps = null, marks = null, lapLen = null, id = null, player = null, sources = null, race = null }) {
   const stats = statsFromSamples(samples);
   const best = bestLap(laps || [], !!reverse);
   return {
@@ -48,11 +48,14 @@ export function createActivity({ route, reverse, samples, summary, total, source
     avgHr: stats.avgHr,
     weightKg: player?.weightKg, heightCm: player?.heightCm, // as on the day, so later weigh-ins never change this ride
     ideal: player ? idealDistance(samples, player) || undefined : undefined,
+    race: race || undefined,            // { place, of, beat, kind, draft, ... } against computer riders
     samples
   };
 }
 // Ridden on the simulator: practice, never a best time or a ghost.
 export const isPractice = (a) => /^Simulator/.test(a?.source || '');
+// Riding in another rider's slipstream is faster, so those laps are never a best time or a ghost.
+export const isDrafted = (a) => !!a?.race?.draft;
 
 // ---- laps -------------------------------------------------------------------
 export function bestLap(laps, reverse) {
@@ -199,7 +202,7 @@ export function sampleAtTime(samples, t) {
 // compare like with like: the same lap length and the same version of the
 // course. Without `lap` ({ len, v }) the newest ride's own kind of lap is used.
 export function pbForRoute(activities, routeId, reverse, lap = null) {
-  const all = (activities || []).filter((a) => a.routeId === routeId && !!a.reverse === !!reverse && a.lapTimeS != null && !isPractice(a));
+  const all = (activities || []).filter((a) => a.routeId === routeId && !!a.reverse === !!reverse && a.lapTimeS != null && !isPractice(a) && !isDrafted(a));
   if (!all.length) return null;
   const kind = lap || lapKind(all.reduce((n, a) => (Date.parse(a.date) > Date.parse(n.date) ? a : n)));
   const cands = all.filter((a) => sameLap(a, kind));
@@ -225,7 +228,7 @@ const localDay = (ms) => { const d = new Date(ms); return new Date(d.getFullYear
 // ride inside 90 days falls back to the all-time best and says so (`kind`).
 export function ghostFromHistory(activities, kind, routeId, reverse, lap, now = Date.now()) {
   const rides = (activities || [])
-    .filter((a) => a.routeId === routeId && sameLap(a, lap) && !isPractice(a))
+    .filter((a) => a.routeId === routeId && sameLap(a, lap) && !isPractice(a) && !isDrafted(a))
     .map((a) => ({ a, at: Date.parse(a.date), best: bestLap(lapsOf(a), reverse) }))
     .filter((r) => r.best);
   if (!rides.length) return null;

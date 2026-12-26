@@ -498,3 +498,11 @@ summary { min-height: 44px; display: list-item; align-content: center; cursor: p
 .key-row { display: flex; gap: 1rem; align-items: baseline; }
 .key-row kbd { min-width: 6.5rem; font: inherit; font-weight: 700; }
 .table-more { margin: 10px; }
+/* ---- races and pacers ---- */
+.others .race-place { font-size: 1.35rem; }
+.others .btn { margin-top: .35rem; width: 100%; }
+.race-setup { margin-bottom: 1rem; }
+.race-setup .field { margin-top: .8rem; }
+.race-setup .pick-tiles { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+.ride-banner.big { font-size: 5rem; font-weight: 800; top: 28%; padding: .2rem 2rem; }
+@media (max-width: 700px), (max-height: 500px) { .others { width: 128px; box-sizing: border-box; } .others .ghost-row { grid-template-columns: auto 1fr; } .others .ghost-row strong { grid-column: 2; } }

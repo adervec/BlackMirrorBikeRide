@@ -33,6 +33,33 @@ const rod = (r1, r2, m, seg = 14) => new THREE.Mesh(new THREE.CylinderGeometry(r
 const bar = (g, a, b, r1, r2, m, seg) => { const o = between(rod(r1, r2, m, seg), a, b); g.add(o); return o; };
 const ball = (g, p, r, m, sx = 1, sy = 1, sz = 1) => { const o = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), m); o.position.set(...p); o.scale.set(sx, sy, sz); g.add(o); return o; };
 
+// Draw parts that never move against each other in one go: same paint, colour per
+// point. A rider is about 90 parts, and each costs time in every pass.
+function bake(root, moving = new Set()) {
+  root.updateMatrixWorld(true);
+  const home = root.matrixWorld.clone().invert(), sets = new Map(), done = [];
+  const look = (o) => {
+    if (moving.has(o)) return;
+    const m = o.material;
+    if (o.isMesh && m instanceof PaintMaterial && !m.transparent) { const key = [m.shine, m.size, m.amount, m.side, m.map?.uuid].join(); if (!sets.has(key)) sets.set(key, []); sets.get(key).push(o); }
+    for (const c of o.children) look(c);
+  };
+  root.children.forEach(look);
+  for (const list of sets.values()) {
+    if (list.length < 2) continue;
+    const parts = list.map((o) => {
+      const s = o.geometry, n = s.attributes.position.count, g = new THREE.BufferGeometry(), c = new Float32Array(n * 3), M = home.clone().multiply(o.matrixWorld);
+      for (const k of ['position', 'normal', 'uv']) g.setAttribute(k, s.attributes[k].clone());
+      for (let i = 0; i < c.length; i += 3) o.material.color.toArray(c, i);
+      g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.setIndex(s.index ? s.index.clone() : [...Array(n).keys()]);
+      return g.applyMatrix4(M);
+    }), paint = list[0].material.clone();
+    paint.color.set(0xffffff); paint.vertexColors = true;
+    root.add(new THREE.Mesh(mergeGeometries(parts), paint)); done.push(...list);
+  }
+  for (const o of done) { o.removeFromParent(); o.geometry.dispose(); }
+}
+
 // ---- a single wheel as a spinnable group (axle along z) ----
 function buildWheel(tread, rimColor, R) {
   const g = new THREE.Group(), glow = tread === 'glow', wide = tread === 'knobby' || tread === 'spike';
@@ -302,6 +329,8 @@ export function buildAvatar({ rider, bike, player, decals = [], sketch = null })
     between(l.thigh, H, c); between(l.bare, c, cuff < 1 ? K : mix(H, K, 1.001)); l.knee.position.set(...K); between(l.below, K, m); between(l.shin, m, ankle); between(l.ankle, mix(K, ankle, 0.82), ankle); l.foot.position.set(p[0] + 0.02, p[1] + 0.045, p[2]); between(l.arm, bb.with(2, l.z * 0.75), p.with(2, l.z * 0.75)); l.pedal.position.set(...p);
   });
   step(0.9);
+  for (const w of wheels) bake(w.o);
+  bake(g, new Set([...wheels.map((w) => w.o), ...leg.flatMap((l) => Object.values(l))]));
 
   g.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
   sketching = null;

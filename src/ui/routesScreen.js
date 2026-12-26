@@ -1,6 +1,6 @@
 import { trashButton } from './trash.js';
 import { div, el, btn, screen, table, sheet, toast } from './dom.js';
-import { getState, save, undeleteRoute, deleteRoute, upsertRoute, getPB, activityCountForRoute } from '../state.js';
+import { getState, save, undeleteRoute, deleteRoute, upsertRoute, getPB, getRoute, activityCountForRoute } from '../state.js';
 import { courseType, endsMeet, lapLength } from '../routes/course.js';
 import { detectClimbs, climbId } from '../routes/climbs.js';
 import { pbForRoute } from '../game/activity.js';
@@ -9,6 +9,7 @@ import { SKYBOXES } from '../routes/skyboxes.js';
 import { BIOMES } from '../routes/biomes.js';
 import { formatTime, formatString } from '../game/units.js';
 import { exportRoute, exportAllRoutes, parseRoutesFile, cloneRoute } from '../routes/io.js';
+import { raceSheet, pacerSheet } from './raceUi.js';
 import { t, num } from '../i18n.js';
 
 export function renderRoutes(ctx) {
@@ -47,9 +48,9 @@ export function renderRoutes(ctx) {
   const ride = (r, extra = {}) => ctx.router.go('ride', { routeId: r.id, reverse: false, ...extra });
 
   // One climb on its own, made easier or harder by changing its height.
-  function pickClimb(r) {
+  function pickClimb(r, go = ride) {
     sheet(t('Which climb?'), detectClimbs(r.segments).map((c, n) => ({ label: t('{len} at {grade}%', { len: formatString('distance', c.length, u), grade: num(c.avgGrade * 100, 1) }), hint: t('{up} up, starts at {dist}', { up: formatString('altitude', c.ascent, u), dist: formatString('distance', c.start, u) }),
-      onClick: () => sheet(t('How steep?'), [50, 75, 100, 125].map((pct) => { const best = pbForRoute(s.activities, climbId(r.id, n, pct), false); return { label: `${num(pct)}%`, hint: [formatString('altitude', (c.ascent * pct) / 100, u), best ? t('best {time}', { time: formatTime(best.lapTimeS) }) : null].filter(Boolean).join(', '), onClick: () => ctx.router.go('ride', { routeId: climbId(r.id, n, pct) }) }; })) })));
+      onClick: () => sheet(t('How steep?'), [50, 75, 100, 125].map((pct) => { const best = pbForRoute(s.activities, climbId(r.id, n, pct), false); return { label: `${num(pct)}%`, hint: [formatString('altitude', (c.ascent * pct) / 100, u), best ? t('best {time}', { time: formatTime(best.lapTimeS) }) : null].filter(Boolean).join(', '), onClick: () => go(getRoute(climbId(r.id, n, pct))) }; })) })));
   }
 
   function more(r) {
@@ -59,7 +60,10 @@ export function renderRoutes(ctx) {
       { label: t('Preview'), hint: t('Watch a fly-through. No pedalling, nothing saved.'), onClick: () => ride(r, { mode: 'preview' }) },
       { label: t('Ride in reverse'), hint: t('The same course the other way.'), onClick: () => ride(r, { reverse: true }) },
       { label: t('Set the number of laps'), hint: t('The ride ends by itself.'), onClick: () => sheet(t('How many laps?'), [1, 2, 3, 5, 10, 20].map((n) => ({ label: t.n('{n} lap', '{n} laps', n), hint: formatString('distance', lapLength(r) * n, u), onClick: () => ride(r, { laps: n }) }))) },
+      { label: t('Race computer riders'), hint: t('10 to 100 of them, as strong as you choose.'), onClick: () => raceSheet(r, (x) => ride(r, x)) },
+      { label: t('Ride with a pacer'), hint: t('Someone to follow at steady watts.'), onClick: () => pacerSheet(null, (pacer) => ride(r, { pacer })) },
       detectClimbs(r.segments).length ? { label: t('Ride one of its climbs'), hint: t('Just the climb, at half to one and a quarter of its height.'), onClick: () => pickClimb(r) } : null,
+      detectClimbs(r.segments).length ? { label: t('Race up one of its climbs'), hint: t('Computer riders, on just the climb.'), onClick: () => pickClimb(r, (c) => raceSheet(c, (x) => ride(c, x))) } : null,
       { label: t('Practice with the simulator'), hint: t('Ride with made-up watts.'), onClick: () => ride(r, { practice: true }) },
       ridden ? { label: t('History'), hint: t('Your rides on this course.'), onClick: () => ctx.router.go('history', { routeId: r.id }) } : null,
       ...(r.bundled ? [] : ['loop', 'outback', 'oneway'].filter((x) => x !== courseType(r) && (x !== 'loop' || endsMeet(r))).map((x) => ({ label: t('Make it: {type}', { type: typeName[x] }), hint: t('Now: {type}', { type: typeName[courseType(r)] }), onClick: () => setType(x) }))),

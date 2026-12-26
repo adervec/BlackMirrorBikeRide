@@ -9,6 +9,7 @@ import { buildProfile } from '../routes/virtualRoute.js';
 import { matchFeed, gapsOf, spanOf, stravaUrl, garminUrl } from '../game/matching.js';
 import { ridesToTcx, tcxFilename } from '../game/tcx.js';
 import { downloadText } from '../routes/io.js';
+import { raceKind } from './raceUi.js';
 import { showCowork } from '../cloud/cowork.js';
 import { t, num, fmtDate, fmtDateTime, isoDay } from '../i18n.js';
 
@@ -152,6 +153,7 @@ export function renderHistory(ctx) {
     { id: 'date', desc: true, sort: (a) => Date.parse(a.date), label: t('Ride'), cell: (a) => div({ class: 't-name' }, [
       el('span', {}, a.reverse ? t('{route}, reversed', { route: a.routeName }) : a.routeName),
       isPB(a) ? el('span', { class: 'badge badge-pb' }, t('Best')) : null,
+      a.race ? el('span', { class: 'badge badge-virtual' }, t('{kind}: {place} of {total}', { kind: raceKind(a.race.kind), place: num(a.race.place), total: num(a.race.of) })) : null,
       a.workoutName ? el('span', { class: 'badge badge-virtual', title: t('Structured workout') }, a.workoutName) : null,
       div({ class: 't-sub' }, fmtDateTime(a.date) + ([...new Set([a.source, ...Object.values(a.sources || {})])].filter(Boolean).map((x) => `, ${x}`).join(''))),
       a.aiReview ? aiReviewBlock(a.aiReview) : null
