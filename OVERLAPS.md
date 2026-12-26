@@ -13,3 +13,5 @@ Reviewed: 2026-12-26
 - [idea] BlackMirrorBikeRide + Run315: both import and build GPX routes; rides never reach Run315's fitness and fatigue model -> share routes, and rides through shared-activities
 - [idea] BlackMirrorBikeRide + GymTracker: GymTracker keeps tape measurements that the avatar here could wear -> a shared file GymTracker owns
 - [idea] BlackMirrorBikeRide + GymTracker: both could read the same heart rate strap over Bluetooth -> one shared reader in the hub
+- [idea] BlackMirrorBikeRide + Run315 + GymTracker: each plans training days on its own, so a hard ride can land beside a hard run or leg day -> one shared list of planned days, `shared-plan.json`, owned by one app or the hub
+- [idea] BlackMirrorBikeRide + the hub's character sheet: both work out a level from the same rides -> the hub could show this app's level, or this app the hub's

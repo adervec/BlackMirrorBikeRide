@@ -40,6 +40,7 @@ export function renderWorkouts(ctx) {
   const create = () => { const w = addWorkout({ id: `wo-${crypto.randomUUID()}`, name: t('My workout'), description: '', steps: stepsOf([{ type: 'ramp', min: 5, lo: 0.5, hi: 0.75 }, { type: 'intervals', n: 4, on: 180, off: 120, onP: 1, offP: 0.55 }, { type: 'ramp', min: 5, lo: 0.6, hi: 0.4 }]) }); ctx.router.go('workoutEdit', { workoutId: w.id }); };
   fill();
   return screen(t('Workouts'), ctx, [
+    div({ class: 'row' }, [btn(getState().settings.plan ? t('My training plan') : t('Make a training plan'), () => ctx.router.go('plan'), getState().settings.plan ? 'btn' : 'btn ghost')]),
     route && ctx.params.routeId ? div({ class: 'hint' }, t('For {route}. You can change the course before you start.', { route: route.name })) : null,
     tiles([{ value: 'mine', label: t('My workouts'), hint: num(s.workouts.length) }, ...GOALS.map((g) => ({ value: g.id, label: t(g.name), hint: t(g.description) })), { value: 'tests', label: t('Fitness tests'), hint: t('Find your FTP: the most watts you can hold for an hour') }], group, (v) => { group = v; go(); }),
     list,

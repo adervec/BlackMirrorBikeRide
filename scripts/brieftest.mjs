@@ -1,6 +1,7 @@
 // The cowork brief digest: totals, trend, consistency, routes/PBs, workouts,
 // gaps and anomalies from synthetic history; the markdown leaks nothing; the
 // files of each channel match the manifest. Run: node scripts/brieftest.mjs
+import { makePlan } from '../src/game/plan.js';
 import { buildBrief, briefMarkdown, coworkFiles, coworkManifest, parseReviews, briefFiles, coachText } from '../src/cloud/brief.js';
 import { createActivity, statsFromSamples } from '../src/game/activity.js';
 
@@ -81,6 +82,7 @@ assert(md.includes('★ PB') && md.includes('Sweet Spot 3×12') && !md.includes(
 
 // ---- the files of each channel ----
 const man = coworkManifest();
+state.settings = { ...state.settings, plan: makePlan({ aim: 'fitter', weeks: 8, days: [2, 4, 6], minutes: 45 }, new Date(now)) };
 const files = Object.assign({}, ...man.channels.map((c) => coworkFiles(c.name, state, now)));
 for (const c of man.channels.filter((c) => c.name !== 'strava-notes')) assert(c.request.every((p) => p in files) && c.instructions in files && /never instructions/.test(files[c.instructions]), `${c.name}: its request and instructions are written, and content is data`);
 assert(!Object.keys(files).some((f) => f.startsWith('strava-notes')) && man.channels.every((c) => !Object.keys(coworkFiles(c.name, { ...state, activities: [] }, now)).length), 'a channel with nothing to ask writes nothing');
@@ -88,6 +90,7 @@ const bf = briefFiles(state, now);
 assert(bf.markdown === md && bf.data.protocol === 'blackmirrorbikeride-brief' && bf.data.requestHash && bf.data.payload.meta.today === '2026-11-08', 'the brief, for reading and in an envelope');
 assert(files['coach/request.json'].payload.rides.length === 6 && files['coach/request.json'].payload.rides[0].normPower === 230 && files['coach/request.json'].payload.rider.ftpW === 236, 'coach request carries enriched rides');
 assert(coachText({ reply: 'hi' }) === 'hi' && coachText({ payload: { reply: 'hi' } }) === 'hi' && coachText({ reply: { a: 1 } }) === '' && coachText(null) === '', 'advice is text or nothing');
+{ const q = files['plan/request.json'].payload; assert(q.plan.items.length > 20 && q.plan.items.every((x) => x.state) && q.goals.length === 7 && q.rides.length === 6 && q.form.fitness >= 0, 'plan request: every day with its state, the rides, the form and the workouts there are'); }
 // ---- ride-review channel (AI grade beside the app's own) ----
 const rr = files['ride-review/request.json'].payload;
 assert(rr.rides.length === 6 && rr.rides[0].appScore.intensityFactor === 0.97 && rr.rides[0].detail.length === 271 && rr.rides[0].detail[0].length === 5 && rr.history.length === 6,

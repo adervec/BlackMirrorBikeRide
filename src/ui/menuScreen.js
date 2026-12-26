@@ -3,6 +3,9 @@ import { div, h, el, btn } from './dom.js';
 import { getState, activePlayer, getRoute } from '../state.js';
 import { formatString, formatTime } from '../game/units.js';
 import { startOf, endOf, ridesIn, totals, weekOf, effortWord } from '../game/summary.js';
+import { progress, weeksInARow } from '../game/progress.js';
+import { planToday } from './planScreen.js';
+import { streakText } from './awardsScreen.js';
 import { deviceLine } from './devices.js';
 import { t, num, fmtDate, isoDay } from '../i18n.js';
 
@@ -44,6 +47,7 @@ export function renderMenu(ctx) {
   const s = getState(), u = s.settings.units, ftp = activePlayer().ftpW, now = new Date();
   const day0 = startOf('day', now), week0 = startOf('week', now);
   const today = totals(ridesIn(s.activities, day0, endOf('day', day0)), ftp), week = weekOf(s.activities, week0, now, ftp);
+  const row = weeksInARow(s.activities, s.settings.weekTarget, now), level = progress(s.activities);
   const last = s.activities.reduce((a, b) => (!a || Date.parse(b.date) > Date.parse(a.date) ? b : a), null);
   const open = (unit, from) => ctx.router.go('history', { span: { unit, from: isoDay(from) } });
 
@@ -63,20 +67,22 @@ export function renderMenu(ctx) {
       week.ideal ? big(formatString('distance', week.ideal, u), t('Ideal distance')) : null,
       big(num(week.daysRidden), t('Days ridden'))
     ]),
-    weekBars(week, now), targetBar(week),
+    weekBars(week, now), targetBar(week), row > 1 ? div({ class: 'sum-note' }, streakText(row)) : null,
     changeText(week) ? div({ class: 'sum-note' }, changeText(week)) : null,
     outdoorLine(week0, endOf('week', week0), u)
   ]);
 
   const again = last && getRoute(last.routeId);
+  const due = planToday(ctx, now), quiet = due ? ' ghost' : ''; // one button stands out
   const start = div({ class: 'start-row' }, [
-    again ? el('button', { class: 'btn start-btn', onclick: () => ctx.router.go('ride', { routeId: again.id, reverse: last.reverse }) }, [rideImage(last), el('span', { class: 'start-text' }, [el('strong', {}, t('Ride again')), el('span', {}, again.name)])]) : null,
-    el('button', { class: 'btn start-btn' + (again ? ' ghost' : ''), onclick: () => ctx.router.go('routes') }, [el('strong', {}, again ? t('Pick a route') : t('Ride')), again ? null : el('span', {}, t('Pick a route'))])
+    again ? el('button', { class: 'btn start-btn' + quiet, onclick: () => ctx.router.go('ride', { routeId: again.id, reverse: last.reverse }) }, [rideImage(last), el('span', { class: 'start-text' }, [el('strong', {}, t('Ride again')), el('span', {}, again.name)])]) : null,
+    el('button', { class: 'btn start-btn' + (again ? ' ghost' : quiet), onclick: () => ctx.router.go('routes') }, [el('strong', {}, again ? t('Pick a route') : t('Ride')), again ? null : el('span', {}, t('Pick a route'))])
   ]);
 
   const grid = div({ class: 'menu-grid' }, [
     ['workouts', t('Workouts'), t('Intervals and fitness tests')],
     ['history', t('History'), t('Past rides, best times and replays')],
+    ['awards', t('Level and badges'), level.badges.size ? t.n('Level {level}, {n} badge', 'Level {level}, {n} badges', level.badges.size, { level: num(level.level) }) : t('What your rides add up to')],
     ['builder', t('Build a route'), t('Draw a course of your own')],
     ['real', t('Import a GPX file'), t('Ride a real road in 3D')],
     ['garage', t('Garage & Rider'), t('Your bike, body and look')],
@@ -87,7 +93,7 @@ export function renderMenu(ctx) {
   return div({ class: 'screen menu-screen' }, [
     div({ class: 'menu-head' }, [h(1, 'Black Mirror Bike Ride'), document.createElement('app-account')]),
     div({ class: 'sum-panels' }, [todayPanel, weekPanel]),
-    start,
+    due, start,
     deviceLine(ctx),
     grid,
     div({ class: 'menu-footer' }, [el('a', { href: 'https://adervec.github.io', target: '_blank', rel: 'noopener noreferrer' }, t('More apps by this maker'))])

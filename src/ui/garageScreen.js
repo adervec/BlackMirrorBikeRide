@@ -8,11 +8,12 @@ import { makePlayer, computeFrontalArea, ftpWkg } from '../profile/player.js';
 import { makeRider, BUILDS } from '../profile/customize.js';
 import { CLOTHING, clothingItemList, JERSEY_PATTERNS, OUTFITS, applyOutfit } from '../profile/clothing.js';
 import { faceOptionLists } from '../profile/face.js';
-import { FRAMES, WHEELS, TIRES, POSITIONS, VEHICLE_TYPES, computeBikeSpec, makeBike, partsByTheme } from '../profile/garage.js';
+import { FRAMES, WHEELS, TIRES, POSITIONS, TRIMS, VEHICLE_TYPES, computeBikeSpec, makeBike, partsByTheme } from '../profile/garage.js';
 import { makeDecal } from '../profile/decals.js';
 import { computeCdA, totalMass } from '../physics/engine.js';
 import { GaragePreview } from '../world/garagePreview.js';
 import { applyWeighIn, typedWeight } from '../profile/body.js';
+import { progress } from '../game/progress.js';
 import { t, num, fmtDate } from '../i18n.js';
 
 const optObj = (obj) => Object.entries(obj).map(([value, v]) => ({ value, label: t(v.label) }));
@@ -203,6 +204,16 @@ export function renderGarage(ctx) {
         btn(t('+ New vehicle'), () => { const nb = makeBike(t('Build {n}', { n: s.garage.bikes.length + 1 })); upsertBike(nb); s.garage.activeBikeId = nb.id; save(); renderTab(); }),
         s.garage.bikes.length > 1 ? btn(t('Delete'), () => { deleteBike(b.id); renderTab(); }, 'btn danger') : null
       ])
+    ]));
+
+    // ornaments, opened by level
+    const p = progress(s.activities), trims = b.trims || [], open = (id) => s.settings.openAll || TRIMS[id].level <= p.level || trims.includes(id);
+    wrap.append(div({ class: 'card' }, [
+      h(3, t('Ornaments')), div({ class: 'hint' }, t('For looks only, up to three at once. Your rides open them one by one. You are at level {n}.', { n: num(p.level) })),
+      div({ class: 'pick-tiles' }, Object.entries(TRIMS).map(([id, x]) => el('button', { type: 'button', class: 'pick-tile' + (trims.includes(id) ? ' on' : ''), disabled: !open(id), 'aria-pressed': String(trims.includes(id)), onclick: () => {
+        b.trims = trims.includes(id) ? trims.filter((k) => k !== id) : [...trims, id].slice(-3); upsertBike(b); renderTab();
+      } }, [el('strong', {}, t(x.label)), open(id) ? null : el('span', {}, t('From level {n}', { n: num(x.level) }))]))),
+      checkbox(t('Open them all now, without levels'), !!s.settings.openAll, (v) => { s.settings.openAll = v; save(); renderTab(); })
     ]));
 
     // sprays

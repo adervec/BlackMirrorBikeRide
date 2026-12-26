@@ -26,7 +26,7 @@ export function still(world, moment, w, h) {
 function seen(world, { pos }) {
   const { camera } = world, st = profileAt(world.profile, pos), on = (x, y, z) => new THREE.Vector3(x, y, z).project(camera), foot = on(st.x, st.y, st.z), head = on(st.x, st.y + 1.85 * (world.tall || 1), st.z);
   const near = (world.profile.landmarks || []).filter((l) => { const p = profileAt(world.profile, l.at), v = on(p.x, p.y + 4, p.z); return v.z < 1 && Math.abs(v.x) < 0.9 && Math.abs(v.y) < 0.9 && Math.hypot(p.x - camera.position.x, p.z - camera.position.z) < 160; });
-  return { x: (foot.x + head.x) / 2, top: head.y, bottom: foot.y, front: foot.z < 1 && head.z < 1, clear: world.props?.clear ? world.props.clear(st, camera.position) : 1, landmark: near.length > 0 };
+  return { x: (foot.x + head.x) / 2, top: head.y, bottom: foot.y, front: foot.z < 1 && head.z < 1, clear: Math.min(world.props?.clear ? world.props.clear(st, camera.position) : 1, world.company?.clear(st, camera.position) ?? 1), landmark: near.length > 0 };
 }
 
 // ---- how good a picture is ----

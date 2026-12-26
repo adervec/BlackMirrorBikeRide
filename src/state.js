@@ -37,7 +37,7 @@ export const defaultSettings = () => ({
   trainerDifficulty: 1,   // share of the road gradient sent to a controllable trainer
   autoPause: true,        // stop the clock when a real trainer goes quiet at a standstill
   audio: { enabled: true, volume: 0.5 },
-  coach: { who: 'neutral', level: 'key', voice: '', volume: 0.8 }, // key moments: useful without talking all the time
+  coach: { who: 'neutral', level: 'key', voice: '', volume: 0.8, guide: true }, // key moments: useful without talking all the time
   dismissedRouteIds: [],  // bundled routes the user deleted; never re-merged
   sync: { auto: false, lastAt: 0 },
   camera: { view: 'chase', mix: null, every: 12, calm: false }, // mix: null = the usual shots; motion settings of the device always make it calm
@@ -53,6 +53,8 @@ export const defaultSettings = () => ({
   company: 'some',        // animals and contraptions beside the road: 'off', 'some' or 'often'
   voice: { mode: 'off', online: false }, // 'push', 'junction' or 'always'; online: the reader agreed to speech being sent to the browser's maker
   city: { x: 32, z: -79, surprise: false }, // where the last free ride set out from, and who picks the turns
+  plan: null,             // the training plan (game/plan.js)
+  openAll: false,         // every ornament for the bike, whatever the level
   later: [],              // courses kept for another day
   race: { kind: 'mass', size: 25, who: 'level', laps: 1, draft: true }, // the last choices for a race
   sources: {}             // reading -> slot, where the reader chose one
@@ -166,7 +168,7 @@ function load() {
 // ---- what syncs, and when it changed ----
 // Screens edit records in place and call save(). So save() compares each record
 // with how it was last time, stamps what changed, and notes what is gone.
-const SYNCED_PREFS = ['rideLaps', 'stopMode', 'ghost', 'trainerDifficulty', 'autoPause', 'audio', 'previewSpeedMs', 'replaySpeedMul', 'coachNote'];
+const SYNCED_PREFS = ['rideLaps', 'stopMode', 'ghost', 'trainerDifficulty', 'autoPause', 'audio', 'previewSpeedMs', 'replaySpeedMul', 'coachNote', 'weekTarget', 'company', 'openAll', 'plan'];
 const DISMISSED = 'dismissed:';
 const prefsOf = (st) => [
   ...SYNCED_PREFS.map((id) => ({ id, value: st.settings[id] })),

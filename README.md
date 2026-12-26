@@ -55,6 +55,10 @@ window with no browser chrome. A service worker precaches the shell, so it opens
 offline (rides, routes and history are local anyway). Icons are generated from a
 single glyph by `node tools/make-icons.mjs` — no image files to hand-edit.
 
+## Plans, levels and badges
+
+`src/game/plan.js` makes a training plan (aim, weekdays, length, weeks), reads from the rides which days were done, and checks what the AI coach's `plan` channel may change. `src/game/progress.js` works out the level, a badge for each finished course and weeks in a row, all from the saved rides, so nothing extra is stored. Levels open ornaments for the bike (`TRIMS` in `src/profile/garage.js`), which have no weight and no drag. `src/game/guide.js` holds what the coach says about New York's landmarks. Tests: `scripts/plantest.mjs`, `scripts/progresstest.mjs`.
+
 ## Company on the road
 
 Now and then an animal or a contraption keeps the rider company: 28 kinds, each with its own worlds and a real easy, cruising and top speed. `src/game/company.js` decides who comes, when, how fast and for how long (no screen, tested by `scripts/companytest.mjs`); `src/world/creatures.js` draws them from a few moving parts, feet and wheels in step with the ground. Meetings are kept with the ride as `met: [{ id, t, side }]`, so replays and pictures show them again. To add one, add a row to `COMPANY` and a figure of the same name to `MAKE`.

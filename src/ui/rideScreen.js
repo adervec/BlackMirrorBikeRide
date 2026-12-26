@@ -25,6 +25,9 @@ import { ridePanel } from './devices.js';
 import { Listener, understand } from '../game/voice.js';
 import { COMPANY } from '../game/company.js';
 import { met } from './companyScreen.js';
+import { earned } from './awardsScreen.js';
+import { profileAt } from '../routes/virtualRoute.js';
+import { Guide } from '../game/guide.js';
 import { awaitCity, junctionPanel, saveAsCourse, streetsRidden, sharedKm } from './cityUi.js';
 import { cityNow } from '../routes/city.js';
 import { planned, intervalRows, blockColor } from './workoutUi.js';
@@ -337,6 +340,7 @@ export function renderRide(ctx) {
       btn(t('History'), () => ctx.router.go('history', { routeId: route.id }), 'btn ghost'),
       btn(t('Back to Routes'), () => ctx.router.go('routes'), 'btn ghost')
     ]));
+    if (savedActivityId) { const got = earned(getActivity(savedActivityId)); if (got) card.querySelector('h2').before(got); }
     overlay.append(card);
     if (savedActivityId && session.samples.length > 30) { choosePicture(card); afterRide(getActivity(savedActivityId), session.samples).then((x) => { if (x) card.insertBefore(x, card.lastChild); }).catch((e) => console.warn('No curve:', e.message)); }
   }
@@ -418,7 +422,13 @@ export function renderRide(ctx) {
   const climbLabel = el('span'), climbTime = el('span', { class: 'dim' }), climbDelta = el('span');
   climbReadout.append(climbLabel, ' ', climbTime, ' ', climbDelta);
 
+  const guide = mode === 'ride' && route.city && s.settings.coach.guide ? new Guide(cityNow(route.city).places, s.activities.length) : null;
+  function tellOf(dt) {
+    const p = profileAt(session.profile, session.pos), x = guide.update(dt, { x: p.x, z: p.z, heading: p.heading + (session.dir < 0 ? Math.PI : 0) }); if (!x) return;
+    say('guide', (x.side < 0 ? t('On your left: {place}.', { place: x.name }) : x.side > 0 ? t('On your right: {place}.', { place: x.name }) : t('Ahead of you: {place}.', { place: x.name })) + ' ' + x.fact, 9000);
+  }
   function onFrame(telem, dt) {
+    if (guide && !telem.paused) tellOf(dt);
     coach?.update(telem, dt);
     const sense = world?.sense; audio?.update({ speed: telem.speed, cadence: telem.cadence, fall: sense?.fall, inside: sense?.inside, company: sense?.company && { ...sense.company, sound: COMPANY[sense.company.id].sound }, dt });
     doorway.classList.toggle('on', sense?.toGap < 0.45);

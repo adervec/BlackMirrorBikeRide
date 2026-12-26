@@ -3,6 +3,8 @@
 // runner on their computer. One panel lives as long as the app does, so its
 // schedule and the send after each ride work on every screen; History shows it.
 import { getState, samplesOf, setCoachNote, setActivityReview, setActivityNote, answerMatch } from '../state.js';
+import { applyChanges, cleanPlan, dayOf, parseChanges } from '../game/plan.js';
+import { nameOf, planNow, setPlan } from '../ui/planScreen.js';
 import { t, fmtDate } from '../i18n.js';
 import { COWORK_APP, coworkManifest, coworkFiles, briefFiles, ridesToReview, parseReviews, parseNotes, coachText } from './brief.js';
 
@@ -51,6 +53,18 @@ const config = () => ({
         return { summary: t.n('{n} ride review added', '{n} ride reviews added', Object.keys(prev).length), undo: { prev } };
       },
       undo: (data) => { for (const [id, r] of Object.entries(data?.prev || {})) setActivityReview(id, r); changed(); }
+    },
+    plan: {
+      label: t('Training plan'), schedule: 'weekly',
+      preview: (reply) => { const p = planNow(); return p ? parseChanges(reply, p).map((c) => ({ id: c.day, label: `${fmtDate(dayOf(c.day))}: ${c.goal === 'rest' ? t('a day off') : nameOf(c)}`, detail: c.why })) : []; },
+      apply: async (reply, ids) => {
+        await free();
+        const p = planNow(); if (!p) return { summary: t('Nothing changed') };
+        const list = parseChanges(reply, p).filter((c) => !ids || ids.includes(c.day));
+        setPlan(applyChanges(p, list, typeof reply?.note === 'string' ? reply.note.slice(0, 1000) : '')); changed();
+        return { summary: t.n('{n} day of the plan changed', '{n} days of the plan changed', list.length), undo: { prev: p } };
+      },
+      undo: (data) => { const p = cleanPlan(data?.prev); if (p) setPlan(p); changed(); }
     },
     'strava-notes': {
       label: t('Titles and descriptions for Strava'), schedule: 'daily',

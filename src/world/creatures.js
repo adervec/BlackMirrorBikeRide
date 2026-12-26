@@ -169,6 +169,7 @@ export const buildCreature = (id, i = 0) => MAKE[id](i);
 // Places in a group: [metres back, metres out, metres up].
 const FORM = { verge: (i) => [-i * 2.3, (i % 2) * 0.45, 0], air: (i) => [-Math.ceil(i / 2) * 1.2, (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.9, (i % 3) * 0.35], sea: (i) => [-i * 2.4, (i % 2) * 2.2, 0] };
 const RAIL = [14, 17, 20, 24, 28]; // metres from the road to the train: the first clear one
+const SMALL = new Set(['hare', 'fox', 'farmdog', 'sheepdog', 'goats']); // a camera sees over these
 const _p = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), _side = new THREE.Vector3(), _q = new THREE.Quaternion();
 
 // Puts the company of the moment into the world. One party at a time, so at most six figures.
@@ -206,6 +207,13 @@ export class Companions {
     if (this.city) return null;
     line: for (const off of RAIL) { let last = null; for (let d = -120; d <= 480; d += 8) { const s = this._spot(w, d, off * side), y = this.ground.heightAt(s.x, s.z); if (y == null || s.q.built || (last != null && Math.abs(y - last) > 1.1) || this.ground.roadDistance(s.x, s.z) < off - 4 || (this.ground.sea && y < this.ground.sea.level + 0.3)) continue line; last = y; if (list.some((o) => Math.hypot(o.x - s.x, o.z - s.z) < o.r + 2)) continue line; } return off; }
     return null;
+  }
+
+  // 0 when something as big as a horse stands between the rider and a camera, otherwise 1.
+  clear(from, to) {
+    const c = this.shown && COMPANY[this.shown.n.id]; if (!c || (c.way !== 'verge' && c.way !== 'road') || SMALL.has(this.shown.n.id)) return 1;
+    const dx = to.x - from.x, dz = to.z - from.z, L = dx * dx + dz * dz || 1;
+    return this.shown.all.some(({ group: { position: p } }) => { const k = Math.max(0, Math.min(1, ((p.x - from.x) * dx + (p.z - from.z) * dz) / L)); return Math.hypot(from.x + dx * k - p.x, from.z + dz * k - p.z) < c.w + 0.8; }) ? 0 : 1;
   }
 
   _show(n, fresh = false) {

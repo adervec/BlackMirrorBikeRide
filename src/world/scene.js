@@ -431,7 +431,7 @@ export class WorldScene {
     this._feel(distance, way, L, telem.speed || 0, st, dt);
     const on = place(9).heading - st.heading, landmark = this.profile.landmarks?.some((l) => Math.abs(l.at - distance) < 90);
     this.rig.update(this.camera, { pos: st, heading, distance: way * distance, speed: telem.speed || 0, gradient: st.gradient * way, turn: Math.abs(on) < 1 ? (on * way) / 9 : 0, tall: this.tall, hidden: this.forceHideAvatar, landmark,
-      company: this.sense.company?.near > 0.6, bend: telem.bend, hard: telem.hard, sprint: telem.sprint, along: place, room, ground: this.ground.heightAt, clear: this.props.clear }, dt);
+      company: this.sense.company?.near > 0.6, bend: telem.bend, hard: telem.hard, sprint: telem.sprint, along: place, room, ground: this.ground.heightAt, clear: this.props.clear, beside: (a, b) => this.company.clear(a, b) }, dt);
 
     if (telem.others) {
       this.others ||= new Peloton(this.scene, { count: Math.max(1, telem.others.length, telem.field || 0), near: this.q.shadows === false ? 2 : 5, shadows: this.q.shadows !== false });

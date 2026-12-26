@@ -243,6 +243,19 @@ const POSES = {
   aerobars: { chest: [0.3, 1.29], hands: [0.62, 1.07], bars: 'aero' },
 };
 
+// Ornaments (TRIMS in profile/garage.js), hung on the bars or behind the saddle.
+const sheet = (g, pts, m) => { const geo = new THREE.BufferGeometry(), a = []; for (let i = 1; i < pts.length - 1; i++) a.push(...pts[0], ...pts[i], ...pts[i + 1]); geo.setAttribute('position', new THREE.Float32BufferAttribute(a, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Array((a.length / 3) * 2).fill(0), 2)); geo.computeVertexNormals(); g.add(new THREE.Mesh(geo, m)); };
+const TRIM = {
+  lantern(g, { hand, brass }) { const x = hand[0] + 0.1, y = hand[1] - 0.13; bar(g, [x, y - 0.06, 0], [x, y + 0.05, 0], 0.05, 0.05, mat(0xffe39a), 10); bar(g, [x, y + 0.05, 0], [x, y + 0.11, 0], 0.062, 0.02, brass, 10); bar(g, [x, y - 0.08, 0], [x, y - 0.055, 0], 0.06, 0.06, brass, 10); bar(g, [x - 0.12, y + 0.08, 0], [x, y + 0.1, 0], 0.008, 0.008, brass); },
+  basket(g, { hand }) { const x = hand[0] + 0.13, y = hand[1] - 0.2, w = mat(0xb07a3e), rim = mat(0x7d5228); const b = bar(g, [x, y, 0], [x, y + 0.17, 0], 0.09, 0.125, w, 14); b.scale.z = 1.35; const r = bar(g, [x, y + 0.16, 0], [x, y + 0.185, 0], 0.13, 0.13, rim, 14); r.scale.z = 1.35; [[-0.04, 0.08, 0xd8432f], [0.03, -0.05, 0xf4ecd8], [0.05, 0.07, 0xe8b030], [-0.05, -0.09, 0xd8709a], [0, 0.01, 0xf4ecd8]].forEach(([dx, z, c]) => { bar(g, [x + dx, y + 0.15, z], [x + dx, y + 0.22, z], 0.006, 0.006, mat(0x5a8a3a)); ball(g, [x + dx, y + 0.235, z], 0.032, mat(c), 1, 0.7, 1); }); },
+  pennant(g, { back, accent, leather }) { const x = back.x - 0.02, y = 1.75; bar(g, [x, 0.38, 0.09], [x - 0.1, y, 0.09], 0.008, 0.006, leather); sheet(g, [[x - 0.1, y, 0.09], [x - 0.1 + 0.013, y - 0.17, 0.09], [x - 0.5, y - 0.12, 0.13]], mat(accent.color, { side: THREE.DoubleSide })); },
+  pinwheel(g, { hand, brass }) { const x = hand[0] + 0.02, y = hand[1] + 0.2, z = 0.27; bar(g, [x - 0.02, hand[1], z - 0.03], [x, y, z], 0.006, 0.006, mat(0xf4ecd8)); for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2, b = a + 0.75; sheet(g, [[x + 0.02, y, z], [x + 0.015, y + Math.cos(a) * 0.11, z + Math.sin(a) * 0.11], [x + 0.05, y + Math.cos(b) * 0.07, z + Math.sin(b) * 0.07]], mat(i % 2 ? 0xd8432f : 0xf4ecd8, { side: THREE.DoubleSide })); } ball(g, [x + 0.045, y, z], 0.014, brass); },
+  bags(g, { back, leather }) { const x = back.x - 0.03; for (const s of [-1, 1]) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.26, 0.1), leather); m.position.set(x, 0.55, s * ((back.z ? Math.abs(back.z) : 0) + 0.12)); g.add(m); const f = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.08, 0.108), mat(0x6a3a20)); f.position.set(x, 0.655, m.position.z); g.add(f); } },
+  balloons(g, { saddle }) { const x = saddle[0] - 0.14, y = saddle[1] - 0.02; [[-0.25, 0.95, 0.12, 0xd8432f], [-0.42, 0.8, -0.12, 0xe8b030], [-0.12, 1.12, -0.06, 0x3a7ab0]].forEach(([dx, dy, z, c]) => { bar(g, [x, y, 0], [x + dx, y + dy - 0.15, z], 0.003, 0.003, mat(0xf4ecd8), 5); ball(g, [x + dx, y + dy, z], 0.13, mat(c), 1, 1.18, 1); }); },
+  wings(g, { saddle, leather }) { const x = saddle[0] - 0.1, y = saddle[1] + 0.02, m = mat(0xf0dfb4, { side: THREE.DoubleSide }); for (const s of [-1, 1]) { const at = [[0, 0, 0.05], [0.12, 0.2, 0.45], [-0.02, 0.3, 0.85], [-0.22, 0.14, 0.7], [-0.3, 0.02, 0.4], [-0.26, -0.06, 0.08]].map(([a, b, c]) => [x + a, y + b, s * c]); sheet(g, at, m); for (const p of at.slice(1, 5)) bar(g, at[0], p, 0.007, 0.005, leather, 5); } },
+  propeller(g, { back, brass, leather }) { const x = back.x - 0.42, y = 0.62; bar(g, [back.x, 0.5, 0], [x, y, 0], 0.012, 0.012, brass); for (const s of [-1, 1]) { const b = bar(g, [x - 0.01, y, 0], [x - 0.01, y + s * 0.26, s * 0.1], 0.045, 0.03, leather, 8); b.scale.x = 0.25; } ball(g, [x - 0.02, y, 0], 0.045, brass); }
+};
+
 export function buildAvatar({ rider, bike, player, decals = [], sketch = null }) {
   sketching = sketch;
   const g = new THREE.Group();
@@ -289,6 +302,8 @@ export function buildAvatar({ rider, bike, player, decals = [], sketch = null })
     if (old) ball(g, [hx + 0.12, 0.97, 0], 0.045, brass, 1.2, 1, 1);
   }
   (bike.sprays || []).slice(0, 3).forEach((id, i) => { const d = findDecal(decals, id); if (!d) return; for (const s of [-1, 1]) { const p = decalPlane(d, 0.15); p.position.set(0.12 - i * 0.16, 0.62, s * 0.035); if (s < 0) p.rotation.y = Math.PI; g.add(p); } });
+
+  (bike.trims || []).slice(0, 3).forEach((id) => TRIM[id]?.(g, { hand, saddle, front, back, accent, brass, leather }));
 
   // ---- the rider ----
   const clo = rider.clothing, skin = mat(rider.face.skinTone), map = cloth(clo.jersey), shirt = mat(map ? 0xffffff : clo.jersey.color, { map }), plain = mat(clo.jersey.color), k = size, w = wide;

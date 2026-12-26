@@ -78,7 +78,7 @@ export class CameraRig {
   }
 
   // Does anything stand between the rider and this camera?
-  _free(r, shot) { const keep = this.stand, cut = this._cut; const [pos] = this._place(r, shot); this.stand = keep; this._cut = cut; return !r.clear || r.clear(r.pos, pos) > 0.99; }
+  _free(r, shot) { const keep = this.stand, cut = this._cut; const [pos] = this._place(r, shot); this.stand = keep; this._cut = cut; return (!r.clear || r.clear(r.pos, pos) > 0.99) && !(r.beside?.(r.pos, pos) < 1); }
 
   _next(r) {
     const all = (this.options.mix.length ? this.options.mix : MIX).filter((s) => SHOTS[s] && (!r.hidden || SHOTS[s].scenic)), others = all.filter((s) => s !== this.shot);
@@ -100,6 +100,7 @@ export class CameraRig {
       // steady while the legs are busy, and always for a reader who wants calm
       if (calm || r.hard) { if (this.shot !== 'chase') this._start('chase'); this.until = this.age + 2; }
       else if (this.age > this.until) this._next(r);
+      else if (this.age > 1.5 && this.shot !== 'chase' && r.beside?.(r.pos, this.pos) < 1) this._next(r);
       else if (this.age > 1.5 && r.clear && this.shot !== 'chase' && r.clear(r.pos, this.pos) < 0.99) this._next(r);
     }
     const first = !this.free && SHOTS[this.shot].first, [pos, at, wide] = this._place(r), p = V(r.pos.x, r.pos.y, r.pos.z), l = this.look;

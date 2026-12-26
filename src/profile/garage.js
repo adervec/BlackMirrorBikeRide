@@ -62,6 +62,19 @@ export const POSITIONS = {
   upright:  { label: 'Upright',   areaScale: 1.15 }
 };
 
+// Ornaments for the bike, opened by riding (game/progress.js). Looks only: no weight, no drag, so nobody rides faster for them.
+// i18n-keys: Brass lantern | Wicker basket with flowers | Tall pennant | Paper pinwheel | Travel bags | Three balloons | Canvas wings | Brass propeller
+export const TRIMS = {
+  lantern:   { label: 'Brass lantern', level: 2 },
+  basket:    { label: 'Wicker basket with flowers', level: 3 },
+  pennant:   { label: 'Tall pennant', level: 4 },
+  pinwheel:  { label: 'Paper pinwheel', level: 6 },
+  bags:      { label: 'Travel bags', level: 8 },
+  balloons:  { label: 'Three balloons', level: 10 },
+  wings:     { label: 'Canvas wings', level: 13 },
+  propeller: { label: 'Brass propeller', level: 16 }
+};
+
 const FIXED_KIT_MASS = 1.4;
 const DRIVETRAIN_EFFICIENCY = 0.975;
 

@@ -623,3 +623,13 @@ summary { min-height: 44px; display: list-item; align-content: center; cursor: p
 .company-tile { display: flex; flex-direction: column; gap: .2rem; padding: .5rem; font-size: .85rem; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
 .company-tile strong { font-size: 1rem; }
 .company-tile img { width: 100%; height: auto; aspect-ratio: 3 / 2; border-radius: 8px; background: var(--line); }
+.earned { display: grid; gap: .3rem; margin: .6rem 0; padding: .7rem 1rem; border-radius: 12px; background: color-mix(in srgb, var(--t-accent) 14%, transparent); font-weight: 700; }
+.pick-tile:disabled { opacity: .55; cursor: default; }
+/* ---- training plan ---- */
+.plan-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: .7rem; margin: .6rem 0; }
+.plan-day { display: flex; flex-direction: column; gap: .2rem; min-height: 56px; padding: .7rem .8rem; text-align: start; font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
+.plan-day.today { border: 2px solid var(--t-accent); }
+.plan-day.done { background: color-mix(in srgb, var(--t-good) 14%, var(--card)); }
+.plan-day.missed strong { font-weight: 400; }
+.plan-today { width: 100%; }
+.nowrap { white-space: nowrap; }
