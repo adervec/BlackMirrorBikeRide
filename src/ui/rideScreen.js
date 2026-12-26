@@ -3,10 +3,12 @@ import { getState, getRoute, activeBike, activePlayer, activeRider, getActivity,
 import { resolveSkybox } from '../routes/skyboxes.js';
 import { sensors } from '../sensors/sensorManager.js';
 import { WorldScene } from '../world/scene.js';
-import { Minimap } from '../world/minimap.js';
+import { Minimap, MAP_VIEWS } from '../world/minimap.js';
 import { HUD } from '../game/hud.js';
 import { Session } from '../game/session.js';
-import { CAMERA_MODES, CAMERA_LABELS } from '../world/cameras.js';
+import { CAMERA_MODES, CAMERA_LABELS, viewsFor } from '../world/cameras.js';
+import { hillBar } from './hillBar.js';
+import { mapControls, markUnit, viewName, lookAround } from './mapPanel.js';
 import { formatString, formatTime, idealText } from '../game/units.js';
 import { idealDistance } from '../game/ideal.js';
 import { pushCoworkFolder } from '../cloud/coworkFolder.js';
@@ -15,7 +17,7 @@ import { ZONES } from '../game/workouts.js';
 import { activityToTcx, tcxFilename } from '../game/tcx.js';
 import { downloadText } from '../routes/io.js';
 import { t, num, fmtDate, signed } from '../i18n.js';
-import { lapLength } from '../routes/course.js';
+import { courseType, lapLength } from '../routes/course.js';
 import { ghostFromHistory, lapsOf, lapTable, bestLap, lapSamples, GHOST_KINDS } from '../game/activity.js';
 import { paceGhost } from '../game/paceGhost.js';
 import { ghostOptions, ghostLabel } from './ghosts.js';
@@ -23,7 +25,6 @@ import { ridePanel } from './devices.js';
 import { Coach, spokenTime } from '../game/coach.js';
 import { targetWatts } from '../game/workouts.js';
 // Camera labels (world/cameras.js) and zone names (game/workouts.js) are translated where shown:
-// i18n-keys: Chase | Oncoming (rear) | Left Pan | Right Pan | Cockpit
 
 // An in-progress ride is snapshotted here every few seconds; main.js turns a
 // leftover snapshot (a crash, a killed tab) into a History entry on launch.
@@ -68,9 +69,6 @@ export function renderRide(ctx) {
   const hudEl = div({ class: 'hud' });
   const minimapCanvas = el('canvas', { class: 'minimap' });
   const camPanel = el('details', { class: 'cam-panel' });
-  // On a phone the panels start folded, so they never cover the map or the stats.
-  const roomy = matchMedia('(min-width: 701px) and (min-height: 501px)').matches;
-  camPanel.open = roomy;
   const ghostReadout = div({ class: 'ghost-readout', style: { display: 'none' } });
   const climbReadout = div({ class: 'climb-readout', style: { display: 'none' } });
   const overlay = div({ class: 'ride-overlay', style: { display: 'none' } });
@@ -83,16 +81,34 @@ export function renderRide(ctx) {
   const courseFill = div(), courseText = el('span');
   const courseBar = el('button', { class: 'course-bar', title: t('Tap to count by distance, climbing or effort'), onclick: () => {
     s.settings.courseBar = COUNTS[(COUNTS.indexOf(s.settings.courseBar) + 1) % COUNTS.length]; save();
-  } }, [el('strong', {}, route.name), div({ class: 'bar' }, [courseFill]), courseText]);
+  } }, [el('strong', {}, reverse ? t('{route}, reversed', { route: route.name }) : route.name), div({ class: 'bar' }, [courseFill]), courseText]);
   function drawCourseBar(telem) {
     const kind = s.settings.courseBar, v = telem[kind], pct = v == null ? '–' : num(v * 100);
     courseFill.style.width = `${typeof v === 'number' ? v * 100 : 0}%`;
     courseText.textContent = v === 'flat' ? t('No climbing here') : kind === 'climbDone' ? t('Climbing {pct}%', { pct }) : kind === 'effortDone' ? t('Effort {pct}%, estimated', { pct }) : t('Distance {pct}%', { pct });
   }
 
+  // Tap the map to make it large and change how it looks.
+  const mapBox = div({ class: 'minimap-wrap' }, [minimapCanvas]);
+  minimapCanvas.setAttribute('role', 'button'); minimapCanvas.tabIndex = 0; minimapCanvas.setAttribute('aria-label', t('Map. Tap to enlarge.'));
+  let mapPanel = null;
+  function toggleMap() {
+    if (mapPanel) { mapPanel.remove(); mapPanel = null; }
+    else { mapPanel = mapControls(minimap, toggleMap); mapBox.append(mapPanel); }
+    mapBox.classList.toggle('large', !!mapPanel); root.classList.toggle('map-open', !!mapPanel);
+    minimap.resize();
+  }
+  minimapCanvas.addEventListener('click', toggleMap);
+  minimapCanvas.addEventListener('keydown', (e) => { if (e.key === 'Enter') toggleMap(); });
+  const unit = markUnit(s.settings.units), hills = s.settings.hills === false ? null : hillBar({ units: s.settings.units, unit, marks: () => s.settings.map.marks });
+
+  // Which course this is, large, for the first few seconds.
+  const lapClimb = route.segments.reduce((m, x) => m + (courseType(route) === 'outback' ? Math.abs(x.gradient || 0) : Math.max(0, (reverse ? -1 : 1) * (x.gradient || 0))) * x.length, 0);
+  const title = div({ class: 'ride-title', 'aria-hidden': 'true' }, [el('strong', {}, route.name), reverse ? el('span', {}, t('Reversed')) : null, el('span', {}, t('{dist}, {climb} of climbing', { dist: formatString('distance', lapLength(route), s.settings.units), climb: formatString('altitude', lapClimb, s.settings.units) }))]);
+
   const devicesHost = div();
   const topRight = div({ class: 'ride-top-right' }, [
-    div({ class: 'minimap-wrap' }, [minimapCanvas]),
+    mapBox,
     courseBar,
     ghostReadout,
     climbReadout,
@@ -107,7 +123,7 @@ export function renderRide(ctx) {
       hudEl
     ]),
     topRight,
-    div({ class: 'ride-bottom' }, [camPanel, controlsRegion]),
+    div({ class: 'ride-bottom' }, [camPanel, hills?.root, controlsRegion]),
     workoutBar?.root,
     banner,
     overlay
@@ -135,9 +151,8 @@ export function renderRide(ctx) {
     camPanel.innerHTML = '';
     const cur = world ? world.cameraMode() : 'chase';
     camPanel.append(el('summary', {}, t('Camera (C to cycle)')),
-      div({ class: 'cam-buttons' }, CAMERA_MODES.map((m, i) =>
-        btn(t('{n}. {camera}', { n: i + 1, camera: t(CAMERA_LABELS[m]) }), () => { world.setCameraMode(m); renderCamPanel(); },
-          'btn small' + (m === cur ? '' : ' ghost')))));
+      div({ class: 'cam-buttons' }, viewsFor(mode === 'preview').map((m) => { const i = CAMERA_MODES.indexOf(m); // keys 1 to 9, then 0
+        return btn(i < 10 ? t('{n}. {camera}', { n: (i + 1) % 10, camera: t(CAMERA_LABELS[m]) }) : t(CAMERA_LABELS[m]), () => { world.setCameraMode(m); renderCamPanel(); }, 'btn small' + (m === cur ? '' : ' ghost')); })));
   }
 
   function renderControls() {
@@ -348,7 +363,7 @@ export function renderRide(ctx) {
       gap.textContent = g.delta >= 0 ? t('{s} s behind', { s: num(g.delta, 1) }) : t('{s} s ahead', { s: num(-g.delta, 1) });
     });
 
-    if (telem.climb) {
+    if (telem.climb && !hills) {
       climbReadout.style.display = '';
       climbLabel.textContent = climbText(telem.climb);
       climbTime.textContent = formatTime(telem.climbElapsed);
@@ -359,6 +374,9 @@ export function renderRide(ctx) {
 
     workoutBar?.update(telem);
     drawCourseBar(telem);
+    hills?.update(session, telem.climb ? [formatTime(telem.climbElapsed), telem.climbDelta == null ? '' : `${signed(telem.climbDelta)} s`].filter(Boolean).join(', ') : '');
+    root.classList.toggle('from-bike', !world.rig.avatarVisible());
+    root.classList.toggle('practising', mode === 'ride' && session.practice && s.settings.practiceLook !== false);
 
     if (mode !== 'ride') {
       const scrub = document.getElementById('scrub');
@@ -421,7 +439,8 @@ export function renderRide(ctx) {
     else if (mode === 'ride' && (k === 'u' || k === 'U')) session.uTurn();
     else if (mode === 'ride' && (k === 'l' || k === 'L')) session.markLap();
     else if (mode === 'ride' && (k === 's' || k === 'S')) stopOrGo();
-    else if (k >= '1' && k <= '5') { const m = CAMERA_MODES[+k - 1]; if (m) { world.setCameraMode(m); renderCamPanel(); } }
+    else if (k === 'v' || k === 'V') { s.settings.map.view = MAP_VIEWS[(MAP_VIEWS.indexOf(minimap.view()) + 1) % MAP_VIEWS.length]; save(); minimap.setOptions(s.settings.map); flashBanner(t('Map: {view}', { view: viewName(s.settings.map.view) }), 1200); }
+    else if (k >= '0' && k <= '9') { const m = CAMERA_MODES[(+k + 9) % 10]; if (viewsFor(mode === 'preview').includes(m)) { world.setCameraMode(m); renderCamPanel(); } }
     else if (mode === 'preview' && k === 'ArrowLeft') session.skip(-200);
     else if (mode === 'preview' && k === 'ArrowRight') session.skip(200);
     else if (workout && k === '[') flashBanner(t('Intensity {pct}%', { pct: Math.round(session.adjustIntensity(-0.05) * 100) }), 1200);
@@ -437,7 +456,8 @@ export function renderRide(ctx) {
   // ---------- deferred init (needs layout for canvas sizing) ----------
   requestAnimationFrame(() => {
     world = new WorldScene(sceneContainer);
-    minimap = new Minimap(minimapCanvas);
+    minimap = new Minimap(minimapCanvas); minimap.unit = unit; minimap.setOptions(s.settings.map);
+    lookAround(sceneContainer, world.rig);
     hud = new HUD(hudEl);
     const rider = activeRider();
     const player = activePlayer();
@@ -458,11 +478,12 @@ export function renderRide(ctx) {
       }
     });
     session.start();
+    root.append(title); setTimeout(() => title.remove(), 6500); // only now: building the world takes a moment
     audio?.start();
 
     if (mode === 'ride' && (!sensors.powerSource || ctx.params.practice)) {
       sensors.startSimulator('manual');
-      if (innerWidth < 700) devices?.fold(); // on a phone the open box covers the rider
+      if (innerWidth < 700 || innerHeight < 760) devices?.fold(); // on a small screen the open box covers the rider or the buttons
       flashBanner(workout ? t('Simulator on. It follows the workout.') : t('Practice, without a bike. Change the watts with the up and down keys.'), 6000);
     } else if (mode === 'ride') {
       say('start', workout ? t('{workout} on {route}.', { workout: workout.name, route: route.name }) : t('{route}, {dist}.', { route: route.name, dist: formatString('distance', session.lapLen, s.settings.units) }), 5000);
@@ -477,7 +498,7 @@ export function renderRide(ctx) {
     renderCamPanel();
     if (devices) { devicesHost.append(devices.root); renderSensorPanel(); }
     world.resize();
-    minimap.setProfile(session.profile, rider.mapIconColor, session.type);
+    minimap.setProfile(session.profile, rider.mapIconColor, session.type, world);
   });
 
   let wasLost = false;

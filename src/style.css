@@ -461,3 +461,27 @@ summary { min-height: 44px; display: list-item; align-content: center; cursor: p
   .sensor-panel:not(:has(.device)) { max-width: 128px; padding: .4rem; }
   .sensor-panel:not(:has(.device)) .btn { white-space: normal; padding: .3rem .4rem; }
 }
+
+/* ---- cameras, map and hill profile on the ride screen ---- */
+.cam-panel { max-height: 52dvh; overflow: auto; }
+.cam-buttons { display: grid; grid-template-columns: 1fr 1fr; }
+.minimap { cursor: pointer; }
+.minimap-wrap.large { position: fixed; inset: 50% auto auto 50%; transform: translate(-50%, -50%); z-index: 12; width: min(620px, 96vw); height: auto; max-height: 96dvh; overflow: auto; background: rgba(10,13,20,.95); color: #f3f6fc; padding: 10px; --text: #f3f6fc; --dim: #c9d1e2; --line: rgba(170,190,225,.4); --card2: #232a3c; }
+.minimap-wrap.large .minimap { width: 100%; height: min(56dvh, 600px); border-radius: 8px; }
+.map-controls { display: grid; gap: .6rem; margin-top: .6rem; }
+.map-key { display: flex; flex-wrap: wrap; gap: .3rem .9rem; font-size: .85rem; }
+.map-key:empty { display: none; }
+.map-key span { display: inline-flex; align-items: center; gap: .35rem; }
+.map-key i { width: 34px; height: 8px; border-radius: 4px; }
+.hill-bar { position: relative; flex: 1 1 260px; max-width: 520px; height: 72px; padding: 6px 8px 4px; background: rgba(10,13,20,.72); border: 1px solid rgba(120,140,180,.3); border-radius: 10px; cursor: pointer; }
+.hill-canvas { display: block; width: 100%; height: 100%; }
+.hill-text { position: absolute; inset-inline-start: 8px; top: 4px; font: inherit; font-size: .8rem; font-weight: 700; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 1px 2px #000; }
+.ride-title { position: absolute; z-index: 6; top: 26%; inset-inline: 0; margin: auto; width: fit-content; max-width: 92vw; text-align: center; pointer-events: none; color: #fff; text-shadow: 0 2px 10px #000, 0 0 3px #000; animation: ride-title 6s both; }
+.ride-title strong { display: block; font-size: clamp(1.6rem, 5vw, 3rem); line-height: 1.1; }
+.ride-title span { display: block; font-weight: 700; margin-top: .3rem; }
+@keyframes ride-title { 0%, 100% { opacity: 0; } 12%, 80% { opacity: 1; } }
+/* Seen from the bike, a practice ride tints the edge of the picture instead of the rider. */
+.ride-root.practising.from-bike::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 1; box-shadow: inset 0 0 90px 18px rgba(143,216,198,.55); }
+@media (max-width: 700px), (max-height: 500px) { .hill-bar { flex-basis: 100%; max-width: none; height: 56px; order: -1; } .cam-panel { max-height: 40dvh; } .ride-title { top: 44%; } }
+.ride-root.map-open .ride-top-right { z-index: 20; }
+.ride-bottom .ride-controls-region { flex: 0 1 auto; }

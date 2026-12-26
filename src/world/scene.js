@@ -10,7 +10,8 @@ import { BIOMES } from '../routes/biomes.js';
 import { SKYBOXES, DEFAULT_SKYBOX } from '../routes/skyboxes.js';
 import { buildAvatar } from './avatar.js';
 import { buildArtifacts, buildLandmarks } from './artifacts.js';
-import { CameraRig } from './cameras.js';
+import { CameraRig, MIX, viewsFor } from './cameras.js';
+import { courseType } from '../routes/course.js';
 import { getState } from '../state.js';
 import { resolveQuality } from './quality.js';
 import { applyAnisotropy, maxAnisotropyFor } from './gfx.js';
@@ -44,7 +45,9 @@ export class WorldScene {
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(70, container.clientWidth / container.clientHeight, 0.1, 6000);
-    this.rig = new CameraRig();
+    const cam = getState().settings.camera || {};
+    this.rig = new CameraRig({ mix: cam.mix || MIX, every: cam.every || 12, calm: !!cam.calm || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches });
+    this.rig.setMode(cam.view || 'chase');
     this.clock = new THREE.Clock();
 
     this._dynamic = [];   // per-frame animated specials
@@ -59,7 +62,7 @@ export class WorldScene {
   // view = { rider, bike, player, decals, skyboxDef }
   build(profile, route, view) {
     this.dispose(false);
-    this.profile = profile;
+    this.profile = profile; this.round = courseType(route) === 'loop';
     this.scene = new THREE.Scene();
     this._dynamic = [];
 
@@ -72,8 +75,10 @@ export class WorldScene {
     this.scene.fog = new THREE.FogExp2(this.sky.low, this._biomeFogDensity(profile));
     paintFar.value = this.q.reach; paintNear.value = this.q.cover;
 
-    this._buildTerrain(profile);
-    this._buildRoad(profile);
+    // The road is drawn on past both ends, so it does not stop at your back wheel.
+    const drawn = this.round ? profile : { ...profile, points: leadInOut(profile.points) };
+    this._buildTerrain(drawn);
+    this._buildRoad(drawn);
 
     this.props = buildArtifacts(this.scene, profile, this.ground, this.q);
     this.scene.add(startBanner(profile, route.name));
@@ -82,6 +87,8 @@ export class WorldScene {
     this.sketch = { value: 0 };
     this.avatar = buildAvatar({ rider: view.rider, bike: view.bike, player: view.player, decals: view.decals || [], sketch: this.sketch });
     this.scene.add(this.avatar.group);
+    this.tall = Math.max(1, new THREE.Box3().setFromObject(this.avatar.group).max.y / 1.85);
+    this.trail = looseStrokes(); this.avatar.group.add(this.trail);
 
     this._buildSkySpecials(sky);
     this._buildWeather(sky);
@@ -379,7 +386,7 @@ export class WorldScene {
   }
 
   setCameraMode(m) { this.rig.setMode(m); }
-  cycleCamera(dir = 1) { return this.rig.cycle(dir); }
+  cycleCamera(dir = 1) { return this.rig.cycle(dir, viewsFor(this.forceHideAvatar)); }
   cameraMode() { return this.rig.mode; }
 
   // distance in metres along the route; telem provides speed/cadence for anim, and
@@ -388,7 +395,8 @@ export class WorldScene {
     const st = profileAt(this.profile, distance), heading = st.heading + (telem.yaw || 0);
     this._moveSun(st, heading);
     if (!this.still) paintTime.value += dt;
-    this.sketch.value += ((telem.practice ? 1 : 0) - this.sketch.value) * Math.min(1, dt * 3);
+    const drawn = telem.practice && getState().settings.practiceLook !== false ? 1 : 0;
+    this.sketch.value += (drawn - this.sketch.value) * Math.min(1, dt * 3); if (Math.abs(drawn - this.sketch.value) < 0.002) this.sketch.value = drawn;
     this.props.update(st);
     if (this.avatar) {
       this.avatar.group.position.set(st.x, st.y, st.z);
@@ -401,7 +409,11 @@ export class WorldScene {
       this.avatar.update({ speed: telem.speed || 0, cadence: telem.cadence, power: telem.power || 0, dt });
     }
     if (this.lamp && this.avatar) { this.lamp.position.copy(this.avatar.group.position); this.lamp.quaternion.copy(this.avatar.group.quaternion); }
-    this.rig.update(this.camera, { pos: st, heading }, dt);
+    if (this.trail) { this.trail.visible = this.sketch.value > 0.02; this.trail.children.forEach((m, i) => { m.material.opacity = this.sketch.value * (0.6 - i * 0.07); m.position.y = m.userData.y + Math.sin(paintTime.value * 3 + i * 1.7) * 0.05; m.position.x = m.userData.x - (this.still ? 0 : ((paintTime.value * 0.8 + i * 0.37) % 1) * 0.5) - Math.min(1, (telem.speed || 0) * 0.04); }); }
+    const way = Math.cos(telem.yaw || 0) < 0 ? -1 : 1, L = this.profile.totalLength, place = (d) => { const s = distance + way * d; return profileAt(this.profile, this.round ? ((s % L) + L) % L : s); };
+    const on = place(9).heading - st.heading, landmark = this.profile.landmarks?.some((l) => Math.abs(l.at - distance) < 90);
+    this.rig.update(this.camera, { pos: st, heading, distance: way * distance, speed: telem.speed || 0, gradient: st.gradient * way, turn: Math.abs(on) < 1 ? (on * way) / 9 : 0, tall: this.tall, hidden: this.forceHideAvatar, landmark,
+      bend: telem.bend, hard: telem.hard, sprint: telem.sprint, along: place, ground: this.ground.heightAt, clear: this.props.clear }, dt);
 
     this.sky.group.position.copy(this.camera.position); this.sky.update(paintTime.value);
     if (this.water) { this.water.position.x = this.camera.position.x; this.water.position.z = this.camera.position.z; }
@@ -412,6 +424,21 @@ export class WorldScene {
 
     this.picture.render(this.scene, this.camera);
     this._keepPace();
+  }
+
+  // A picture from straight above, for the map: middle and half size in metres.
+  overhead(x, z, halfW, halfH, w) {
+    const r = this.renderer, h = Math.max(1, Math.round((w * halfH) / halfW)), b = this.profile.bounds, top = b.maxY + 500;
+    const cam = new THREE.OrthographicCamera(-halfW, halfW, halfH, -halfH, 1, b.maxY - b.minY + 1200); cam.position.set(x, top, z); cam.up.set(0, 0, -1); cam.lookAt(x, 0, z);
+    const target = new THREE.WebGLRenderTarget(w, h, { samples: 4 }), data = new Uint8Array(w * h * 4), was = [this.scene.fog.density, paintFar.value, paintNear.value, this.avatar.group.visible, (this.tiles || []).map((m) => m.visible)];
+    this.scene.fog.density = 0; paintFar.value = paintNear.value = 1e6; this.avatar.group.visible = this.sky.group.visible = false; for (const m of this.tiles || []) m.visible = true;
+    const sea = this.water, away = new THREE.Color(); r.getClearColor(away); r.setClearColor(this._mainBiome(this.profile).ground);
+    if (sea) { sea.scale.setScalar(20); sea.updateMatrixWorld(); }
+    r.setRenderTarget(target); r.clear(); r.render(this.scene, cam); r.readRenderTargetPixels(target, 0, 0, w, h, data); r.setRenderTarget(null); target.dispose(); r.setClearColor(away); sea?.scale.setScalar(1);
+    [this.scene.fog.density, paintFar.value, paintNear.value, this.avatar.group.visible] = was; this.sky.group.visible = true; (this.tiles || []).forEach((m, i) => { m.visible = was[4][i]; });
+    const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), pic = g.createImageData(w, h);
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const p = ((h - 1 - j) * w + i) * 4, q = (j * w + i) * 4; for (let k = 0; k < 3; k++) pic.data[q + k] = 255 * Math.pow(data[p + k] / 255, 1 / 2.2); pic.data[q + 3] = 255; }
+    g.putImageData(pic, 0, 0); return c;
   }
 
   // Too slow for this device? Draw a little less sharply, down to 60%.
@@ -450,6 +477,22 @@ export class WorldScene {
       if (this.renderer.domElement.parentNode) this.renderer.domElement.parentNode.removeChild(this.renderer.domElement);
     }
   }
+}
+
+function leadInOut(pts, far = 48) {
+  const on = (p, d) => ({ ...p, s: p.s + d, x: p.x + Math.cos(p.heading) * d, z: p.z + Math.sin(p.heading) * d }), out = [...pts], a = pts[0], b = pts[pts.length - 1];
+  for (let d = 4; d <= far; d += 4) { out.unshift(on(a, -d)); out.push(on(b, d)); }
+  return out;
+}
+
+// A practice rider is an unfinished sketch: a few loose strokes trail behind.
+function looseStrokes() {
+  const g = new THREE.Group();
+  for (let i = 0; i < 6; i++) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.5 + (i % 3) * 0.25, 0.035 + (i % 2) * 0.02), new THREE.MeshBasicMaterial({ color: i % 2 ? 0xf3e6c4 : 0x8fd8c6, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
+    m.userData = { x: -0.75 - (i % 3) * 0.2, y: 0.45 + i * 0.19 }; m.position.set(m.userData.x, m.userData.y, ((i * 7) % 5 - 2) * 0.09); m.rotation.set(0.5, 0, ((i % 3) - 1) * 0.12); g.add(m);
+  }
+  return g;
 }
 
 const dot = () => canvasTexture(32, 32, (x) => { x.fillStyle = '#fff'; x.beginPath(); x.arc(16, 16, 15, 0, 7); x.fill(); });

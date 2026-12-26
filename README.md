@@ -131,6 +131,7 @@ node scripts/i18ntest.mjs    # all 16 languages cover every English string, plac
 node scripts/gpxtest.mjs     # GPX parsing / downsampling / gradient clamping / landmarks
 node scripts/synctest.mjs    # two pretend devices sharing a cloud; moving old rides
 node scripts/terraintest.mjs # the ground under every built-in course
+node scripts/viewtest.mjs    # cameras, map marks, hill profile, climbs ridden alone
 node scripts/texturetest.mjs # procedural surface textures + per-surface road draw groups
 node scripts/pwatest.mjs     # manifest / icons / service worker installability contract
 node scripts/biometest.mjs   # biome data + every artifact type has a working builder

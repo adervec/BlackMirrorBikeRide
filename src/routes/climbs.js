@@ -11,6 +11,22 @@ export function climbCategory(score) {
   return (CATS.find(([min]) => score >= min) || [])[1] || null;
 }
 
+// One climb of a course as a course of its own, at 50 to 125% of its height. It is
+// worked out from its id each time, so its rides, replays and best times find it.
+export const climbId = (routeId, n, pct) => `climb~${n}~${pct}~${routeId}`;
+export function climbRoute(id, find, name) {
+  const [, n, pct, base] = /^climb~(\d+)~(\d+)~(.+)$/.exec(id || '') || []; const route = base && find(base), c = route && detectClimbs(route.segments)[n];
+  if (!c) return undefined;
+  let s = 0; const segments = [];
+  for (const seg of route.segments) { const a = Math.max(c.start, s), b = Math.min(c.end, s + seg.length); s += seg.length; if (b - a > 0.5) segments.push({ ...seg, length: b - a, turn: ((seg.turn || 0) * (b - a)) / seg.length, gradient: (seg.gradient || 0) * (pct / 100) }); }
+  return { ...route, id, name: name(route.name, +n + 1, +pct), course: 'oneway', segments, bundled: true, climbOf: base, landmarks: (route.landmarks || []).filter((l) => l.at >= c.start && l.at <= c.end).map((l) => ({ ...l, at: l.at - c.start })) };
+}
+
+export function wholeClimb(segments) {
+  const length = segments.reduce((m, s) => m + s.length, 0), ascent = segments.reduce((m, s) => m + s.length * Math.max(0, s.gradient || 0), 0), score = ascent * 100;
+  return { start: 0, end: length, length, ascent, avgGrade: ascent / length, score, cat: climbCategory(score) };
+}
+
 // segments: [{ length, gradient }] in the direction being ridden.
 // Returns [{ start, end, length, ascent, avgGrade, score, cat, label }].
 export function detectClimbs(segments) {

@@ -2,13 +2,14 @@ import { trashButton } from './trash.js';
 import { div, el, btn, screen, table, sheet, toast } from './dom.js';
 import { getState, save, undeleteRoute, deleteRoute, upsertRoute, getPB, activityCountForRoute } from '../state.js';
 import { courseType, endsMeet, lapLength } from '../routes/course.js';
+import { detectClimbs, climbId } from '../routes/climbs.js';
 import { pbForRoute } from '../game/activity.js';
 import { totalDistance } from '../routes/virtualRoute.js';
 import { SKYBOXES } from '../routes/skyboxes.js';
 import { BIOMES } from '../routes/biomes.js';
 import { formatTime, formatString } from '../game/units.js';
 import { exportRoute, exportAllRoutes, parseRoutesFile, cloneRoute } from '../routes/io.js';
-import { t } from '../i18n.js';
+import { t, num } from '../i18n.js';
 
 export function renderRoutes(ctx) {
   const s = getState();
@@ -45,6 +46,12 @@ export function renderRoutes(ctx) {
   };
   const ride = (r, extra = {}) => ctx.router.go('ride', { routeId: r.id, reverse: false, ...extra });
 
+  // One climb on its own, made easier or harder by changing its height.
+  function pickClimb(r) {
+    sheet(t('Which climb?'), detectClimbs(r.segments).map((c, n) => ({ label: t('{len} at {grade}%', { len: formatString('distance', c.length, u), grade: num(c.avgGrade * 100, 1) }), hint: t('{up} up, starts at {dist}', { up: formatString('altitude', c.ascent, u), dist: formatString('distance', c.start, u) }),
+      onClick: () => sheet(t('How steep?'), [50, 75, 100, 125].map((pct) => { const best = pbForRoute(s.activities, climbId(r.id, n, pct), false); return { label: `${num(pct)}%`, hint: [formatString('altitude', (c.ascent * pct) / 100, u), best ? t('best {time}', { time: formatTime(best.lapTimeS) }) : null].filter(Boolean).join(', '), onClick: () => ctx.router.go('ride', { routeId: climbId(r.id, n, pct) }) }; })) })));
+  }
+
   function more(r) {
     const ridden = activityCountForRoute(r.id) > 0;
     const setType = (type) => { upsertRoute({ ...r, course: type }); ctx.router.go('routes'); };
@@ -52,6 +59,7 @@ export function renderRoutes(ctx) {
       { label: t('Preview'), hint: t('Watch a fly-through. No pedalling, nothing saved.'), onClick: () => ride(r, { mode: 'preview' }) },
       { label: t('Ride in reverse'), hint: t('The same course the other way.'), onClick: () => ride(r, { reverse: true }) },
       { label: t('Set the number of laps'), hint: t('The ride ends by itself.'), onClick: () => sheet(t('How many laps?'), [1, 2, 3, 5, 10, 20].map((n) => ({ label: t.n('{n} lap', '{n} laps', n), hint: formatString('distance', lapLength(r) * n, u), onClick: () => ride(r, { laps: n }) }))) },
+      detectClimbs(r.segments).length ? { label: t('Ride one of its climbs'), hint: t('Just the climb, at half to one and a quarter of its height.'), onClick: () => pickClimb(r) } : null,
       { label: t('Practice with the simulator'), hint: t('Ride with made-up watts.'), onClick: () => ride(r, { practice: true }) },
       ridden ? { label: t('History'), hint: t('Your rides on this course.'), onClick: () => ctx.router.go('history', { routeId: r.id }) } : null,
       ...(r.bundled ? [] : ['loop', 'outback', 'oneway'].filter((x) => x !== courseType(r) && (x !== 'loop' || endsMeet(r))).map((x) => ({ label: t('Make it: {type}', { type: typeName[x] }), hint: t('Now: {type}', { type: typeName[courseType(r)] }), onClick: () => setType(x) }))),

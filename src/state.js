@@ -12,6 +12,8 @@ import { defaultDecalLibrary } from './profile/decals.js';
 import { sampleRoutes } from './routes/sampleRoutes.js';
 import { pbForRoute, lapKind, repairLapDistance, isPractice } from './game/activity.js';
 import { lapLength } from './routes/course.js';
+import { climbRoute } from './routes/climbs.js';
+import { t } from './i18n.js';
 import { DEFAULT_QUALITY } from './world/quality.js';
 import { idealDistance, IDEAL_V } from './game/ideal.js';
 import { applyWeighIn, weightOn } from './profile/body.js';
@@ -36,6 +38,10 @@ export const defaultSettings = () => ({
   coach: { who: 'neutral', level: 'key', voice: '', volume: 0.8 }, // key moments: useful without talking all the time
   dismissedRouteIds: [],  // bundled routes the user deleted; never re-merged
   sync: { auto: false, lastAt: 0 },
+  camera: { view: 'chase', mix: null, every: 12, calm: false }, // mix: null = the usual shots; motion settings of the device always make it calm
+  map: { view: '', near: false, turn: false, marks: true }, // view: '' = plain on a phone, painted on a desktop
+  hills: true,            // the hill profile along the bottom
+  practiceLook: true,     // practice rides drawn as an unfinished sketch
   courseBar: 'progress',  // what the bar under the map shows: progress, climbDone or effortDone
   weekTarget: { kind: '', hours: 3, metres: 100000 }, // kind: '' off, 'time' or 'distance'
   hudAuto: { workout: false, climb: false }, // layouts that come and go by themselves; off, since a screen that changes unasked surprises
@@ -119,6 +125,8 @@ function load() {
         ghost: { ...base.settings.ghost, ...(parsed.settings?.ghost || {}) },
         audio: { ...base.settings.audio, ...(parsed.settings?.audio || {}) },
         coach: { ...base.settings.coach, ...(parsed.settings?.coach || {}) },
+        camera: { ...base.settings.camera, ...(parsed.settings?.camera || {}) },
+        map: { ...base.settings.map, ...(parsed.settings?.map || {}) },
         hudAuto: { ...base.settings.hudAuto, ...(parsed.settings?.hudAuto || {}) },
         weekTarget: { ...base.settings.weekTarget, ...(parsed.settings?.weekTarget || {}) },
         sync: { ...base.settings.sync, ...(parsed.settings?.sync || {}) }
@@ -336,7 +344,10 @@ export function deleteBike(id) {
 }
 
 // ---- routes ----
-export function getRoute(id) { return state.routes.find((r) => r.id === id); }
+export function getRoute(id) {
+  const find = (x) => state.routes.find((r) => r.id === x);
+  return find(id) || climbRoute(id, find, (route, n, pct) => t('{route}, climb {n} at {pct}%', { route, n, pct }));
+}
 export function upsertRoute(route) {
   const i = state.routes.findIndex((r) => r.id === route.id);
   if (i >= 0) state.routes[i] = route; else state.routes.push(route);

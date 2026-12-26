@@ -931,7 +931,7 @@ function library() {
       const parts = bake(builders[name.split('#')[0]]()); made.set(name, parts); return parts;
     },
     size(name) { // how tall, and how far it spreads from its middle
-      if (!sizes.has(name)) { _box.makeEmpty(); for (const { geometry } of this.parts(name)) { geometry.computeBoundingBox(); _box.union(geometry.boundingBox); } sizes.set(name, { tall: Math.max(0.3, _box.max.y), wide: Math.max(_box.max.x, -_box.min.x, _box.max.z, -_box.min.z) }); }
+      if (!sizes.has(name)) { _box.makeEmpty(); for (const { geometry } of this.parts(name)) { geometry.computeBoundingBox(); _box.union(geometry.boundingBox); } sizes.set(name, { tall: Math.max(0.3, _box.max.y), wide: Math.max(_box.max.x, -_box.min.x, _box.max.z, -_box.min.z), thin: Math.min(_box.max.x, -_box.min.x, _box.max.z, -_box.min.z) }); }
       return sizes.get(name);
     },
   };
@@ -963,7 +963,7 @@ function standing(profile, ground, lib, more) {
           const r = Math.min(3, tall / 3);
           let y = off < ROAD_HALF + 3 ? st.y - 0.05 : ground ? Math.min(...[[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].map(([p, q]) => ground.heightAt(x + p, z + q) ?? st.y)) : st.y;
           if (ground?.sea) { if (wet) { if (y > ground.sea.level - 1.5) continue; y = ground.sea.level - 0.25; } else if (y < ground.sea.level + 0.15) continue; }
-          out.push({ model: name, matrix: matrixAt(x, y, z, facing ? Math.atan2(side * Math.sin(st.heading), -side * Math.cos(st.heading)) : rnd() * Math.PI * 2, scale) });
+          out.push({ model: name, matrix: matrixAt(x, y, z, facing ? Math.atan2(side * Math.sin(st.heading), -side * Math.cos(st.heading)) : rnd() * Math.PI * 2, scale), x, y, z, tall, thick: size.thin * scale, tree: TREES.has(a.type) });
         }
       }
     });
@@ -1002,5 +1002,16 @@ export function buildArtifacts(scene, profile, ground = null, { reach = 700, cov
       return out;
     },
   });
-  return { update(p) { big.update(p); if (small) small.update(p); } };
+  return {
+    update(p) { big.update(p); if (small) small.update(p); },
+    // How much of the way from the rider to a camera is free of trees and walls, 0 to 1.
+    clear(from, to) {
+      const near = []; big.spots.forEach((s, i) => { if (Math.hypot(s.x - from.x, s.z - from.z) < 60 && big.made.has(i)) near.push(...big.made.get(i)); });
+      for (let k = 1; k <= 10; k++) {
+        const x = from.x + (to.x - from.x) * k / 10, y = from.y + 1 + (to.y - from.y - 1) * k / 10, z = from.z + (to.z - from.z) * k / 10;
+        for (const o of near) { const up = (y - o.y) / o.tall; if (up > -0.1 && up < 1.05 && Math.hypot(o.x - x, o.z - z) < 0.35 + (o.tree ? (up < 0.3 ? 0.25 : Math.max(o.thick, o.tall * 0.25)) : o.thick)) return (k - 1) / 10; }
+      }
+      return 1;
+    }
+  };
 }

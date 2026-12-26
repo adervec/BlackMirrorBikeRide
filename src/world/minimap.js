@@ -1,106 +1,178 @@
-// Simplified top-down map drawn on a 2D canvas — the overhead view that matches
-// the ground-level world. Plots the course line, start / far end markers, ghosts
-// and a player icon oriented to heading.
-
+// The map: the course drawn over one of five backgrounds, the whole course at
+// once or close up around the rider. The background, the course line and its marks
+// change slowly, so they are drawn once onto a layer and only the riders are drawn
+// every time.
+//
+// The course always runs along the profile: position 0 is where a lap starts.
 import { profileAt } from '../routes/virtualRoute.js';
+import { detectClimbs } from '../routes/climbs.js';
+import { BIOMES } from '../routes/biomes.js';
 import { GHOST_COLORS, GHOST_LETTERS } from '../game/activity.js';
 
 export const COURSE_COLOR = '#ffb52e';
+export const MAP_VIEWS = ['simple', 'painted', 'satellite', 'steepness', 'surface'];
+export const DEFAULT_MAP = { view: '', near: false, turn: false, marks: true };
+const NEAR_M = 260;             // close up: metres from the rider to the edge
+const DARK = '#05070c';
+
+// Colours tell steepness and surface apart, and so do the marks across the line.
+// i18n-keys: Down | Flat | Easy | Moderate | Steep | Very steep | Paved | Cobbles | Gravel and dirt | Sand | Grass | Boards
+export const GRADES = [[-0.02, '#5aa9ff', 'Down', 0], [0.01, '#5fc97e', 'Flat', 0], [0.04, '#ffe066', 'Easy', 1], [0.07, '#ff9f3f', 'Moderate', 2], [0.1, '#f2574a', 'Steep', 3], [Infinity, '#b565e6', 'Very steep', 4]];
+export const gradeOf = (g) => GRADES.find(([to]) => g < to);
+const PAVED = ['#5aa9ff', 'Paved', 0], DIRT = ['#ff9f3f', 'Gravel and dirt', 2];
+const SURFACE = { cobbles: ['#c79bff', 'Cobbles', 3], gravel: DIRT, hardpack: DIRT, sand: ['#ffe066', 'Sand', 1], grass: ['#5fc97e', 'Grass', 4], 'wood-boards': ['#e07a5f', 'Boards', 1] };
+export const surfaceOf = (id) => SURFACE[id] || PAVED;
+
+// How far apart to put the distance marks: round numbers, never closer than `min`
+// pixels. unit: metres in one km or mile. Every fifth is long and carries its number.
+export function markStep(unit, scale, min = 11) {
+  for (const n of [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50]) if (n * unit * scale >= min) return n * unit;
+  return 100 * unit;
+}
+// Marks for one lap: [{ s: place on the line, d: distance from the start, side, long }].
+// The way home on an out and back carries on counting, on the other side of the line.
+export function lapMarks(L, type, unit, scale) {
+  const step = markStep(unit, scale, type === 'outback' ? 14 : 11), out = [], len = type === 'outback' ? 2 * L : L;
+  for (let i = 1; i * step < len - step * 0.3; i++) { const d = i * step; out.push({ s: d <= L ? d : 2 * L - d, d, side: d <= L ? 1 : -1, long: i % 5 === 0 }); }
+  return out;
+}
 
 export class Minimap {
-  constructor(canvas) {
-    this.canvas = canvas;
-    this.ctx = canvas.getContext('2d');
-    this.iconColor = '#ffcc00';
+  constructor(canvas) { this.canvas = canvas; this.ctx = canvas.getContext('2d'); this.options = { ...DEFAULT_MAP }; this.unit = { m: 1000, text: (n) => String(n) }; }
+
+  // world: the 3D scene, for the ground's shape and the picture from above
+  setProfile(profile, iconColor = '#ffcc00', type = 'outback', world = null) {
+    Object.assign(this, { profile, iconColor, type, world });
+    this.climbs = detectClimbs(profile.segments);
+    if (type === 'outback') this.climbs.push(...detectClimbs([...profile.segments].reverse().map((s) => ({ ...s, gradient: -(s.gradient || 0) }))).map((c) => ({ start: profile.totalLength - c.start })));
+    this.resize();
+  }
+  setOptions(o) { Object.assign(this.options, o); this._layer = null; this._last = 0; }
+  view() { return this.options.view || (globalThis.matchMedia?.('(max-width: 700px)').matches ? 'simple' : 'painted'); }
+
+  resize() {
+    const c = this.canvas, dpr = (this.dpr = Math.min(3, globalThis.devicePixelRatio || 1)), w = c.clientWidth || 200, h = c.clientHeight || 200;
+    c.width = w * dpr; c.height = h * dpr; this.ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.W = w; this.H = h; this._layer = null; this._last = 0;
   }
 
-  setProfile(profile, iconColor = '#ffcc00', type = 'outback') {
-    this.profile = profile;
-    this.iconColor = iconColor;
-    this.type = type;
-    this._bg = null;
-    this._fit();
+  // The stretch of world on a layer: scale in pixels per metre, and its corner.
+  _frame(at) {
+    if (this.options.near) { const scale = Math.min(this.W, this.H) / 2 / NEAR_M, size = Math.hypot(this.W, this.H) * 1.5; return { scale, W: size, H: size, x0: at.x - size / 2 / scale, z0: at.z - size / 2 / scale, x: at.x, z: at.z }; }
+    const b = this.profile.bounds, pad = 18, bw = Math.max(1, b.maxX - b.minX), bh = Math.max(1, b.maxZ - b.minZ), scale = Math.min((this.W - pad * 2) / bw, (this.H - pad * 2) / bh);
+    return { scale, W: this.W, H: this.H, x0: b.minX - (this.W / scale - bw) / 2, z0: b.minZ - (this.H / scale - bh) / 2, x: 0, z: 0 };
   }
 
-  _fit() {
-    const c = this.canvas;
-    const dpr = window.devicePixelRatio || 1;
-    const w = c.clientWidth || 200, h = c.clientHeight || 200;
-    c.width = w * dpr; c.height = h * dpr;
-    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    this.W = w; this.H = h;
-    const b = this.profile.bounds;
-    const pad = 16;
-    const bw = Math.max(1, b.maxX - b.minX);
-    const bh = Math.max(1, b.maxZ - b.minZ);
-    this.scale = Math.min((w - pad * 2) / bw, (h - pad * 2) / bh);
-    this.ox = (w - bw * this.scale) / 2 - b.minX * this.scale;
-    this.oy = (h - bh * this.scale) / 2 - b.minZ * this.scale;
-  }
+  _draw(at) {
+    const f = this._frame(at), c = document.createElement('canvas'), g = c.getContext('2d'); if (!g) return null;
+    c.width = Math.round(f.W * this.dpr); c.height = Math.round(f.H * this.dpr); g.scale(this.dpr, this.dpr);
+    const px = (p) => [(p.x - f.x0) * f.scale, (p.z - f.z0) * f.scale], view = this.view();
+    g.fillStyle = '#1b2231'; g.fillRect(0, 0, f.W, f.H);
+    if (view === 'painted') this._paint(g, f);
+    if (view === 'satellite') { const pic = this.world?.overhead?.(f.x0 + f.W / 2 / f.scale, f.z0 + f.H / 2 / f.scale, f.W / 2 / f.scale, f.H / 2 / f.scale, Math.min(640, Math.round(f.W * 1.5))); if (pic) g.drawImage(pic, 0, 0, f.W, f.H); else this._paint(g, f); }
 
-  _px(x, z) { return [x * this.scale + this.ox, z * this.scale + this.oy]; }
-
-  // The course line never changes during a ride, so it is drawn once and reused.
-  // It is always bright with a dark edge: drawn in the road's own colour, asphalt
-  // vanished into the dark map.
-  _line() {
-    const c = document.createElement('canvas'); c.width = this.canvas.width; c.height = this.canvas.height;
-    const g = c.getContext('2d'); if (!g) return null;
-    g.scale(this.canvas.width / this.W, this.canvas.height / this.H);
-    g.fillStyle = 'rgba(16,20,30,0.86)'; g.fillRect(0, 0, this.W, this.H);
-    g.lineCap = g.lineJoin = 'round';
-    const pts = this.profile.points, step = Math.max(1, Math.floor(pts.length / 1500));
-    const path = () => {
-      g.beginPath();
-      for (let i = 0; i < pts.length; i += step) { const [x, y] = this._px(pts[i].x, pts[i].z); i ? g.lineTo(x, y) : g.moveTo(x, y); }
-      const e = pts[pts.length - 1]; g.lineTo(...this._px(e.x, e.z));
+    // ---- the course, over everything else
+    const P = this.profile.points, L = this.profile.totalLength, step = this.options.near ? 1 : Math.max(1, Math.floor(P.length / 1200));
+    const seen = (p, m = 40) => { const [x, y] = px(p); return x > -m && y > -m && x < f.W + m && y < f.H + m; };
+    const stroke = (color, width, keep = () => true) => {
+      g.strokeStyle = color; g.lineWidth = width; g.lineCap = g.lineJoin = 'round'; g.beginPath(); let on = false;
+      for (let i = 0; ; i = Math.min(P.length - 1, i + step)) { const p = P[i]; if (seen(p) && keep(p, i)) { on ? g.lineTo(...px(p)) : g.moveTo(...px(P[Math.max(0, i - step)])); if (!on) g.lineTo(...px(p)); on = true; } else on = false; if (i === P.length - 1) break; }
+      g.stroke();
     };
-    path(); g.strokeStyle = '#05070c'; g.lineWidth = 7.5; g.stroke();
-    path(); g.strokeStyle = COURSE_COLOR; g.lineWidth = 4; g.stroke();
-    return c;
+    const wide = this.options.near ? 7 : Math.min(this.W, this.H) > 260 ? 5 : 4;
+    stroke(DARK, wide + 3.5);
+    const kinds = view === 'steepness' ? GRADES.map((k) => [k[1], (p) => gradeOf(p.gradient) === k, k[3]]) : view === 'surface' ? [PAVED, ...new Set(Object.values(SURFACE))].map((k) => [k[0], (p) => surfaceOf(p.surfaceId) === k, k[2]]) : [[COURSE_COLOR, () => true, 0]];
+    for (const [color, keep] of kinds) stroke(color, wide, keep);
+
+    const across = (s, a, b, color, width) => { const p = profileAt(this.profile, s), [x, y] = px(p), nx = -Math.sin(p.heading), ny = Math.cos(p.heading); g.strokeStyle = color; g.lineWidth = width; g.lineCap = 'butt'; g.beginPath(); g.moveTo(x + nx * a, y + ny * a); g.lineTo(x + nx * b, y + ny * b); g.stroke(); return [x, y, nx, ny]; };
+    // dark ticks inside the line: the more, the steeper or the rougher
+    if (kinds.length > 1) for (let s = 0; s < L; s += 30 / f.scale) { const p = profileAt(this.profile, s), n = kinds.find((k) => k[1](p))?.[2] || 0; if (seen(p)) for (let i = 0; i < n; i++) across(s + (i * 4) / f.scale, -wide / 2, wide / 2, DARK, 1.4); }
+    // arrows the way the course runs; an out and back runs both ways
+    else if (this.type !== 'outback') for (let s = 25 / f.scale; s < L; s += 46 / f.scale) { const p = profileAt(this.profile, s); if (!seen(p)) continue; const [x, y] = px(p); g.save(); g.translate(x, y); g.rotate(p.heading); g.strokeStyle = DARK; g.lineWidth = 1.5; g.beginPath(); g.moveTo(-1.6, -wide / 2); g.lineTo(1.6, 0); g.lineTo(-1.6, wide / 2); g.stroke(); g.restore(); }
+
+    if (this.options.marks) {
+      g.font = '700 10px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      for (const m of lapMarks(L, this.type, this.unit.m, f.scale)) {
+        const p = profileAt(this.profile, m.s); if (!seen(p)) continue;
+        const from = (wide / 2) * m.side, to = (wide / 2 + (m.long ? 8 : 4)) * m.side;
+        across(m.s, from, to, DARK, 4); const [x, y, nx, ny] = across(m.s, from, to, '#fff', 2);
+        if (m.long) { const at = (wide / 2 + 16) * m.side, n = this.unit.text(m.d / this.unit.m); g.lineWidth = 3; g.lineJoin = 'round'; g.strokeStyle = DARK; g.strokeText(n, x + nx * at, y + ny * at); g.fillStyle = '#fff'; g.fillText(n, x + nx * at, y + ny * at); }
+      }
+    }
+    for (const c2 of this.climbs) { const [x, y] = px(profileAt(this.profile, c2.start)); g.beginPath(); g.moveTo(x, y - 6); g.lineTo(x + 6, y + 5); g.lineTo(x - 6, y + 5); g.closePath(); g.fillStyle = '#f2574a'; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1.4; g.stroke(); }
+    const flag = (p, color) => { const [x, y] = px(p); g.beginPath(); g.arc(x, y, 4.5, 0, 7); g.fillStyle = color; g.fill(); g.strokeStyle = DARK; g.lineWidth = 1.5; g.stroke(); };
+    if (this.type !== 'loop') flag(P[P.length - 1], this.type === 'outback' ? '#4cc2ff' : '#ff5b5b');
+    flag(P[0], '#43d17a');
+    return { ...f, canvas: c };
   }
 
-  // ghosts: [{ kind, pos }]. back: riding against the line.
-  render(pos, ghosts = [], back = false) {
-    if (!this.profile) return;
-    const { ctx, W, H } = this;
-    this._bg ||= this._line();
-    ctx.clearRect(0, 0, W, H);
-    if (this._bg) ctx.drawImage(this._bg, 0, 0, W, H);
+  // An illustrated map: ground, hills, water, woods and houses.
+  _paint(g, f) {
+    const P = this.profile.points, land = this.world?.ground, few = P.filter((_, i) => i % Math.max(1, Math.floor(P.length / 260)) === 0), n = 44, small = document.createElement('canvas'), q = small.getContext('2d'); if (!q) return;
+    small.width = small.height = n; const cell = f.W / n / f.scale, cellZ = f.H / n / f.scale, near = [], pic = q.createImageData(n, n);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x = f.x0 + (i + 0.5) * cell, z = f.z0 + (j + 0.5) * cellZ, wx = x + Math.sin(j * 0.9) * cell * 1.6, wz = z + Math.sin(i * 0.8 + j * 0.3) * cellZ * 1.6; let best = few[0], d = Infinity;
+      for (const p of few) { const e = (p.x - wx) ** 2 + (p.z - wz) ** 2; if (e < d) { d = e; best = p; } }
+      const b = BIOMES[best.biomeId] || BIOMES.mojave, y = land?.heightAt(x, z), wet = land?.sea && y != null && y < land.sea.level, up = y == null ? 0 : Math.max(-1, Math.min(1, (y - (land.heightAt(x + 25, z + 25) ?? y)) / 8));
+      const col = wet ? 0x3f9fa8 : b.ground, k = wet ? 1 : 0.9 + up * 0.1;
+      for (let c = 0; c < 3; c++) pic.data[(j * n + i) * 4 + c] = Math.min(255, (((col >> (16 - c * 8)) & 255) * 0.8 + [243, 226, 184][c] * 0.2) * k); pic.data[(j * n + i) * 4 + 3] = 255;
+      near.push({ b, d: Math.sqrt(d), wet });
+    }
+    q.putImageData(pic, 0, 0); g.imageSmoothingEnabled = true; g.drawImage(small, 0, 0, f.W, f.H);
+    // little trees and houses, always in the same places
+    const gap = 13, sure = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5; return v - Math.floor(v); };
+    const x1 = Math.floor((f.x0 * f.scale) / gap), z1 = Math.floor((f.z0 * f.scale) / gap);
+    for (let j = z1; j * gap < f.z0 * f.scale + f.H; j++) for (let i = x1; i * gap < f.x0 * f.scale + f.W; i++) {
+      const x = (i + sure(i, j) * 0.8) * gap - f.x0 * f.scale, y = (j + sure(j, i + 9) * 0.8) * gap - f.z0 * f.scale, at = near[Math.min(n - 1, Math.max(0, Math.floor((y / f.H) * n))) * n + Math.min(n - 1, Math.max(0, Math.floor((x / f.W) * n)))];
+      if (at.wet || at.d * f.scale < 9) continue;
+      const { woods, houses, color } = growing(at.b), r = sure(i + 3, j + 5);
+      if (r < houses && at.d * f.scale < 40) { g.fillStyle = '#f0dfba'; g.fillRect(x - 3, y - 1, 6, 4.5); g.fillStyle = '#c4502f'; g.beginPath(); g.moveTo(x - 4, y - 1); g.lineTo(x, y - 4.5); g.lineTo(x + 4, y - 1); g.fill(); }
+      else if (r > 1 - woods) { g.fillStyle = 'rgba(20,34,40,.35)'; g.beginPath(); g.arc(x + 1, y + 1, 3, 0, 7); g.fill(); g.fillStyle = color; g.beginPath(); g.arc(x, y, 3, 0, 7); g.fill(); }
+    }
+  }
 
-    const pts = this.profile.points;
-    const start = this._px(pts[0].x, pts[0].z), end = this._px(pts[pts.length - 1].x, pts[pts.length - 1].z);
-    if (this.type !== 'loop') this._flag(end[0], end[1], this.type === 'outback' ? '#4cc2ff' : '#ff5b5b');
-    this._flag(start[0], start[1], '#43d17a');
+  // ghosts: [{ kind, pos }]. back: riding against the line. practice: an unfinished marker.
+  render(pos, ghosts = [], back = false, practice = false) {
+    if (!this.profile || !this.ctx) return;
+    const near = this.options.near, now = globalThis.performance?.now() ?? 0; if (now - (this._last || -1e9) < (near ? 30 : 90)) return; this._last = now;
+    const { ctx, W, H } = this, me = profileAt(this.profile, pos), head = me.heading + (back ? Math.PI : 0);
+    if (!this._layer || (near && Math.hypot(me.x - this._layer.x, me.z - this._layer.z) * this._layer.scale > Math.min(W, H) * 0.3)) this._layer = this._draw(me);
+    const f = this._layer; if (!f) return;
+    ctx.save(); ctx.clearRect(0, 0, W, H);
+    if (near) { ctx.translate(W / 2, H * (this.options.turn ? 0.66 : 0.5)); if (this.options.turn) ctx.rotate(-Math.PI / 2 - head); ctx.translate(-(me.x - f.x0) * f.scale, -(me.z - f.z0) * f.scale); }
+    ctx.drawImage(f.canvas, 0, 0, f.W, f.H);
+    const px = (p) => [(p.x - f.x0) * f.scale, (p.z - f.z0) * f.scale], turned = near && this.options.turn ? Math.PI / 2 + head : 0;
 
-    // ghosts (overhead map ONLY, per spec), drawn under the rider
+    // what is behind you, faded
+    const P = this.profile.points, home = this.type === 'outback' && back, step = near ? 1 : Math.max(1, Math.floor(P.length / 500));
+    ctx.strokeStyle = 'rgba(24,29,42,.62)'; ctx.lineWidth = near ? 7 : 4; ctx.lineCap = 'butt'; ctx.lineJoin = 'round'; ctx.beginPath(); let on = false;
+    for (let i = 0; i < P.length; i += step) { const p = P[i], done = home ? p.s >= pos : p.s <= pos; if (!done || (near && Math.hypot(p.x - me.x, p.z - me.z) > NEAR_M * 1.6)) { on = false; continue; } on ? ctx.lineTo(...px(p)) : ctx.moveTo(...px(p)); on = true; }
+    ctx.stroke();
+
+    // ghosts (on the map only, per spec), under the rider
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = 'bold 9px sans-serif';
     for (const g of [...ghosts].reverse()) {
-      const q = profileAt(this.profile, g.pos), [gx, gy] = this._px(q.x, q.z);
-      ctx.beginPath(); ctx.arc(gx, gy, 6.5, 0, Math.PI * 2);
-      ctx.fillStyle = GHOST_COLORS[g.kind] || '#fff'; ctx.fill();
-      ctx.strokeStyle = '#05070c'; ctx.lineWidth = 1.5; ctx.stroke();
-      ctx.fillStyle = '#05070c'; ctx.fillText(GHOST_LETTERS[g.kind] || '*', gx, gy + 0.5);
+      const [x, y] = px(profileAt(this.profile, g.pos)); ctx.save(); ctx.translate(x, y); ctx.rotate(turned);
+      ctx.beginPath(); ctx.arc(0, 0, 6.5, 0, 7); ctx.fillStyle = GHOST_COLORS[g.kind] || '#fff'; ctx.fill(); ctx.strokeStyle = DARK; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = DARK; ctx.fillText(GHOST_LETTERS[g.kind] || '*', 0, 0.5); ctx.restore();
     }
-
-    // player
-    const st = profileAt(this.profile, pos);
-    const [px, py] = this._px(st.x, st.z);
-    ctx.save();
-    ctx.translate(px, py);
-    ctx.rotate(st.heading + (back ? Math.PI : 0)); // screen +y is world +z; heading measured x->z
-    ctx.fillStyle = this.iconColor;
-    ctx.strokeStyle = '#05070c'; ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(9, 0); ctx.lineTo(-6, -6.5); ctx.lineTo(-6, 6.5); ctx.closePath();
-    ctx.fill(); ctx.stroke();
+    const [x, y] = px(me); ctx.translate(x, y); ctx.rotate(head);
+    ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(-7, -7.5); ctx.lineTo(-3.5, 0); ctx.lineTo(-7, 7.5); ctx.closePath();
+    ctx.lineWidth = 5; ctx.strokeStyle = DARK; ctx.lineJoin = 'round'; ctx.stroke();
+    if (practice) { ctx.fillStyle = 'rgba(200,235,225,.45)'; ctx.fill(); ctx.setLineDash([3, 2]); } else { ctx.fillStyle = this.iconColor; ctx.fill(); }
+    ctx.lineWidth = 1.6; ctx.strokeStyle = '#fff'; ctx.stroke();
     ctx.restore();
   }
+}
 
-  _flag(x, y, color) {
-    const { ctx } = this;
-    ctx.fillStyle = color;
-    ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.stroke();
+// How wooded and how built-up a biome is, from what stands beside its roads.
+const grown = new Map();
+function growing(b) {
+  if (!grown.has(b)) {
+    let trees = 0, built = 0, dark = 0;
+    for (const a of b.artifacts) { if (/tree|palm|pine|wood|cypress|bamboo|acacia|mangrove|deciduous/.test(a.type)) { trees += a.density || 1; if (/pine|wood|cypress/.test(a.type)) dark += a.density || 1; } if (/house|building|cottage|chalet|barn|hut|shop/.test(a.type)) built += a.every ? 1 : (a.density || 0) * 0.6; }
+    const kind = b.artifacts.map((a) => a.type).join();
+    grown.set(b, { woods: Math.min(0.75, trees * 0.14), houses: Math.min(0.8, built * 0.6), color: /cherry/.test(kind) ? '#e79bb2' : /autumn/.test(kind) ? '#c9632a' : dark > trees / 2 ? '#2f5d46' : '#5a8a3c' });
   }
+  return grown.get(b);
 }

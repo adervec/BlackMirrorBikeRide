@@ -1,6 +1,9 @@
 // Settings, in groups. Every setting that differs from its default is marked and
 // can be put back alone or with its group; defaults and the reason for each live
 // in state.js.
+import { CAMERA_MODES, CAMERA_LABELS, SHOT_IDS, MIX } from '../world/cameras.js';
+import { MAP_VIEWS } from '../world/minimap.js';
+import { viewName, viewHint } from './mapPanel.js';
 import { div, h, el, field, select, textInput, numberInput, checkbox, btn, screen, tiles, sheet, toast } from './dom.js';
 import { getState, save, resetState, eraseLocalKeys, defaultSettings } from '../state.js';
 import { forgetCoworkFolder } from '../cloud/coworkFolder.js';
@@ -74,9 +77,26 @@ export function renderSettings(ctx) {
       choose('previewSpeedMs', t('Course preview speed'), [20, 40, 80, 150].map((v) => ({ value: v, label: `${num(toUnit('speed', v, S.units.speed))} ${unitSymbol('speed', S.units.speed)}` }))),
       choose('replaySpeedMul', t('Replay speed'), [1, 2, 4, 8, 16].map((v) => ({ value: v, label: `${num(v)}×` })))
     )] },
-    { id: 'graphics', title: t('Graphics and colours'), sub: t('Theme, detail and skies'), keys: ['graphicsQuality'], cards: () => [card(
+    { id: 'camera', title: t('Camera'), sub: t('Which view, and how often it changes'), keys: ['camera'], cards: () => [card(
+      choose('camera.view', t('View at the start of a ride'), CAMERA_MODES.map((m) => ({ value: m, label: t(CAMERA_LABELS[m]), hint: m === 'cinematic' ? t('Cuts between views by itself, like a race on television') : null }))),
+      div({ class: 'hint' }, t('While riding: C or a number changes the view, 0 is cinematic. Drag the picture to look around.'))
+    ), card(
+      setting('camera.mix', t('Views the cinematic camera uses'), () => tiles(SHOT_IDS.map((m) => ({ value: m, label: t(CAMERA_LABELS[m]) })), S.camera.mix || MIX, (v) => put('camera.mix', v.length ? v : null), { max: SHOT_IDS.length })),
+      choose('camera.every', t('Cut to another view'), [8, 12, 20, 40].map((n) => ({ value: n, label: t('about every {n} seconds', { n }) }))),
+      onOff('camera.calm', t('Calm camera'), t('No cuts, no leaning, no zoom'), t('Always on when your device asks for less motion. During a hard workout block the view keeps still too.'))
+    )] },
+    { id: 'map', title: t('Map and hills'), sub: t('Map style, distance marks, hill profile'), keys: ['map', 'hills'], cards: () => [card(
+      choose('map.view', t('Map style'), [{ value: '', label: t('Automatic'), hint: t('Plain on a phone, painted on a larger screen') }, ...MAP_VIEWS.map((v) => ({ value: v, label: viewName(v), hint: viewHint(v) }))]),
+      choose('map.near', t('Zoom'), [{ value: false, label: t('Whole course') }, { value: true, label: t('Close up') }]),
+      choose('map.turn', t('Close up, the top of the map is'), [{ value: false, label: t('North') }, { value: true, label: t('Where I am heading') }]),
+      onOff('map.marks', t('Distance marks'), t('A mark across the line every kilometre or mile')),
+      onOff('hills', t('Hill profile'), t('Show the hills of the lap along the bottom')),
+      div({ class: 'hint' }, t('While riding: tap the map to make it large, or press V for the next style.'))
+    )] },
+    { id: 'graphics', title: t('Graphics and colours'), sub: t('Theme, detail and skies'), keys: ['graphicsQuality', 'practiceLook'], cards: () => [card(
       field(t('Colours'), el('app-theme-picker')),
       choose('graphicsQuality', t('Detail in the 3D world'), qualityOptions(), t('More detail needs a stronger graphics card. If a ride stutters, choose less. It applies to the next ride.')),
+      onOff('practiceLook', t('Practice rides'), t('Draw the rider as an unfinished sketch'), t('The words "Practice: not saved" always stay on screen.')),
       btn(t('Edit skies'), () => ctx.router.go('skyboxes'), 'btn ghost')
     )] },
     { id: 'units', title: t('Units and language'), sub: t('Kilometres or miles, text and dates'), keys: ['units'], cards: () => [card(setting('units', t('Units'), unitControls)), card(

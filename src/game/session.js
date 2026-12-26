@@ -17,7 +17,7 @@
 // categorised climbs on the route are timed against the ghost.
 
 import { buildProfile, profileAt, totalDistance } from '../routes/virtualRoute.js';
-import { detectClimbs } from '../routes/climbs.js';
+import { detectClimbs, wholeClimb } from '../routes/climbs.js';
 import { courseType, lapLength, lapPos } from '../routes/course.js';
 import { surfaceCrr, surfaceLabel } from '../physics/surfaces.js';
 import { createPhysics, computeCdA, totalMass } from '../physics/engine.js';
@@ -124,7 +124,7 @@ export class Session {
       rider: this.rider, bike: this.bike, player: this.player,
       decals: this.decals, skyboxDef: this.skyboxDef
     });
-    this.minimap.setProfile(this.profile, this.rider?.mapIconColor, this.type);
+    this.minimap.setProfile(this.profile, this.rider?.mapIconColor, this.type, this.world);
   }
 
   _resetState() {
@@ -294,7 +294,8 @@ export class Session {
     // Climbs in the order this lap meets them, measured from the start of the lap.
     const fwd = this.profile.segments, back = [...fwd].reverse().map((x) => ({ ...x, gradient: -(x.gradient || 0) }));
     const against = this.lap.r !== this.startReverse;
-    this.climbs = detectClimbs(against ? back : fwd);
+    // a climb ridden on its own is all one climb, however gentle it was made
+    this.climbs = this.route.climbOf ? (against ? [] : [wholeClimb(fwd)]) : detectClimbs(against ? back : fwd);
     if (this.type === 'outback') this.climbs.push(...detectClimbs(back).map((c) => ({ ...c, start: c.start + this.total, end: c.end + this.total })));
     this.climb = null; this.climbDelta = null;
   }
@@ -729,8 +730,9 @@ export class Session {
   _render(dt) {
     const telem = this._telemetry();
     this.hud.render(telem, this.settings);
-    this.world.update(dt, this.pos, { speed: this.paused ? 0 : this.curSpeed || 0, cadence: this.paused ? 0 : this.curCadence, power: this.curPower, yaw: this.yaw, practice: this.practice });
-    this.minimap.render(this.pos, this.ghostMarks, this.dir < 0);
+    this.world.update(dt, this.pos, { speed: this.paused ? 0 : this.curSpeed || 0, cadence: this.paused ? 0 : this.curCadence, power: this.curPower, yaw: this.yaw, practice: this.practice,
+      bend: !!telem.nextTurn, sprint: this.curPower > this.ftp * 1.4, hard: telem.targetPower >= this.ftp }); // for the cinematic camera
+    this.minimap.render(this.pos, this.ghostMarks, this.dir < 0, this.practice);
     this.onFrame(telem, dt);
   }
 

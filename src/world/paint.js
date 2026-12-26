@@ -105,8 +105,8 @@ export class PaintMaterial extends THREE.MeshToonMaterial {
         diffuseColor.rgb = mix(pig, deep, smoothstep(.51, .58, n1) * .7 * uBrush.z);
         diffuseColor.rgb = mix(diffuseColor.rgb, pale, smoothstep(.53, .60, n2) * .75 * uBrush.z);`}
         ${has(this.sketch, `
-        float str = texture2D(uNoise, gl_FragCoord.xy * vec2(.0011, .006) + vec2(uTime * .02, floor(uTime * 5.) * .13)).g;
-        if (str < .36 * uSketch) discard;
+        float str = texture2D(uNoise, gl_FragCoord.xy * vec2(.0022, .012) + vec2(uTime * .02, floor(uTime * 5.) * .13)).g;
+        if (str < .29 * uSketch) discard;
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.72, .86, .80), uSketch * .22);`)}`)
       .replace('#include <opaque_fragment>', `
         ${has(this.shine > 0, `outgoingLight += uBrush.w * smoothstep(.90, .93, dot(normalize(normal), normalize(normalize(vViewPosition) + vec3(-.25, .75, .2)))) * vec3(1., .95, .82);`)}
