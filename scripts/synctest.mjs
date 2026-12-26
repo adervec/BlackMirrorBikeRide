@@ -54,7 +54,7 @@ const ride = (id, daysAgo = 1, o = {}) => ({ id, routeId: 'r1', routeName: 'Test
   const bad = memStore(); bad.sampleIds = async () => [];
   const e = await device(old, bad);
   assert(!e.opened && e.m.getState().activities.length === 200 && e.m.getState().activities[0].samples, 'if a recording did not arrive, nothing is removed from the old place');
-  const f = await device(null, Promise.reject(new Error('blocked')));
+  const f = await device(null, { then: (_, no) => no(new Error('blocked')) });
   await f.do((m) => m.addActivity(ride('x', 0)));
   assert(!f.opened && f.disk().activities[0].samples.length === 3, 'with no database a new ride is still saved');
   const again = await device(f.disk());
