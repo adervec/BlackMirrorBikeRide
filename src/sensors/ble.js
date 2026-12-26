@@ -101,7 +101,7 @@ export async function connectPower(onData, onStatus = () => {}) {
     [{ services: [UUID.cyclingPower] }, { services: [UUID.ftms] }],
     [UUID.cyclingPower, UUID.ftms, UUID.csc]
   );
-  device.addEventListener('gattserverdisconnected', () => onStatus('disconnected'));
+  device.addEventListener('gattserverdisconnected', () => onStatus('disconnected'), { once: true });
 
   const prev = {};
   let char;
@@ -178,7 +178,7 @@ export async function connectHeartRate(onData, onStatus = () => {}) {
     [{ services: [UUID.heartRate] }],
     [UUID.heartRate]
   );
-  device.addEventListener('gattserverdisconnected', () => onStatus('disconnected'));
+  device.addEventListener('gattserverdisconnected', () => onStatus('disconnected'), { once: true });
   const char = await startNotify(server, UUID.heartRate, UUID.heartRateMeasurement, (dv) => {
     onData({ heartRate: parseHeartRate(dv) });
   });

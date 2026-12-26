@@ -2,99 +2,101 @@
  "id": "bundled-velodrome-pursuit",
  "name": "Velodrome Pursuit",
  "type": "virtual",
+ "version": 2,
+ "course": "loop",
  "skybox": "clear-day",
  "airDensity": 1.25,
  "segments": [
   {
    "surface": "wood-boards",
-   "gradient": 0.0038,
+   "gradient": 0.00351877,
    "length": 271.4,
    "biome": "urban",
-   "turn": -34.4
+   "turn": 27.565728
   },
   {
    "surface": "wood-boards",
-   "gradient": -0.0025,
+   "gradient": -0.00278123,
    "length": 333.2,
    "biome": "urban",
-   "turn": -57
+   "turn": 27.180305
   },
   {
    "surface": "wood-boards",
-   "gradient": 0.0019,
+   "gradient": 0.00161877,
    "length": 269.8,
    "biome": "urban",
-   "turn": 121.7
+   "turn": 26.905448
   },
   {
    "surface": "wood-boards",
-   "gradient": 0.0035,
+   "gradient": 0.00321877,
    "length": 267.6,
    "biome": "urban",
-   "turn": -11.5
+   "turn": 26.81559
   },
   {
    "surface": "wood-boards",
-   "gradient": -0.0035,
+   "gradient": -0.00378123,
    "length": 314.1,
    "biome": "urban",
-   "turn": -16.4
+   "turn": 26.914022
   },
   {
    "surface": "wood-boards",
-   "gradient": -0.0042,
+   "gradient": -0.00448123,
    "length": 306.1,
    "biome": "urban",
-   "turn": 47
+   "turn": 27.194183
   },
   {
    "surface": "wood-boards",
-   "gradient": 0.0058,
+   "gradient": 0.00551877,
    "length": 320.4,
    "biome": "urban",
-   "turn": 117
+   "turn": 27.594802
   },
   {
    "surface": "wood-boards",
-   "gradient": -0.002,
+   "gradient": -0.00228123,
    "length": 299.7,
    "biome": "urban",
-   "turn": -8.5
+   "turn": 28.015956
   },
   {
    "surface": "wood-boards",
-   "gradient": -0.0001,
+   "gradient": -0.00038123,
    "length": 302.2,
    "biome": "urban",
-   "turn": 123.8
+   "turn": 28.356697
   },
   {
    "surface": "wood-boards",
-   "gradient": 0.0021,
+   "gradient": 0.00181877,
    "length": 325.4,
    "biome": "urban",
-   "turn": 118.2
+   "turn": 28.553885
   },
   {
    "surface": "wood-boards",
-   "gradient": -0.0041,
+   "gradient": -0.00438123,
    "length": 274.6,
    "biome": "urban",
-   "turn": -23.5
+   "turn": 28.557761
   },
   {
    "surface": "wood-boards",
-   "gradient": -0.0007,
+   "gradient": -0.00098123,
    "length": 330.8,
    "biome": "urban",
-   "turn": 49.3
+   "turn": 28.361067
   },
   {
    "surface": "wood-boards",
-   "gradient": 0.0038,
+   "gradient": 0.00351877,
    "length": 340.9,
    "biome": "urban",
-   "turn": 8.1
+   "turn": 27.984557
   }
  ],
  "landmarks": [

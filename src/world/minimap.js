@@ -1,9 +1,11 @@
 // Simplified top-down map drawn on a 2D canvas — the overhead view that matches
-// the ground-level world. Plots the route polyline (coloured by surface), start/
-// finish flags, and a player icon oriented to heading.
+// the ground-level world. Plots the course line, start / far end markers, ghosts
+// and a player icon oriented to heading.
 
 import { profileAt } from '../routes/virtualRoute.js';
-import { SURFACES, DEFAULT_SURFACE } from '../physics/surfaces.js';
+import { GHOST_COLORS, GHOST_LETTERS } from '../game/activity.js';
+
+export const COURSE_COLOR = '#ffb52e';
 
 export class Minimap {
   constructor(canvas) {
@@ -12,10 +14,11 @@ export class Minimap {
     this.iconColor = '#ffcc00';
   }
 
-  setProfile(profile, iconColor = '#ffcc00', endMode = 'complete') {
+  setProfile(profile, iconColor = '#ffcc00', type = 'outback') {
     this.profile = profile;
     this.iconColor = iconColor;
-    this.endMode = endMode;
+    this.type = type;
+    this._bg = null;
     this._fit();
   }
 
@@ -37,57 +40,59 @@ export class Minimap {
 
   _px(x, z) { return [x * this.scale + this.ox, z * this.scale + this.oy]; }
 
-  render(distance, ghostDistance = null) {
+  // The course line never changes during a ride, so it is drawn once and reused.
+  // It is always bright with a dark edge: drawn in the road's own colour, asphalt
+  // vanished into the dark map.
+  _line() {
+    const c = document.createElement('canvas'); c.width = this.canvas.width; c.height = this.canvas.height;
+    const g = c.getContext('2d'); if (!g) return null;
+    g.scale(this.canvas.width / this.W, this.canvas.height / this.H);
+    g.fillStyle = 'rgba(16,20,30,0.86)'; g.fillRect(0, 0, this.W, this.H);
+    g.lineCap = g.lineJoin = 'round';
+    const pts = this.profile.points, step = Math.max(1, Math.floor(pts.length / 1500));
+    const path = () => {
+      g.beginPath();
+      for (let i = 0; i < pts.length; i += step) { const [x, y] = this._px(pts[i].x, pts[i].z); i ? g.lineTo(x, y) : g.moveTo(x, y); }
+      const e = pts[pts.length - 1]; g.lineTo(...this._px(e.x, e.z));
+    };
+    path(); g.strokeStyle = '#05070c'; g.lineWidth = 7.5; g.stroke();
+    path(); g.strokeStyle = COURSE_COLOR; g.lineWidth = 4; g.stroke();
+    return c;
+  }
+
+  // ghosts: [{ kind, pos }]. back: riding against the line.
+  render(pos, ghosts = [], back = false) {
     if (!this.profile) return;
     const { ctx, W, H } = this;
+    this._bg ||= this._line();
     ctx.clearRect(0, 0, W, H);
-    ctx.fillStyle = 'rgba(10,12,18,0.72)';
-    ctx.fillRect(0, 0, W, H);
+    if (this._bg) ctx.drawImage(this._bg, 0, 0, W, H);
 
-    // route polyline coloured by surface
     const pts = this.profile.points;
-    ctx.lineWidth = 3; ctx.lineCap = 'round';
-    for (let i = 1; i < pts.length; i++) {
-      const s = SURFACES[pts[i].surfaceId] || SURFACES[DEFAULT_SURFACE];
-      ctx.strokeStyle = '#' + s.color.toString(16).padStart(6, '0');
-      const [x0, y0] = this._px(pts[i - 1].x, pts[i - 1].z);
-      const [x1, y1] = this._px(pts[i].x, pts[i].z);
-      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
-    }
+    const start = this._px(pts[0].x, pts[0].z), end = this._px(pts[pts.length - 1].x, pts[pts.length - 1].z);
+    if (this.type !== 'loop') this._flag(end[0], end[1], this.type === 'outback' ? '#4cc2ff' : '#ff5b5b');
+    this._flag(start[0], start[1], '#43d17a');
 
-    // start / finish + what happens at the terminus (complete/teleport/U-turn)
-    const start = this._px(pts[0].x, pts[0].z);
-    const end = this._px(pts[pts.length - 1].x, pts[pts.length - 1].z);
-    this._flag(start[0], start[1], '#2ecc71');
-    this._flag(end[0], end[1], '#e74c3c');
-    const glyph = this.endMode === 'teleport' ? '⊚' : this.endMode === 'turnaround' ? '⟲' : '🏁';
-    ctx.fillStyle = '#fff'; ctx.font = '12px sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText(glyph, end[0], end[1] - 8);
-
-    // ghost (overhead map ONLY, per spec) — drawn under the player marker
-    if (ghostDistance != null) {
-      const g = profileAt(this.profile, ghostDistance);
-      const [gx, gy] = this._px(g.x, g.z);
-      ctx.beginPath();
-      ctx.arc(gx, gy, 5, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(255,255,255,0.5)';
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-      ctx.lineWidth = 1.5; ctx.stroke();
-      ctx.fillStyle = 'rgba(255,255,255,0.9)';
-      ctx.font = '9px sans-serif'; ctx.fillText('👻', gx - 6, gy - 7);
+    // ghosts (overhead map ONLY, per spec), drawn under the rider
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = 'bold 9px sans-serif';
+    for (const g of [...ghosts].reverse()) {
+      const q = profileAt(this.profile, g.pos), [gx, gy] = this._px(q.x, q.z);
+      ctx.beginPath(); ctx.arc(gx, gy, 6.5, 0, Math.PI * 2);
+      ctx.fillStyle = GHOST_COLORS[g.kind] || '#fff'; ctx.fill();
+      ctx.strokeStyle = '#05070c'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = '#05070c'; ctx.fillText(GHOST_LETTERS[g.kind] || '*', gx, gy + 0.5);
     }
 
     // player
-    const st = profileAt(this.profile, distance);
+    const st = profileAt(this.profile, pos);
     const [px, py] = this._px(st.x, st.z);
     ctx.save();
     ctx.translate(px, py);
-    ctx.rotate(st.heading); // screen +y is world +z; heading measured x->z
+    ctx.rotate(st.heading + (back ? Math.PI : 0)); // screen +y is world +z; heading measured x->z
     ctx.fillStyle = this.iconColor;
-    ctx.strokeStyle = '#000'; ctx.lineWidth = 1;
+    ctx.strokeStyle = '#05070c'; ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.moveTo(7, 0); ctx.lineTo(-5, -5); ctx.lineTo(-5, 5); ctx.closePath();
+    ctx.moveTo(9, 0); ctx.lineTo(-6, -6.5); ctx.lineTo(-6, 6.5); ctx.closePath();
     ctx.fill(); ctx.stroke();
     ctx.restore();
   }

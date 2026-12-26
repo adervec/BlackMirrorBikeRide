@@ -10,7 +10,8 @@ import { defaultBike } from './profile/garage.js';
 import { defaultRider } from './profile/customize.js';
 import { defaultDecalLibrary } from './profile/decals.js';
 import { sampleRoutes } from './routes/sampleRoutes.js';
-import { pbForRoute } from './game/activity.js';
+import { pbForRoute, lapKind, repairLapDistance } from './game/activity.js';
+import { lapLength } from './routes/course.js';
 import { DEFAULT_QUALITY } from './world/quality.js';
 import { mergeSyncable } from './cloud/merge.js';
 
@@ -32,8 +33,10 @@ function freshState() {
     settings: {
       units: structuredClone(DEFAULT_UNIT_PREFS),
       hud: structuredClone(DEFAULT_HUD_LAYOUT),
-      sessionEndMode: 'complete',
-      ghost: { enabled: true, source: 'pb' },
+      rideLaps: 0,            // 0 = keep lapping until Finish; most rides end when the rider says so
+      stopMode: 'coast',      // 'stop' = brake when the pedals stop; coasting is what a real bike does
+      ghost: { enabled: true, kinds: ['all', 'prevLap'], pace: 'watts', watts: 180, speed: 8.33 }, // the best you have done, and something to chase on every lap
+      sort: {},               // table id -> { by, desc }
       previewSpeedMs: 40,
       replaySpeedMul: 4,
       graphicsQuality: DEFAULT_QUALITY,
@@ -75,6 +78,8 @@ function load() {
     const players = parsed.players || [{ ...defaultPlayer(), ...(parsed.profile || {}), id: 'player-1' }];
     const riders = parsed.riders || [riderFromAvatar(parsed.avatar)];
 
+    if (parsed.settings?.units?.distance === 'mi' && !parsed.settings.units.altitude) parsed.settings.units.altitude = 'ft';
+    delete parsed.settings?.sessionEndMode; // each course now has a type that decides what its end does
     return {
       ...base,
       ...parsed,
@@ -84,7 +89,7 @@ function load() {
       activeRiderId: parsed.activeRiderId || riders[0].id,
       garage: { ...base.garage, ...parsed.garage },
       routes: parsed.routes || base.routes,
-      activities: parsed.activities || [],
+      activities: (parsed.activities || []).map(repairLapDistance),
       decals: parsed.decals && parsed.decals.length ? parsed.decals : base.decals,
       customSkyboxes: parsed.customSkyboxes || [],
       workouts: parsed.workouts || [],
@@ -204,7 +209,11 @@ export function mergeBundledRoutes(routes) {
   let added = 0;
   for (const r of routes) {
     if (!r || !r.id || !Array.isArray(r.segments)) continue;
-    if (state.routes.some((x) => x.id === r.id)) continue;
+    const at = state.routes.findIndex((x) => x.id === r.id);
+    if (at >= 0) { // a redrawn course replaces the copy that shipped before it, never one of the reader's own
+      if (state.routes[at].bundled && (r.version || 1) > (state.routes[at].version || 1)) { state.routes[at] = { ...r, bundled: true }; added++; }
+      continue;
+    }
     if (state.settings.dismissedRouteIds.includes(r.id)) continue;
     state.routes.push({ ...r, bundled: true });
     added++;
@@ -230,7 +239,14 @@ export function getActivitiesForRoute(routeId, reverse) {
   return state.activities.filter((a) => a.routeId === routeId && (reverse === undefined || a.reverse === !!reverse));
 }
 export function activityCountForRoute(routeId) { return state.activities.filter((a) => a.routeId === routeId).length; }
-export function getPB(routeId, reverse) { return pbForRoute(state.activities, routeId, reverse); }
+// The best full lap of a course as it is today. Times from before it became an
+// out and back, or was redrawn, are kept but not compared with it.
+export function getPB(routeId, reverse) {
+  const r = getRoute(routeId);
+  return pbForRoute(state.activities, routeId, reverse, r ? { len: lapLength(r), v: r.version || 1 } : null);
+}
+// Is this ride the best among rides of its own kind (same lap, same version)?
+export const isBestRide = (a) => pbForRoute(state.activities, a.routeId, a.reverse, lapKind(a))?.id === a.id;
 
 // ---- cloud sync (see cloud/sync.js) ----
 // The syncable subset: content that should follow you between devices. Bundled
@@ -268,7 +284,7 @@ export function importSyncable(remote) {
   const bundled = state.routes.filter((r) => r.bundled);
   state.routes = [...bundled, ...merged.routes.filter((r) => !bundled.some((b) => b.id === r.id))];
 
-  state.activities = merged.activities;
+  state.activities = merged.activities.map(repairLapDistance);
   if (state.activities.length > MAX_ACTIVITIES) state.activities.length = MAX_ACTIVITIES;
 
   // Active selections are device-local; make sure they still point at something.

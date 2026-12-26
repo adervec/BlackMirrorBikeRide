@@ -71,6 +71,8 @@ export class RideAudio {
       case 'step':     this._tone(1046, 0.08, 0.25); this._tone(1046, 0.08, 0.25, 'sine', 0.14); this._tone(1568, 0.2, 0.25, 'sine', 0.28); break;
       case 'climbStart': this._tone(523, 0.1, 0.2); this._tone(659, 0.1, 0.2, 'sine', 0.1); this._tone(784, 0.25, 0.2, 'sine', 0.2); break;
       case 'climbEnd': this._tone(784, 0.1, 0.2); this._tone(1046, 0.3, 0.2, 'sine', 0.1); break;
+      case 'mark':
+      case 'lap':      this._tone(988, 0.1, 0.22); this._tone(1319, 0.28, 0.22, 'sine', 0.12); break;
       case 'done':     [523, 659, 784, 1046].forEach((f, i) => this._tone(f, 0.25, 0.22, 'sine', i * 0.13)); break;
       case 'battery':  [0, 0.25, 0.5].forEach((at) => this._tone(330, 0.18, 0.25, 'triangle', at)); break;
       default: break;

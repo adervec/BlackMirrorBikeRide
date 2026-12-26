@@ -442,21 +442,22 @@ export class WorldScene {
   cycleCamera(dir = 1) { return this.rig.cycle(dir); }
   cameraMode() { return this.rig.mode; }
 
-  // distance in metres along the route; telem provides speed/cadence for anim.
+  // distance in metres along the route; telem provides speed/cadence for anim, and
+  // yaw: how far round the rider has swung (PI = riding back along the line).
   update(dt, distance, telem = {}) {
-    const st = profileAt(this.profile, distance);
+    const st = profileAt(this.profile, distance), heading = st.heading + (telem.yaw || 0);
     this._moveSun(st);
     if (this.avatar) {
       this.avatar.group.position.set(st.x, st.y, st.z);
       // Orient: yaw to heading, then pitch to gradient.
-      const qYaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -st.heading);
+      const qYaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -heading);
       const localZ = new THREE.Vector3(0, 0, 1).applyQuaternion(qYaw);
-      const qPitch = new THREE.Quaternion().setFromAxisAngle(localZ, Math.atan(st.gradient));
+      const qPitch = new THREE.Quaternion().setFromAxisAngle(localZ, Math.atan(st.gradient * Math.cos(telem.yaw || 0)));
       this.avatar.group.quaternion.copy(qPitch.multiply(qYaw));
       this.avatar.group.visible = !this.forceHideAvatar && this.rig.avatarVisible();
-      this.avatar.update({ speed: telem.speed || 0, cadence: telem.cadence || 0, dt });
+      this.avatar.update({ speed: telem.speed || 0, cadence: telem.cadence, power: telem.power || 0, dt });
     }
-    this.rig.update(this.camera, { pos: st, heading: st.heading }, dt);
+    this.rig.update(this.camera, { pos: st, heading }, dt);
 
     const t = this.clock.getElapsedTime();
     for (const fn of this._dynamic) fn(t);

@@ -21,7 +21,7 @@ const linear = (factor, symbol, label, decimals = 1) => ({
 
 // type -> { base, label, units: {id: unitDef}, presets }
 // Labels stay English here (t() can't run at import time); they are translated where rendered.
-// i18n-keys: Speed | Distance | Power | Weight | Body length | Gradient | Cadence | Heart rate | Temperature | Energy | Area
+// i18n-keys: Speed | Distance | Height | Power | Weight | Body length | Gradient | Cadence | Heart rate | Temperature | Energy | Area
 // i18n-keys: Kilometres / hour | Miles / hour | Metres / second | Knots | Furlongs / fortnight | Kilometres | Miles | Metres | Feet | Furlongs | Smoots
 // i18n-keys: Watts | Kilowatts | Horsepower | Donkeypower | Kilograms | Pounds | Stone | Grams | Centimetres | Inches | Hands
 // i18n-keys: Percent | Per-mille | Degrees | Ratio (1:x) | Revolutions / minute | Beats / minute | Celsius | Fahrenheit | Kelvin
@@ -37,6 +37,14 @@ export const MEASUREMENTS = {
       knot: linear(1.9438444924406, 'kn', 'Knots'),
       // 1 m/s ≈ 6012.885 furlongs per fortnight
       furlongFortnight: linear(6012.8848, 'fur/ftn', 'Furlongs / fortnight', 0)
+    }
+  },
+  altitude: {
+    label: 'Height',
+    base: 'm',
+    units: {
+      m: linear(1, 'm', 'Metres', 0),
+      ft: linear(3.280839895, 'ft', 'Feet', 0)
     }
   },
   distance: {
@@ -143,6 +151,7 @@ export const MEASUREMENTS = {
 export const DEFAULT_UNIT_PREFS = {
   speed: 'kmh',
   distance: 'km',
+  altitude: 'm',
   power: 'w',
   mass: 'kg',
   bodyLength: 'cm',
@@ -156,11 +165,11 @@ export const DEFAULT_UNIT_PREFS = {
 
 export const UNIT_PRESETS = {
   metric: {
-    speed: 'kmh', distance: 'km', power: 'w', mass: 'kg', bodyLength: 'cm',
+    speed: 'kmh', distance: 'km', altitude: 'm', power: 'w', mass: 'kg', bodyLength: 'cm',
     gradient: 'percent', temperature: 'c', energy: 'kj', area: 'm2'
   },
   imperial: {
-    speed: 'mph', distance: 'mi', power: 'w', mass: 'lb', bodyLength: 'in',
+    speed: 'mph', distance: 'mi', altitude: 'ft', power: 'w', mass: 'lb', bodyLength: 'in',
     gradient: 'percent', temperature: 'f', energy: 'kcal', area: 'ft2'
   },
   bizarre: {

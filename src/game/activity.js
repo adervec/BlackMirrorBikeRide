@@ -2,9 +2,10 @@
 // stats. Activities power the History screen, route PBs, replays, ghosts, the
 // TCX export and the cowork brief.
 //
-// Sample shape: { t, d, p, s, hr, c }
+// Sample shape: { t, d, x, p, s, hr, c }
 //   t  elapsed seconds
-//   d  distance metres
+//   d  distance ridden so far, metres (never restarts, whatever the lap)
+//   x  position along the course line, metres (missing on old rides)
 //   p  power W
 //   s  speed m/s
 //   hr heart rate bpm (or null)
@@ -13,12 +14,14 @@
 let _id = 0;
 const uid = () => `act-${Date.now().toString(36)}-${(_id++).toString(36)}`;
 
-export function createActivity({ route, reverse, samples, summary, total, source = null, workoutName = null }) {
+export function createActivity({ route, reverse, samples, summary, total, source = null, workoutName = null, laps = null, marks = null, lapLen = null }) {
   const stats = statsFromSamples(samples);
+  const best = bestLap(laps || [], !!reverse);
   return {
     id: uid(),
     routeId: route.id,
     routeName: route.name,
+    routeV: route.version || 1,         // a redrawn course is a new version; its times are kept apart
     reverse: !!reverse,
     date: new Date().toISOString(),
     durationS: summary.time,
@@ -27,8 +30,11 @@ export function createActivity({ route, reverse, samples, summary, total, source
     avgSpeed: summary.avgSpeed,
     energyJ: summary.energy,
     ascentM: summary.ascent,
-    total,                              // route length when recorded
-    lapTimeS: lapTime(samples, total),  // time to first cover the full route
+    total,                              // course length, one way, when recorded
+    lapLen: lapLen || total,            // what one lap covered
+    laps: laps || undefined,            // [{ t0, t1, d0, d1, r, ok }] (r: against the line, ok: counts for a best)
+    marks: marks?.length ? marks : undefined, // laps marked by hand: [{ t0, t1, d0, d1 }]
+    lapTimeS: laps ? (best ? best.t1 - best.t0 : null) : lapTime(samples, total), // best full lap
     // context a brief wants without re-deriving it
     source,                             // 'Simulator (manual)' or the trainer's name
     workoutName,
@@ -39,6 +45,51 @@ export function createActivity({ route, reverse, samples, summary, total, source
     avgHr: stats.avgHr,
     samples
   };
+}
+
+// ---- laps -------------------------------------------------------------------
+export function bestLap(laps, reverse) {
+  return (laps || []).filter((l) => l.ok && !!l.r === !!reverse).reduce((b, l) => (!b || l.t1 - l.t0 < b.t1 - b.t0 ? l : b), null);
+}
+
+// Every ride's laps, including old ones that only kept the first lap's time.
+export function lapsOf(a) {
+  if (a.laps) return a.laps;
+  return a.lapTimeS != null ? [{ t0: 0, t1: a.lapTimeS, d0: 0, d1: a.total, r: !!a.reverse, ok: true }] : [];
+}
+
+// Average power, heart rate, cadence and speed for each lap, for the lap table.
+export function lapTable(laps, samples) {
+  return (laps || []).map((l) => {
+    const S = samples.filter((x) => x.t > l.t0 && x.t <= l.t1);
+    const avg = (k) => { const v = S.map((x) => x[k]).filter((x) => x != null); return v.length ? v.reduce((p, q) => p + q, 0) / v.length : null; };
+    const time = l.t1 - l.t0;
+    return { ...l, time, distance: l.d1 - l.d0, power: avg('p'), hr: avg('hr'), cadence: avg('c'), speed: time > 0 ? (l.d1 - l.d0) / time : 0 };
+  });
+}
+
+// Before laps were kept, the distance counter restarted at every lap, so the
+// ride was saved with only its last part-lap. The recording still shows each
+// restart: rebuild the running total and the laps from them. Returns the same
+// object when there is nothing to repair.
+export function repairLapDistance(a) {
+  if (!a || a.laps || !a.total || !Array.isArray(a.samples) || a.samples.length < 3) return a;
+  const S = a.samples, laps = [];
+  let base = 0, t0 = 0, restarted = false;
+  const samples = S.map((x, i) => {
+    if (i && S[i - 1].d - x.d > a.total / 2) { // back to (about) the start line
+      restarted = true;
+      const p = S[i - 1], span = a.total - p.d + x.d;
+      const at = p.t + (x.t - p.t) * (span > 0 ? Math.min(1, Math.max(0, (a.total - p.d) / span)) : 1);
+      base += a.total;
+      laps.push({ t0, t1: at, d0: base - a.total, d1: base, r: !!a.reverse, ok: true });
+      t0 = at;
+    }
+    return { ...x, d: base + x.d, x: x.d };
+  });
+  if (!restarted) return a;
+  const distanceM = samples[samples.length - 1].d, best = bestLap(laps, a.reverse);
+  return { ...a, samples, laps, lapLen: a.total, distanceM, avgSpeed: a.durationS ? distanceM / a.durationS : a.avgSpeed, lapTimeS: best.t1 - best.t0 };
 }
 
 // Normalized power (30 s rolling mean, 4th-power mean, 4th root), max power and
@@ -137,9 +188,52 @@ export function sampleAtTime(samples, t) {
   return { d: lerp(a.d, b.d), p: lerp(a.p, b.p), s: lerp(a.s, b.s), hr: lerp(a.hr, b.hr), c: lerp(a.c, b.c) };
 }
 
-// Fastest completed activity for a route+direction (the PB).
-export function pbForRoute(activities, routeId, reverse) {
-  const cands = (activities || []).filter((a) => a.routeId === routeId && a.reverse === !!reverse && a.lapTimeS != null);
-  if (!cands.length) return null;
-  return cands.reduce((best, a) => (a.lapTimeS < best.lapTimeS ? a : best));
+// The ride holding the fastest full lap of a course in one direction. Times only
+// compare like with like: the same lap length and the same version of the
+// course. Without `lap` ({ len, v }) the newest ride's own kind of lap is used.
+export function pbForRoute(activities, routeId, reverse, lap = null) {
+  const all = (activities || []).filter((a) => a.routeId === routeId && !!a.reverse === !!reverse && a.lapTimeS != null);
+  if (!all.length) return null;
+  const kind = lap || lapKind(all.reduce((n, a) => (Date.parse(a.date) > Date.parse(n.date) ? a : n)));
+  const cands = all.filter((a) => sameLap(a, kind));
+  return cands.length ? cands.reduce((best, a) => (a.lapTimeS < best.lapTimeS ? a : best)) : null;
+}
+export const lapKind = (a) => ({ len: a.lapLen || a.total, v: a.routeV || 1 });
+const sameLap = (a, k) => (a.routeV || 1) === (k.v || 1) && (!k.len || Math.abs((a.lapLen || a.total || k.len) - k.len) < 1);
+
+// ---- ghosts -----------------------------------------------------------------
+// A ghost is one lap: samples rebased so both time and distance start at 0.
+export function lapSamples(samples, lap) {
+  const at = (t) => ({ t, d: distanceAtTime(samples, t) });
+  return [at(lap.t0), ...samples.filter((x) => x.t > lap.t0 && x.t < lap.t1), at(lap.t1)]
+    .map((x) => ({ t: x.t - lap.t0, d: x.d - lap.d0 }));
+}
+export const GHOST_KINDS = ['prevLap', 'today', 'all', 'd90', 'year', 'last', 'typical', 'watts'];
+export const GHOST_LETTERS = { prevLap: 'P', today: 'T', all: 'A', d90: '9', year: 'Y', last: 'L', typical: '=', watts: 'W' };
+export const GHOST_COLORS = { prevLap: '#ff9b3d', today: '#ffd24a', all: '#ffffff', d90: '#4cc2ff', year: '#43d17a', last: '#d58bff', typical: '#c9b79a', watts: '#ff7a90' };
+
+const localDay = (ms) => { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
+
+// The best lap from past rides for one kind of ghost, or null. 'd90' with no
+// ride inside 90 days falls back to the all-time best and says so (`kind`).
+export function ghostFromHistory(activities, kind, routeId, reverse, lap, now = Date.now()) {
+  const rides = (activities || [])
+    .filter((a) => a.routeId === routeId && sameLap(a, lap) && Array.isArray(a.samples) && a.samples.length > 1 && !/^Simulator/.test(a.source || ''))
+    .map((a) => ({ a, at: Date.parse(a.date), best: bestLap(lapsOf(a), reverse) }))
+    .filter((r) => r.best);
+  if (!rides.length) return null;
+  const time = (r) => r.best.t1 - r.best.t0;
+  const fastest = (list) => (list.length ? list.reduce((b, r) => (time(r) < time(b) ? r : b)) : null);
+  let pick = null;
+  if (kind === 'd90') {
+    const d = new Date(localDay(now)); d.setDate(d.getDate() - 90);
+    pick = fastest(rides.filter((r) => r.at >= d.getTime()));
+    if (!pick) kind = 'all';
+  }
+  if (kind === 'all') pick = fastest(rides);
+  else if (kind === 'year') pick = fastest(rides.filter((r) => new Date(r.at).getFullYear() === new Date(now).getFullYear()));
+  else if (kind === 'last') pick = rides.reduce((b, r) => (r.at > b.at ? r : b));
+  else if (kind === 'typical') pick = [...rides].sort((p, q) => time(p) - time(q))[Math.floor(rides.length / 2)];
+  if (!pick) return null;
+  return { kind, id: pick.a.id, date: pick.a.date, time: time(pick), samples: lapSamples(pick.a.samples, pick.best) };
 }

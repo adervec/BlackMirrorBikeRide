@@ -48,7 +48,7 @@ try {
     localStorage.removeItem(AUTOSAVE_KEY);
     const snap = JSON.parse(raw);
     if (snap?.samples?.length > 5) {
-      const act = createActivity({ route: { id: snap.routeId, name: snap.routeName }, reverse: snap.reverse, samples: snap.samples, summary: snap.summary, total: snap.total });
+      const act = createActivity({ route: { id: snap.routeId, name: snap.routeName, version: snap.routeV }, reverse: snap.reverse, samples: snap.samples, summary: snap.summary, total: snap.total, laps: snap.laps || null, lapLen: snap.lapLen || null, source: snap.source || null, workoutName: snap.workoutName || null });
       act.date = new Date(snap.savedAt || Date.now()).toISOString();
       addActivity(act);
       toast(t('Recovered an unfinished ride on {route} ({time}) into History.', { route: snap.routeName, time: formatTime(snap.summary?.time || 0) }));

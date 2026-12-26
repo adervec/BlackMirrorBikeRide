@@ -2,239 +2,241 @@
  "id": "bundled-clockwork-circuit",
  "name": "Clockwork Circuit",
  "type": "virtual",
+ "version": 2,
+ "course": "loop",
  "skybox": "the-eye",
  "airDensity": 1.25,
  "segments": [
   {
    "surface": "wood-boards",
-   "gradient": 0.0305,
+   "gradient": 0.02703932,
    "length": 292.2,
    "biome": "clockwork",
-   "turn": -33.7
+   "turn": -36.158818
   },
   {
    "surface": "wood-boards",
-   "gradient": 0.0585,
+   "gradient": 0.05503932,
    "length": 270.4,
    "biome": "clockwork",
-   "turn": -25.1
+   "turn": -25.950219
   },
   {
    "surface": "wood-boards",
-   "gradient": 0.0756,
+   "gradient": 0.07213932,
    "length": 275.6,
    "biome": "clockwork",
-   "turn": 45.5
+   "turn": 25.463361
   },
   {
    "surface": "wood-boards",
-   "gradient": 0.0405,
+   "gradient": 0.03703932,
    "length": 277.5,
    "biome": "clockwork",
-   "turn": -25.3
+   "turn": -13.167557
   },
   {
    "surface": "wood-boards",
-   "gradient": -0.0008,
+   "gradient": -0.00426068,
    "length": 284.8,
    "biome": "clockwork",
-   "turn": 24.3
+   "turn": 23.705157
   },
   {
    "surface": "wood-boards",
-   "gradient": -0.0367,
+   "gradient": -0.04016068,
    "length": 259.8,
    "biome": "clockwork",
-   "turn": -9.7
+   "turn": 6.254731
   },
   {
    "surface": "wood-boards",
-   "gradient": -0.0428,
+   "gradient": -0.04626068,
    "length": 273.4,
    "biome": "clockwork",
-   "turn": 34.8
+   "turn": 36.193209
   },
   {
    "surface": "wood-boards",
-   "gradient": -0.0155,
+   "gradient": -0.01896068,
    "length": 260.7,
    "biome": "clockwork",
-   "turn": -21
+   "turn": 0.053253
   },
   {
    "surface": "wood-boards",
-   "gradient": 0.0206,
+   "gradient": 0.01713932,
    "length": 296.7,
    "biome": "clockwork",
-   "turn": -21.3
+   "turn": -1.072764
   },
   {
    "surface": "wood-boards",
-   "gradient": 0.0609,
+   "gradient": 0.05743932,
    "length": 265.2,
    "biome": "clockwork",
-   "turn": -30.3
+   "turn": -5.374583
   },
   {
    "surface": "wood-boards",
-   "gradient": 0.0659,
+   "gradient": 0.06243932,
    "length": 341.7,
    "biome": "clockwork",
-   "turn": 12.8
+   "turn": 24.696903
   },
   {
    "surface": "wood-boards",
-   "gradient": 0.0313,
+   "gradient": 0.02783932,
    "length": 267.8,
    "biome": "origami",
-   "turn": -26.1
+   "turn": 1.879248
   },
   {
    "surface": "wood-boards",
-   "gradient": -0.02,
+   "gradient": -0.02346068,
    "length": 316.8,
    "biome": "origami",
-   "turn": -35.8
+   "turn": -1.776931
   },
   {
    "surface": "wood-boards",
-   "gradient": -0.0573,
+   "gradient": -0.06076068,
    "length": 274,
    "biome": "origami",
-   "turn": -31.4
+   "turn": 5.646782
   },
   {
    "surface": "wood-boards",
-   "gradient": -0.0808,
+   "gradient": -0.08426068,
    "length": 326.3,
    "biome": "origami",
-   "turn": -19.4
+   "turn": 19.078955
   },
   {
    "surface": "wood-boards",
-   "gradient": -0.06,
+   "gradient": -0.06346068,
    "length": 333.6,
    "biome": "origami",
-   "turn": 43.2
+   "turn": 61.680945
   },
   {
    "surface": "wood-boards",
-   "gradient": -0.0228,
+   "gradient": -0.02626068,
    "length": 261.7,
    "biome": "origami",
-   "turn": -14.1
+   "turn": 22.45813
   },
   {
    "surface": "wood-boards",
-   "gradient": 0.0181,
+   "gradient": 0.01463932,
    "length": 275.7,
    "biome": "origami",
-   "turn": 39.3
+   "turn": 48.6864
   },
   {
    "surface": "wood-boards",
-   "gradient": 0.0437,
+   "gradient": 0.04023932,
    "length": 269.3,
    "biome": "origami",
-   "turn": -20.7
+   "turn": 3.199132
   },
   {
    "surface": "wood-boards",
-   "gradient": 0.0333,
+   "gradient": 0.02983932,
    "length": 309.6,
    "biome": "origami",
-   "turn": -20.9
+   "turn": -5.743686
   },
   {
    "surface": "wood-boards",
-   "gradient": -0.0024,
+   "gradient": -0.00586068,
    "length": 291.2,
    "biome": "origami",
-   "turn": 3.2
+   "turn": 0.063688
   },
   {
    "surface": "wood-boards",
-   "gradient": -0.04,
+   "gradient": -0.04346068,
    "length": 290.6,
    "biome": "origami",
-   "turn": 6.1
+   "turn": -6.161092
   },
   {
    "surface": "smooth-asphalt",
-   "gradient": -0.0599,
+   "gradient": -0.06336068,
    "length": 266.7,
    "biome": "chessboard",
-   "turn": 34.9
+   "turn": 4.67995
   },
   {
    "surface": "smooth-asphalt",
-   "gradient": -0.0403,
+   "gradient": -0.04376068,
    "length": 303.7,
    "biome": "chessboard",
-   "turn": 9.7
+   "turn": -14.173709
   },
   {
    "surface": "smooth-asphalt",
-   "gradient": 0.0075,
+   "gradient": 0.00403932,
    "length": 344.3,
    "biome": "chessboard",
-   "turn": 31.2
+   "turn": -1.57877
   },
   {
    "surface": "smooth-asphalt",
-   "gradient": 0.0542,
+   "gradient": 0.05073932,
    "length": 336.1,
    "biome": "chessboard",
-   "turn": 37.1
+   "turn": 7.348212
   },
   {
    "surface": "smooth-asphalt",
-   "gradient": 0.0779,
+   "gradient": 0.07443932,
    "length": 306.2,
    "biome": "chessboard",
-   "turn": -19.6
+   "turn": -17.237256
   },
   {
    "surface": "smooth-asphalt",
-   "gradient": 0.0671,
+   "gradient": 0.06363932,
    "length": 282.9,
    "biome": "chessboard",
-   "turn": -35.8
+   "turn": -17.798912
   },
   {
    "surface": "smooth-asphalt",
-   "gradient": 0.0336,
+   "gradient": 0.03013932,
    "length": 257.7,
    "biome": "chessboard",
-   "turn": 54.7
+   "turn": 46.194055
   },
   {
    "surface": "smooth-asphalt",
-   "gradient": -0.013,
+   "gradient": -0.01646068,
    "length": 293.7,
    "biome": "chessboard",
-   "turn": 33.6
+   "turn": 44.834523
   },
   {
    "surface": "smooth-asphalt",
-   "gradient": -0.0457,
+   "gradient": -0.04916068,
    "length": 314.1,
    "biome": "chessboard",
-   "turn": -11.1
+   "turn": 28.610519
   },
   {
    "surface": "smooth-asphalt",
-   "gradient": -0.0443,
+   "gradient": -0.04776068,
    "length": 292.4,
    "biome": "chessboard",
-   "turn": 52.9
+   "turn": 75.620681
   },
   {
    "surface": "smooth-asphalt",
-   "gradient": -0.0181,
+   "gradient": -0.02156068,
    "length": 257.4,
    "biome": "chessboard",
-   "turn": -34.7
+   "turn": 19.846464
   }
  ],
  "landmarks": [

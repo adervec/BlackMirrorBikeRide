@@ -2,407 +2,409 @@
  "id": "bundled-harbour-industrial",
  "name": "Harbour & Ironworks",
  "type": "virtual",
+ "version": 2,
+ "course": "loop",
  "skybox": "rainy-dusk",
  "airDensity": 1.25,
  "segments": [
   {
    "surface": "concrete",
-   "gradient": -0.0043,
+   "gradient": -0.00463447,
    "length": 340.2,
    "biome": "harbour",
-   "turn": -31.2
+   "turn": -26.6477
   },
   {
    "surface": "concrete",
-   "gradient": 0.0014,
+   "gradient": 0.00106553,
    "length": 271,
    "biome": "harbour",
-   "turn": 30.3
+   "turn": 34.558264
   },
   {
    "surface": "concrete",
-   "gradient": 0.0037,
+   "gradient": 0.00336553,
    "length": 305.9,
    "biome": "harbour",
-   "turn": 42.2
+   "turn": 46.041237
   },
   {
    "surface": "concrete",
-   "gradient": 0.0035,
+   "gradient": 0.00316553,
    "length": 338.7,
    "biome": "harbour",
-   "turn": 2.9
+   "turn": 6.199376
   },
   {
    "surface": "concrete",
-   "gradient": -0.0031,
+   "gradient": -0.00343447,
    "length": 297.7,
    "biome": "harbour",
-   "turn": -5.3
+   "turn": -2.526423
   },
   {
    "surface": "concrete",
-   "gradient": -0.0053,
+   "gradient": -0.00563447,
    "length": 307.8,
    "biome": "harbour",
-   "turn": 29.9
+   "turn": 32.179274
   },
   {
    "surface": "concrete",
-   "gradient": 0.0026,
+   "gradient": 0.00226553,
    "length": 287,
    "biome": "harbour",
-   "turn": -9.2
+   "turn": -7.330651
   },
   {
    "surface": "concrete",
-   "gradient": 0.002,
+   "gradient": 0.00166553,
    "length": 267,
    "biome": "harbour",
-   "turn": 13.8
+   "turn": 15.27793
   },
   {
    "surface": "concrete",
-   "gradient": -0.0055,
+   "gradient": -0.00583447,
    "length": 258.6,
    "biome": "harbour",
-   "turn": 13.4
+   "turn": 14.563688
   },
   {
    "surface": "concrete",
-   "gradient": 0.0038,
+   "gradient": 0.00346553,
    "length": 333.7,
    "biome": "harbour",
-   "turn": -32.1
+   "turn": -31.240463
   },
   {
    "surface": "concrete",
-   "gradient": 0.0024,
+   "gradient": 0.00206553,
    "length": 255.4,
    "biome": "harbour",
-   "turn": -28.9
+   "turn": -28.470008
   },
   {
    "surface": "concrete",
-   "gradient": -0.0017,
+   "gradient": -0.00203447,
    "length": 321.2,
    "biome": "harbour",
-   "turn": 34.2
+   "turn": 34.156007
   },
   {
    "surface": "concrete",
-   "gradient": 0.0028,
+   "gradient": 0.00246553,
    "length": 298.3,
    "biome": "harbour",
-   "turn": -4.3
+   "turn": -4.800181
   },
   {
    "surface": "concrete",
-   "gradient": -0.0058,
+   "gradient": -0.00613447,
    "length": 287.7,
    "biome": "harbour",
-   "turn": 8.3
+   "turn": 7.377205
   },
   {
    "surface": "concrete",
-   "gradient": -0.0054,
+   "gradient": -0.00573447,
    "length": 258.2,
    "biome": "harbour",
-   "turn": -2.2
+   "turn": -3.501133
   },
   {
    "surface": "concrete",
-   "gradient": 0.0023,
+   "gradient": 0.00196553,
    "length": 280.7,
    "biome": "harbour",
-   "turn": 11.4
+   "turn": 9.731081
   },
   {
    "surface": "concrete",
-   "gradient": 0.0032,
+   "gradient": 0.00286553,
    "length": 331.2,
    "biome": "harbour",
-   "turn": 1.8
+   "turn": -0.241491
   },
   {
    "surface": "concrete",
-   "gradient": 0.0006,
+   "gradient": 0.00026553,
    "length": 266,
    "biome": "harbour",
-   "turn": 8.7
+   "turn": 6.314109
   },
   {
    "surface": "concrete",
-   "gradient": 0.0053,
+   "gradient": 0.00496553,
    "length": 306.1,
    "biome": "harbour",
-   "turn": 37.8
+   "turn": 35.163301
   },
   {
    "surface": "concrete",
-   "gradient": -0.0022,
+   "gradient": -0.00253447,
    "length": 344.8,
    "biome": "industrial",
-   "turn": -6.8
+   "turn": -9.474612
   },
   {
    "surface": "concrete",
-   "gradient": -0.0049,
+   "gradient": -0.00523447,
    "length": 264.9,
    "biome": "industrial",
-   "turn": 9.7
+   "turn": 6.990689
   },
   {
    "surface": "concrete",
-   "gradient": 0.0058,
+   "gradient": 0.00546553,
    "length": 331,
    "biome": "industrial",
-   "turn": 41.9
+   "turn": 39.264889
   },
   {
    "surface": "concrete",
-   "gradient": 0.0024,
+   "gradient": 0.00206553,
    "length": 301.6,
    "biome": "industrial",
-   "turn": -19.3
+   "turn": -21.60822
   },
   {
    "surface": "concrete",
-   "gradient": 0.0015,
+   "gradient": 0.00116553,
    "length": 330.2,
    "biome": "industrial",
-   "turn": -16.6
+   "turn": -18.680137
   },
   {
    "surface": "concrete",
-   "gradient": 0.0059,
+   "gradient": 0.00556553,
    "length": 283.1,
    "biome": "industrial",
-   "turn": -18.4
+   "turn": -20.402514
   },
   {
    "surface": "concrete",
-   "gradient": 0.0031,
+   "gradient": 0.00276553,
    "length": 301.8,
    "biome": "industrial",
-   "turn": -19.2
+   "turn": -21.294667
   },
   {
    "surface": "concrete",
-   "gradient": -0.0029,
+   "gradient": -0.00323447,
    "length": 332,
    "biome": "industrial",
-   "turn": -29.1
+   "turn": -31.474587
   },
   {
    "surface": "concrete",
-   "gradient": 0.002,
+   "gradient": 0.00166553,
    "length": 283.4,
    "biome": "industrial",
-   "turn": 39.1
+   "turn": 36.317868
   },
   {
    "surface": "concrete",
-   "gradient": 0.0016,
+   "gradient": 0.00126553,
    "length": 314.7,
    "biome": "industrial",
-   "turn": 39.4
+   "turn": 36.4516
   },
   {
    "surface": "concrete",
-   "gradient": 0.0012,
+   "gradient": 0.00086553,
    "length": 272.1,
    "biome": "industrial",
-   "turn": 42.6
+   "turn": 39.814526
   },
   {
    "surface": "concrete",
-   "gradient": -0.0004,
+   "gradient": -0.00073447,
    "length": 293.4,
    "biome": "industrial",
-   "turn": 36
+   "turn": 33.635034
   },
   {
    "surface": "concrete",
-   "gradient": -0.0024,
+   "gradient": -0.00273447,
    "length": 282.7,
    "biome": "industrial",
-   "turn": 27.1
+   "turn": 25.233626
   },
   {
    "surface": "concrete",
-   "gradient": 0.0022,
+   "gradient": 0.00186553,
    "length": 340.1,
    "biome": "industrial",
-   "turn": 42.8
+   "turn": 41.362733
   },
   {
    "surface": "concrete",
-   "gradient": -0.0041,
+   "gradient": -0.00443447,
    "length": 322.5,
    "biome": "industrial",
-   "turn": -25.4
+   "turn": -26.61392
   },
   {
    "surface": "concrete",
-   "gradient": 0.0053,
+   "gradient": 0.00496553,
    "length": 305.9,
    "biome": "industrial",
-   "turn": -23.6
+   "turn": -24.465069
   },
   {
    "surface": "concrete",
-   "gradient": 0.0001,
+   "gradient": -0.00023447,
    "length": 303.6,
    "biome": "industrial",
-   "turn": 33.1
+   "turn": 32.676801
   },
   {
    "surface": "concrete",
-   "gradient": 0.0024,
+   "gradient": 0.00206553,
    "length": 328.4,
    "biome": "industrial",
-   "turn": 6
+   "turn": 5.883501
   },
   {
    "surface": "concrete",
-   "gradient": -0.0022,
+   "gradient": -0.00253447,
    "length": 308.4,
    "biome": "industrial",
-   "turn": 28
+   "turn": 28.088785
   },
   {
    "surface": "smooth-asphalt",
-   "gradient": 0.0047,
+   "gradient": 0.00436553,
    "length": 316.5,
    "biome": "urban",
-   "turn": -6.2
+   "turn": -6.104773
   },
   {
    "surface": "smooth-asphalt",
-   "gradient": 0.0014,
+   "gradient": 0.00106553,
    "length": 328.5,
    "biome": "urban",
-   "turn": -14.8
+   "turn": -14.665278
   },
   {
    "surface": "smooth-asphalt",
-   "gradient": -0.0045,
+   "gradient": -0.00483447,
    "length": 316.6,
    "biome": "urban",
-   "turn": -15.9
+   "turn": -15.59032
   },
   {
    "surface": "smooth-asphalt",
-   "gradient": 0.0012,
+   "gradient": 0.00086553,
    "length": 259.4,
    "biome": "urban",
-   "turn": 0.8
+   "turn": 1.371586
   },
   {
    "surface": "smooth-asphalt",
-   "gradient": 0.0045,
+   "gradient": 0.00416553,
    "length": 269.8,
    "biome": "urban",
-   "turn": -22.1
+   "turn": -21.259273
   },
   {
    "surface": "smooth-asphalt",
-   "gradient": -0.0013,
+   "gradient": -0.00163447,
    "length": 307.2,
    "biome": "urban",
-   "turn": 30
+   "turn": 31.220015
   },
   {
    "surface": "smooth-asphalt",
-   "gradient": -0.0049,
+   "gradient": -0.00523447,
    "length": 282.2,
    "biome": "urban",
-   "turn": 26.3
+   "turn": 27.73645
   },
   {
    "surface": "smooth-asphalt",
-   "gradient": -0.0052,
+   "gradient": -0.00553447,
    "length": 294.7,
    "biome": "urban",
-   "turn": -11.7
+   "turn": -10.239395
   },
   {
    "surface": "smooth-asphalt",
-   "gradient": 0.0058,
+   "gradient": 0.00546553,
    "length": 325.8,
    "biome": "urban",
-   "turn": 34.1
+   "turn": 35.595226
   },
   {
    "surface": "smooth-asphalt",
-   "gradient": -0.0018,
+   "gradient": -0.00213447,
    "length": 329.9,
    "biome": "urban",
-   "turn": -20.8
+   "turn": -19.481252
   },
   {
    "surface": "smooth-asphalt",
-   "gradient": 0.0006,
+   "gradient": 0.00026553,
    "length": 330.2,
    "biome": "urban",
-   "turn": 9.9
+   "turn": 11.140796
   },
   {
    "surface": "smooth-asphalt",
-   "gradient": -0.0057,
+   "gradient": -0.00603447,
    "length": 268.1,
    "biome": "urban",
-   "turn": -22
+   "turn": -20.850846
   },
   {
    "surface": "smooth-asphalt",
-   "gradient": -0.0017,
+   "gradient": -0.00203447,
    "length": 273.3,
    "biome": "urban",
-   "turn": 24.7
+   "turn": 25.865446
   },
   {
    "surface": "smooth-asphalt",
-   "gradient": 0.0039,
+   "gradient": 0.00356553,
    "length": 301.4,
    "biome": "urban",
-   "turn": -20.6
+   "turn": -19.533099
   },
   {
    "surface": "smooth-asphalt",
-   "gradient": 0.0056,
+   "gradient": 0.00526553,
    "length": 290,
    "biome": "urban",
-   "turn": -24.3
+   "turn": -23.19633
   },
   {
    "surface": "smooth-asphalt",
-   "gradient": -0.0022,
+   "gradient": -0.00253447,
    "length": 267.9,
    "biome": "urban",
-   "turn": 38.3
+   "turn": 39.568096
   },
   {
    "surface": "smooth-asphalt",
-   "gradient": 0.0026,
+   "gradient": 0.00226553,
    "length": 272.1,
    "biome": "urban",
-   "turn": -26.7
+   "turn": -25.454572
   },
   {
    "surface": "smooth-asphalt",
-   "gradient": -0.0004,
+   "gradient": -0.00073447,
    "length": 316.8,
    "biome": "urban",
-   "turn": 34.7
+   "turn": 36.015843
   },
   {
    "surface": "smooth-asphalt",
-   "gradient": -0.0037,
+   "gradient": -0.00403447,
    "length": 260.2,
    "biome": "urban",
-   "turn": 38.2
+   "turn": 39.351931
   }
  ],
  "landmarks": [

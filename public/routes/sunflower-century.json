@@ -2,897 +2,899 @@
  "id": "bundled-sunflower-century",
  "name": "Sunflower & Maize",
  "type": "virtual",
+ "version": 2,
+ "course": "loop",
  "skybox": "clear-day",
  "airDensity": 1.25,
  "segments": [
   {
    "surface": "asphalt",
-   "gradient": 0.0015,
+   "gradient": -0.00304538,
    "length": 317.6,
    "biome": "sunflower",
-   "turn": 2.2
+   "turn": 2.299621
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0104,
+   "gradient": 0.00585462,
    "length": 321.1,
    "biome": "sunflower",
-   "turn": 3.9
+   "turn": 4.016407
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0008,
+   "gradient": -0.00374538,
    "length": 295.8,
    "biome": "sunflower",
-   "turn": 14.9
+   "turn": 15.033236
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0067,
+   "gradient": 0.00215462,
    "length": 327,
    "biome": "sunflower",
-   "turn": -6.8
+   "turn": -6.648705
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0117,
+   "gradient": 0.00715462,
    "length": 301.3,
    "biome": "sunflower",
-   "turn": 15.6
+   "turn": 15.76942
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0122,
+   "gradient": 0.00765462,
    "length": 312.6,
    "biome": "sunflower",
-   "turn": -0.4
+   "turn": -0.212398
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0042,
+   "gradient": -0.00034538,
    "length": 311.6,
    "biome": "sunflower",
-   "turn": 7.3
+   "turn": 7.505846
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0132,
+   "gradient": 0.00865462,
    "length": 302.2,
    "biome": "sunflower",
-   "turn": -13.3
+   "turn": -13.076196
   },
   {
    "surface": "asphalt",
-   "gradient": 0.013,
+   "gradient": 0.00845462,
    "length": 297.9,
    "biome": "sunflower",
-   "turn": 1.5
+   "turn": 1.741524
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0076,
+   "gradient": 0.00305462,
    "length": 300.8,
    "biome": "sunflower",
-   "turn": 11.2
+   "turn": 11.45897
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0067,
+   "gradient": 0.00215462,
    "length": 261.1,
    "biome": "sunflower",
-   "turn": -4
+   "turn": -3.724636
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0048,
+   "gradient": 0.00025462,
    "length": 341.6,
    "biome": "sunflower",
-   "turn": -8.5
+   "turn": -8.207001
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0064,
+   "gradient": 0.00185462,
    "length": 329.9,
    "biome": "sunflower",
-   "turn": 8.5
+   "turn": 8.812769
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0118,
+   "gradient": 0.00725462,
    "length": 309.5,
    "biome": "sunflower",
-   "turn": 3.9
+   "turn": 4.231319
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0039,
+   "gradient": -0.00064538,
    "length": 295.2,
    "biome": "sunflower",
-   "turn": -7.3
+   "turn": -6.950895
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0141,
+   "gradient": 0.00955462,
    "length": 315.8,
    "biome": "sunflower",
-   "turn": 16.6
+   "turn": 16.966775
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0038,
+   "gradient": -0.00074538,
    "length": 315.5,
    "biome": "sunflower",
-   "turn": 16.6
+   "turn": 16.984234
   },
   {
    "surface": "asphalt",
-   "gradient": 0.007,
+   "gradient": 0.00245462,
    "length": 319.6,
    "biome": "sunflower",
-   "turn": 14
+   "turn": 14.399379
   },
   {
    "surface": "asphalt",
-   "gradient": 0.014,
+   "gradient": 0.00945462,
    "length": 259.8,
    "biome": "sunflower",
-   "turn": 4.2
+   "turn": 4.610899
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0124,
+   "gradient": 0.00785462,
    "length": 255.8,
    "biome": "sunflower",
-   "turn": -4.3
+   "turn": -3.879771
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0041,
+   "gradient": -0.00044538,
    "length": 343.7,
    "biome": "sunflower",
-   "turn": -13.4
+   "turn": -12.96794
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0098,
+   "gradient": 0.00525462,
    "length": 306.4,
    "biome": "sunflower",
-   "turn": 12.2
+   "turn": 12.646681
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0062,
+   "gradient": 0.00165462,
    "length": 283.9,
    "biome": "sunflower",
-   "turn": -9.9
+   "turn": -9.441251
   },
   {
    "surface": "asphalt",
-   "gradient": 0.002,
+   "gradient": -0.00254538,
    "length": 330.1,
    "biome": "sunflower",
-   "turn": -5
+   "turn": -4.527357
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0072,
+   "gradient": 0.00265462,
    "length": 278,
    "biome": "sunflower",
-   "turn": 17.9
+   "turn": 18.386745
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0105,
+   "gradient": 0.00595462,
    "length": 279,
    "biome": "sunflower",
-   "turn": 7.6
+   "turn": 8.097024
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0058,
+   "gradient": 0.00125462,
    "length": 294.7,
    "biome": "sunflower",
-   "turn": 14.6
+   "turn": 15.105249
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0082,
+   "gradient": 0.00365462,
    "length": 272.8,
    "biome": "sunflower",
-   "turn": -0.1
+   "turn": 0.410326
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0057,
+   "gradient": 0.00115462,
    "length": 270.2,
    "biome": "sunflower",
-   "turn": 16.9
+   "turn": 17.414042
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0036,
+   "gradient": -0.00094538,
    "length": 289.5,
    "biome": "sunflower",
-   "turn": 3.6
+   "turn": 4.114184
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0064,
+   "gradient": 0.00185462,
    "length": 338.4,
    "biome": "sunflower",
-   "turn": -5.2
+   "turn": -4.686952
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0082,
+   "gradient": 0.00365462,
    "length": 320.6,
    "biome": "sunflower",
-   "turn": 0.7
+   "turn": 1.212896
   },
   {
    "surface": "hardpack",
-   "gradient": 0.0011,
+   "gradient": -0.00344538,
    "length": 290.5,
    "biome": "cornfield",
-   "turn": -3.6
+   "turn": -3.08713
   },
   {
    "surface": "hardpack",
-   "gradient": 0.0088,
+   "gradient": 0.00425462,
    "length": 316.3,
    "biome": "cornfield",
-   "turn": -0.8
+   "turn": -0.286391
   },
   {
    "surface": "hardpack",
-   "gradient": -0.0021,
+   "gradient": -0.00664538,
    "length": 327.7,
    "biome": "cornfield",
-   "turn": -10.3
+   "turn": -9.784918
   },
   {
    "surface": "hardpack",
-   "gradient": 0.0013,
+   "gradient": -0.00324538,
    "length": 304.6,
    "biome": "cornfield",
-   "turn": 5.7
+   "turn": 6.218663
   },
   {
    "surface": "hardpack",
-   "gradient": 0.0053,
+   "gradient": 0.00075462,
    "length": 295.3,
    "biome": "cornfield",
-   "turn": 8.8
+   "turn": 9.320755
   },
   {
    "surface": "hardpack",
-   "gradient": 0.0006,
+   "gradient": -0.00394538,
    "length": 291,
    "biome": "cornfield",
-   "turn": 3.9
+   "turn": 4.420497
   },
   {
    "surface": "hardpack",
-   "gradient": 0.0059,
+   "gradient": 0.00135462,
    "length": 283.7,
    "biome": "cornfield",
-   "turn": -12.4
+   "turn": -11.880489
   },
   {
    "surface": "hardpack",
-   "gradient": 0.0076,
+   "gradient": 0.00305462,
    "length": 324.9,
    "biome": "cornfield",
-   "turn": 11.5
+   "turn": 12.020589
   },
   {
    "surface": "hardpack",
-   "gradient": 0.0069,
+   "gradient": 0.00235462,
    "length": 283.8,
    "biome": "cornfield",
-   "turn": -10.1
+   "turn": -9.580131
   },
   {
    "surface": "hardpack",
-   "gradient": 0.0045,
+   "gradient": -0.00004538,
    "length": 337.3,
    "biome": "cornfield",
-   "turn": -2.6
+   "turn": -2.078917
   },
   {
    "surface": "hardpack",
-   "gradient": -0.0024,
+   "gradient": -0.00694538,
    "length": 314.9,
    "biome": "cornfield",
-   "turn": -9.6
+   "turn": -9.076387
   },
   {
    "surface": "hardpack",
-   "gradient": -0.0029,
+   "gradient": -0.00744538,
    "length": 263.4,
    "biome": "cornfield",
-   "turn": 18.3
+   "turn": 18.82722
   },
   {
    "surface": "hardpack",
-   "gradient": 0.0028,
+   "gradient": -0.00174538,
    "length": 258.8,
    "biome": "cornfield",
-   "turn": 14.8
+   "turn": 15.326759
   },
   {
    "surface": "hardpack",
-   "gradient": 0.0009,
+   "gradient": -0.00364538,
    "length": 281.7,
    "biome": "cornfield",
-   "turn": 5.2
+   "turn": 5.722582
   },
   {
    "surface": "hardpack",
-   "gradient": -0.0036,
+   "gradient": -0.00814538,
    "length": 331,
    "biome": "cornfield",
-   "turn": -4.8
+   "turn": -4.283594
   },
   {
    "surface": "hardpack",
-   "gradient": 0.0041,
+   "gradient": -0.00044538,
    "length": 299.3,
    "biome": "cornfield",
-   "turn": -12.6
+   "turn": -12.088702
   },
   {
    "surface": "hardpack",
-   "gradient": 0.002,
+   "gradient": -0.00254538,
    "length": 292,
    "biome": "cornfield",
-   "turn": -1.4
+   "turn": -0.890706
   },
   {
    "surface": "hardpack",
-   "gradient": -0.0023,
+   "gradient": -0.00684538,
    "length": 321.1,
    "biome": "cornfield",
-   "turn": 8.7
+   "turn": 9.207542
   },
   {
    "surface": "hardpack",
-   "gradient": -0.004,
+   "gradient": -0.00854538,
    "length": 315.7,
    "biome": "cornfield",
-   "turn": -9.6
+   "turn": -9.095875
   },
   {
    "surface": "hardpack",
-   "gradient": 0.0048,
+   "gradient": 0.00025462,
    "length": 259.6,
    "biome": "cornfield",
-   "turn": -1.7
+   "turn": -1.197333
   },
   {
    "surface": "hardpack",
-   "gradient": 0.0033,
+   "gradient": -0.00124538,
    "length": 305.3,
    "biome": "cornfield",
-   "turn": -8.3
+   "turn": -7.797838
   },
   {
    "surface": "hardpack",
-   "gradient": -0.0032,
+   "gradient": -0.00774538,
    "length": 269.8,
    "biome": "cornfield",
-   "turn": 11.7
+   "turn": 12.202882
   },
   {
    "surface": "hardpack",
-   "gradient": 0.0034,
+   "gradient": -0.00114538,
    "length": 259.5,
    "biome": "cornfield",
-   "turn": 15.7
+   "turn": 16.201014
   },
   {
    "surface": "hardpack",
-   "gradient": -0.0032,
+   "gradient": -0.00774538,
    "length": 328.9,
    "biome": "cornfield",
-   "turn": -4.3
+   "turn": -3.804575
   },
   {
    "surface": "hardpack",
-   "gradient": -0.0021,
+   "gradient": -0.00664538,
    "length": 257.6,
    "biome": "cornfield",
-   "turn": -7.4
+   "turn": -6.909603
   },
   {
    "surface": "hardpack",
-   "gradient": 0.0029,
+   "gradient": -0.00164538,
    "length": 313.1,
    "biome": "cornfield",
-   "turn": 6.4
+   "turn": 6.886822
   },
   {
    "surface": "hardpack",
-   "gradient": 0.0083,
+   "gradient": 0.00375462,
    "length": 327.3,
    "biome": "cornfield",
-   "turn": 3.3
+   "turn": 3.781507
   },
   {
    "surface": "hardpack",
-   "gradient": 0.0084,
+   "gradient": 0.00385462,
    "length": 295.1,
    "biome": "cornfield",
-   "turn": 2.9
+   "turn": 3.375189
   },
   {
    "surface": "hardpack",
-   "gradient": -0.0001,
+   "gradient": -0.00464538,
    "length": 316,
    "biome": "cornfield",
-   "turn": 16.5
+   "turn": 16.967799
   },
   {
    "surface": "hardpack",
-   "gradient": 0.0054,
+   "gradient": 0.00085462,
    "length": 339.8,
    "biome": "cornfield",
-   "turn": 0.6
+   "turn": 1.056549
   },
   {
    "surface": "hardpack",
-   "gradient": 0.0039,
+   "gradient": -0.00064538,
    "length": 306.7,
    "biome": "cornfield",
-   "turn": -6.3
+   "turn": -5.854937
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0042,
+   "gradient": -0.00034538,
    "length": 269.4,
    "biome": "prairie",
-   "turn": 12.3
+   "turn": 12.735348
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0026,
+   "gradient": -0.00194538,
    "length": 264.6,
    "biome": "prairie",
-   "turn": 4.2
+   "turn": 4.624867
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0032,
+   "gradient": -0.00134538,
    "length": 298.6,
    "biome": "prairie",
-   "turn": -5.9
+   "turn": -5.486913
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0085,
+   "gradient": 0.00395462,
    "length": 324.8,
    "biome": "prairie",
-   "turn": 14.3
+   "turn": 14.700298
   },
   {
    "surface": "asphalt",
-   "gradient": 0.006,
+   "gradient": 0.00145462,
    "length": 281.8,
    "biome": "prairie",
-   "turn": -9
+   "turn": -8.613337
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0118,
+   "gradient": 0.00725462,
    "length": 307.2,
    "biome": "prairie",
-   "turn": 15.2
+   "turn": 15.573742
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0018,
+   "gradient": -0.00274538,
    "length": 281.2,
    "biome": "prairie",
-   "turn": 15
+   "turn": 15.359473
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0018,
+   "gradient": -0.00274538,
    "length": 286.2,
    "biome": "prairie",
-   "turn": -3
+   "turn": -2.655133
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0066,
+   "gradient": 0.00205462,
    "length": 332.3,
    "biome": "prairie",
-   "turn": -7.5
+   "turn": -7.170853
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0044,
+   "gradient": -0.00014538,
    "length": 305.8,
    "biome": "prairie",
-   "turn": 18
+   "turn": 18.313237
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0076,
+   "gradient": 0.00305462,
    "length": 300.8,
    "biome": "prairie",
-   "turn": 13.3
+   "turn": 13.59776
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0145,
+   "gradient": 0.00995462,
    "length": 319.2,
    "biome": "prairie",
-   "turn": 16.9
+   "turn": 17.182888
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0101,
+   "gradient": 0.00555462,
    "length": 307.7,
    "biome": "prairie",
-   "turn": 2.7
+   "turn": 2.969748
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0053,
+   "gradient": 0.00075462,
    "length": 337.2,
    "biome": "prairie",
-   "turn": 7.4
+   "turn": 7.657082
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0097,
+   "gradient": 0.00515462,
    "length": 294.4,
    "biome": "prairie",
-   "turn": 3.3
+   "turn": 3.545854
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0033,
+   "gradient": -0.00124538,
    "length": 332,
    "biome": "prairie",
-   "turn": 17.5
+   "turn": 17.736181
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0113,
+   "gradient": 0.00675462,
    "length": 344.2,
    "biome": "prairie",
-   "turn": -13.2
+   "turn": -12.971337
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0058,
+   "gradient": 0.00125462,
    "length": 306.1,
    "biome": "prairie",
-   "turn": 6.5
+   "turn": 6.719828
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0052,
+   "gradient": 0.00065462,
    "length": 343,
    "biome": "prairie",
-   "turn": -9.2
+   "turn": -8.988456
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0054,
+   "gradient": 0.00085462,
    "length": 298.3,
    "biome": "prairie",
-   "turn": -9.8
+   "turn": -9.598091
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0136,
+   "gradient": 0.00905462,
    "length": 336.4,
    "biome": "prairie",
-   "turn": -4.4
+   "turn": -4.209476
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0123,
+   "gradient": 0.00775462,
    "length": 295.5,
    "biome": "prairie",
-   "turn": 1
+   "turn": 1.178434
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0097,
+   "gradient": 0.00515462,
    "length": 303.3,
    "biome": "prairie",
-   "turn": 7.3
+   "turn": 7.467334
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0075,
+   "gradient": 0.00295462,
    "length": 262.1,
    "biome": "prairie",
-   "turn": -11.1
+   "turn": -10.942389
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0072,
+   "gradient": 0.00265462,
    "length": 309.3,
    "biome": "prairie",
-   "turn": -11.5
+   "turn": -11.353612
   },
   {
    "surface": "asphalt",
-   "gradient": 0.002,
+   "gradient": -0.00254538,
    "length": 286.6,
    "biome": "prairie",
-   "turn": 4.2
+   "turn": 4.333521
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0029,
+   "gradient": -0.00164538,
    "length": 312.5,
    "biome": "prairie",
-   "turn": 1.1
+   "turn": 1.220975
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0117,
+   "gradient": 0.00715462,
    "length": 260.5,
    "biome": "prairie",
-   "turn": -7.9
+   "turn": -7.791087
   },
   {
    "surface": "asphalt",
-   "gradient": 0.006,
+   "gradient": 0.00145462,
    "length": 268.8,
    "biome": "prairie",
-   "turn": 10.5
+   "turn": 10.597435
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0083,
+   "gradient": 0.00375462,
    "length": 333,
    "biome": "prairie",
-   "turn": -6.7
+   "turn": -6.614789
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0036,
+   "gradient": -0.00094538,
    "length": 301.4,
    "biome": "prairie",
-   "turn": 12.5
+   "turn": 12.572083
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0022,
+   "gradient": -0.00234538,
    "length": 256.4,
    "biome": "prairie",
-   "turn": 6.8
+   "turn": 6.86195
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0106,
+   "gradient": 0.00605462,
    "length": 258.6,
    "biome": "sunflower",
-   "turn": -2.7
+   "turn": -2.646476
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0021,
+   "gradient": -0.00244538,
    "length": 312.8,
    "biome": "sunflower",
-   "turn": 2.4
+   "turn": 2.444084
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0048,
+   "gradient": 0.00025462,
    "length": 258.2,
    "biome": "sunflower",
-   "turn": 4.6
+   "turn": 4.635064
   },
   {
    "surface": "asphalt",
-   "gradient": -0.0021,
+   "gradient": -0.00664538,
    "length": 336,
    "biome": "sunflower",
-   "turn": 3.9
+   "turn": 3.92655
   },
   {
    "surface": "asphalt",
-   "gradient": 0,
+   "gradient": -0.00454538,
    "length": 303.3,
    "biome": "sunflower",
-   "turn": 7.2
+   "turn": 7.218443
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0031,
+   "gradient": -0.00144538,
    "length": 294.1,
    "biome": "sunflower",
-   "turn": 6.4
+   "turn": 6.412398
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0021,
+   "gradient": -0.00244538,
    "length": 262.3,
    "biome": "sunflower",
-   "turn": -0.1
+   "turn": -0.091988
   },
   {
    "surface": "asphalt",
-   "gradient": -0.0022,
+   "gradient": -0.00674538,
    "length": 298.5,
    "biome": "sunflower",
-   "turn": -10.4
+   "turn": -10.396484
   },
   {
    "surface": "asphalt",
-   "gradient": -0.0015,
+   "gradient": -0.00604538,
    "length": 262.2,
    "biome": "sunflower",
-   "turn": -2.1
+   "turn": -2.102666
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0004,
+   "gradient": -0.00414538,
    "length": 298.1,
    "biome": "sunflower",
-   "turn": 5.3
+   "turn": 5.290862
   },
   {
    "surface": "asphalt",
-   "gradient": -0.0037,
+   "gradient": -0.00824538,
    "length": 306,
    "biome": "sunflower",
-   "turn": 10.5
+   "turn": 10.485021
   },
   {
    "surface": "asphalt",
-   "gradient": -0.0041,
+   "gradient": -0.00864538,
    "length": 313.4,
    "biome": "sunflower",
-   "turn": -6.2
+   "turn": -6.219097
   },
   {
    "surface": "asphalt",
-   "gradient": -0.0005,
+   "gradient": -0.00504538,
    "length": 336.9,
    "biome": "sunflower",
-   "turn": 17.4
+   "turn": 17.376366
   },
   {
    "surface": "asphalt",
-   "gradient": -0.0033,
+   "gradient": -0.00784538,
    "length": 271.4,
    "biome": "sunflower",
-   "turn": 17
+   "turn": 16.975597
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0063,
+   "gradient": 0.00175462,
    "length": 263.6,
    "biome": "sunflower",
-   "turn": -6.6
+   "turn": -6.621927
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0024,
+   "gradient": -0.00214538,
    "length": 307.3,
    "biome": "sunflower",
-   "turn": 4.3
+   "turn": 4.280184
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0055,
+   "gradient": 0.00095462,
    "length": 261.2,
    "biome": "sunflower",
-   "turn": -12.3
+   "turn": -12.317443
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0023,
+   "gradient": -0.00224538,
    "length": 325,
    "biome": "sunflower",
-   "turn": 13.6
+   "turn": 13.583387
   },
   {
    "surface": "asphalt",
-   "gradient": 0.004,
+   "gradient": -0.00054538,
    "length": 260.3,
    "biome": "sunflower",
-   "turn": 16.4
+   "turn": 16.386707
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0019,
+   "gradient": -0.00264538,
    "length": 258.2,
    "biome": "sunflower",
-   "turn": 15.2
+   "turn": 15.192762
   },
   {
    "surface": "asphalt",
-   "gradient": -0.0042,
+   "gradient": -0.00874538,
    "length": 318.2,
    "biome": "sunflower",
-   "turn": 11.8
+   "turn": 11.802395
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0027,
+   "gradient": -0.00184538,
    "length": 295,
    "biome": "sunflower",
-   "turn": 2.5
+   "turn": 2.514222
   },
   {
    "surface": "asphalt",
-   "gradient": -0.0004,
+   "gradient": -0.00494538,
    "length": 316.4,
    "biome": "sunflower",
-   "turn": -9.2
+   "turn": -9.173712
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0016,
+   "gradient": -0.00294538,
    "length": 343.4,
    "biome": "sunflower",
-   "turn": -6.8
+   "turn": -6.761834
   },
   {
    "surface": "asphalt",
-   "gradient": -0.0027,
+   "gradient": -0.00724538,
    "length": 332.7,
    "biome": "sunflower",
-   "turn": 17.9
+   "turn": 17.94969
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0043,
+   "gradient": -0.00024538,
    "length": 324.7,
    "biome": "sunflower",
-   "turn": 1.2
+   "turn": 1.262856
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0061,
+   "gradient": 0.00155462,
    "length": 279.4,
    "biome": "sunflower",
-   "turn": -12.3
+   "turn": -12.224868
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0063,
+   "gradient": 0.00175462,
    "length": 287.3,
    "biome": "sunflower",
-   "turn": 6.1
+   "turn": 6.185653
   },
   {
    "surface": "asphalt",
-   "gradient": -0.0019,
+   "gradient": -0.00644538,
    "length": 310.5,
    "biome": "sunflower",
-   "turn": -7.8
+   "turn": -7.702957
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0042,
+   "gradient": -0.00034538,
    "length": 304.4,
    "biome": "sunflower",
-   "turn": -9.4
+   "turn": -9.292247
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0016,
+   "gradient": -0.00294538,
    "length": 306.8,
    "biome": "sunflower",
-   "turn": -3
+   "turn": -2.882934
   },
   {
    "surface": "asphalt",
-   "gradient": 0.0067,
+   "gradient": 0.00215462,
    "length": 330.5,
    "biome": "sunflower",
-   "turn": 15.1
+   "turn": 15.226533
   }
  ],
  "landmarks": [

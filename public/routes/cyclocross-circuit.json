@@ -2,127 +2,129 @@
  "id": "bundled-cyclocross-circuit",
  "name": "Cyclocross Circuit",
  "type": "virtual",
+ "version": 2,
+ "course": "loop",
  "skybox": "overcast",
  "airDensity": 1.25,
  "segments": [
   {
    "surface": "grass",
-   "gradient": 0.0412,
+   "gradient": 0.03659521,
    "length": 294.2,
    "biome": "farmland",
-   "turn": 6.2
+   "turn": -5.910434
   },
   {
    "surface": "grass",
-   "gradient": 0.0625,
+   "gradient": 0.05789521,
    "length": 256.2,
    "biome": "farmland",
-   "turn": -23.2
+   "turn": -16.713813
   },
   {
    "surface": "grass",
-   "gradient": -0.0118,
+   "gradient": -0.01640479,
    "length": 270.3,
    "biome": "farmland",
-   "turn": 6
+   "turn": 13.635013
   },
   {
    "surface": "grass",
-   "gradient": -0.0373,
+   "gradient": -0.04190479,
    "length": 304.4,
    "biome": "farmland",
-   "turn": -50.3
+   "turn": -7.553833
   },
   {
    "surface": "grass",
-   "gradient": 0.0287,
+   "gradient": 0.02409521,
    "length": 312.5,
    "biome": "farmland",
-   "turn": -1.3
+   "turn": 40.814446
   },
   {
    "surface": "grass",
-   "gradient": 0.0591,
+   "gradient": 0.05449521,
    "length": 288.3,
    "biome": "farmland",
-   "turn": 94.4
+   "turn": 107.337865
   },
   {
    "surface": "grass",
-   "gradient": -0.0213,
+   "gradient": -0.02590479,
    "length": 282.5,
    "biome": "farmland",
-   "turn": -39.1
+   "turn": 12.764869
   },
   {
    "surface": "grass",
-   "gradient": -0.0728,
+   "gradient": -0.07740479,
    "length": 262.1,
    "biome": "farmland",
-   "turn": 8.6
+   "turn": 31.424969
   },
   {
    "surface": "hardpack",
-   "gradient": -0.0157,
+   "gradient": -0.02030479,
    "length": 259.6,
    "biome": "forest",
-   "turn": -33.1
+   "turn": -1.799624
   },
   {
    "surface": "hardpack",
-   "gradient": 0.0424,
+   "gradient": 0.03779521,
    "length": 310.8,
    "biome": "forest",
-   "turn": -31
+   "turn": -5.116496
   },
   {
    "surface": "hardpack",
-   "gradient": 0.0008,
+   "gradient": -0.00380479,
    "length": 341.8,
    "biome": "forest",
-   "turn": -67
+   "turn": -29.908837
   },
   {
    "surface": "hardpack",
-   "gradient": -0.0509,
+   "gradient": -0.05550479,
    "length": 294.7,
    "biome": "forest",
-   "turn": 27.9
+   "turn": 27.438261
   },
   {
    "surface": "hardpack",
-   "gradient": -0.0117,
+   "gradient": -0.01630479,
    "length": 261.9,
    "biome": "forest",
-   "turn": 9.9
+   "turn": 17.443731
   },
   {
    "surface": "hardpack",
-   "gradient": 0.0755,
+   "gradient": 0.07089521,
    "length": 295.8,
    "biome": "forest",
-   "turn": 95.3
+   "turn": 73.027323
   },
   {
    "surface": "hardpack",
-   "gradient": 0.0572,
+   "gradient": 0.05259521,
    "length": 310,
    "biome": "forest",
-   "turn": 26.3
+   "turn": 36.342563
   },
   {
    "surface": "hardpack",
-   "gradient": -0.0355,
+   "gradient": -0.04010479,
    "length": 305.6,
    "biome": "forest",
-   "turn": 50.9
+   "turn": 56.667634
   },
   {
    "surface": "hardpack",
-   "gradient": -0.0351,
+   "gradient": -0.03970479,
    "length": 342.8,
    "biome": "forest",
-   "turn": -25.8
+   "turn": 10.106363
   }
  ],
  "landmarks": [

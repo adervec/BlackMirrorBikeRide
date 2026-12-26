@@ -1,4 +1,4 @@
-import { div, h, el, field, select, textInput, numberInput, checkbox, btn, screen } from './dom.js';
+import { div, h, el, field, select, textInput, numberInput, checkbox, btn, screen, tiles } from './dom.js';
 import { getState, save, resetState, eraseLocalKeys } from '../state.js';
 import { forgetCoworkFolder } from '../cloud/coworkFolder.js';
 import { MEASUREMENTS, unitOptions, applyPreset } from '../game/units.js';
@@ -6,6 +6,8 @@ import { READINGS } from '../game/hudConfig.js';
 import { qualityOptions } from '../world/quality.js';
 import { originAllowed } from '../cloud/config.js';
 import { syncConfigured, isSignedIn, account, lastSync, signIn, signOut, syncNow } from '../cloud/sync.js';
+import { ghostOptions } from './ghosts.js';
+import { toUnit, fromUnit, unitSymbol } from '../game/units.js';
 import { t, fmtDateTime } from '../i18n.js';
 
 export function renderSettings(ctx) {
@@ -63,13 +65,16 @@ export function renderSettings(ctx) {
 
   // ---- Session ----
   const sessionCard = div({ class: 'card' }, [
-    h(2, t('Session')),
-    field(t('On reaching the end'), select([
-      { value: 'complete', label: t('Finish the ride (show summary)') },
-      { value: 'teleport', label: t('Teleport back to start (loop)') },
-      { value: 'turnaround', label: t('Turn around at the terminus') }
-    ], s.settings.sessionEndMode, (v) => { s.settings.sessionEndMode = v; save(); })),
-    div({ class: 'hint' }, t('Applies to every route. Any route can also be ridden in reverse from the route list.'))
+    h(2, t('Laps and stopping')),
+    div({ class: 'field' }, [el('label', {}, t('How long a ride lasts')), tiles([
+      { value: 0, label: t('Until I finish'), hint: t('Laps keep coming') },
+      ...[1, 3, 5, 10].map((n) => ({ value: n, label: t.n('{n} lap', '{n} laps', n) }))
+    ], s.settings.rideLaps, (v) => { s.settings.rideLaps = v; save(); })]),
+    div({ class: 'field' }, [el('label', {}, t('When I stop pedalling')), tiles([
+      { value: 'coast', label: t('Coast'), hint: t('The bike rolls on until it slows by itself') },
+      { value: 'stop', label: t('Stop with me'), hint: t('Brake after 3 seconds, except on fast downhills') }
+    ], s.settings.stopMode, (v) => { s.settings.stopMode = v; save(); })]),
+    div({ class: 'hint' }, t('While riding: U turns round, S stops or sets off again, L marks a lap.'))
   ]);
 
   // ---- Trainer control & ride behaviour ----
@@ -112,16 +117,24 @@ export function renderSettings(ctx) {
     div({ class: 'hint' }, t('Shared with the other apps from this maker. Needs a connection the first time; the HUD numbers keep their own face.'))
   ]);
 
-  const ghostCard = div({ class: 'card' }, [
-    h(2, t('Ghost & Playback')),
-    div({ class: 'field' }, [
-      el('label', {}, t('Player ghost')),
-      checkbox(t('Show a ghost of my all-time PB on the overhead map (with time-behind)'), s.settings.ghost.enabled, (v) => { s.settings.ghost.enabled = v; save(); })
-    ]),
-    field(t('Preview speed (m/s)'), numberInput(s.settings.previewSpeedMs, (v) => { s.settings.previewSpeedMs = Math.max(2, Number(v) || 40); save(); }, { min: 2, max: 300, step: 1 })),
-    field(t('Replay speed (×)'), numberInput(s.settings.replaySpeedMul, (v) => { s.settings.replaySpeedMul = Math.max(0.25, Number(v) || 4); save(); }, { min: 0.25, max: 30, step: 0.25 })),
-    div({ class: 'hint' }, t('The ghost defaults to your fastest completed lap for that route & direction. Ghost shows on the map only — never as a second rider in the 3D world. Categorised climbs on a route are timed against it too.'))
-  ]);
+  const g = s.settings.ghost, ghostCard = div({ class: 'card' });
+  function renderGhosts() {
+    const u = s.settings.units.speed;
+    ghostCard.replaceChildren(
+      h(2, t('Ghosts and playback')),
+      div({ class: 'hint' }, t('A ghost is a past lap that rides with you on the map. Pick up to three. You can change them while riding.')),
+      tiles(ghostOptions(), g.enabled ? g.kinds : [], (kinds) => { g.kinds = kinds; g.enabled = kinds.length > 0; save(); }, { max: 3 }),
+      div({ class: 'field' }, [el('label', {}, t('The pace you set')), tiles([
+        { value: 'watts', label: t('Steady watts') }, { value: 'speed', label: t('Average speed') }
+      ], g.pace, (v) => { g.pace = v; save(); renderGhosts(); }),
+      g.pace === 'speed'
+        ? field(unitSymbol('speed', u), numberInput(Math.round(toUnit('speed', g.speed, u) * 10) / 10, (v) => { const x = fromUnit('speed', Number(v), u); if (x > 1 && x < 25) { g.speed = x; save(); } }, { step: 0.5 }))
+        : field('W', numberInput(g.watts, (v) => { g.watts = Math.max(30, Math.min(1500, Number(v) || 180)); save(); }, { min: 30, max: 1500, step: 5 }))]),
+      field(t('Preview speed (m/s)'), numberInput(s.settings.previewSpeedMs, (v) => { s.settings.previewSpeedMs = Math.max(2, Number(v) || 40); save(); }, { min: 2, max: 300, step: 1 })),
+      field(t('Replay speed (×)'), numberInput(s.settings.replaySpeedMul, (v) => { s.settings.replaySpeedMul = Math.max(0.25, Number(v) || 4); save(); }, { min: 0.25, max: 30, step: 0.25 }))
+    );
+  }
+  renderGhosts();
 
   // ---- Cloud sync (Google Drive appData) ----
   const syncCard = div({ class: 'card' });

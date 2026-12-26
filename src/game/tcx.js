@@ -3,6 +3,7 @@
 // cadence and speed. (FIT would be ~200 lines of binary encoding for no gain.)
 
 import { profileAt } from '../routes/virtualRoute.js';
+import { distanceAtTime } from './activity.js';
 
 const iso = (ms) => new Date(ms).toISOString();
 
@@ -11,12 +12,9 @@ export function activityToTcx(activity, profile = null) {
   const startMs = endMs - (activity.durationS || 0) * 1000;
   const S = activity.samples || [];
   const kcal = Math.round((activity.energyJ || 0) / 4184);
-  const maxSpeed = S.reduce((m, x) => Math.max(m, x.s || 0), 0);
-  const hrs = S.map((x) => x.hr).filter((v) => v != null);
-  const avgHr = hrs.length ? Math.round(hrs.reduce((a, b) => a + b, 0) / hrs.length) : null;
 
   const tp = (x) => {
-    const alt = profile ? profileAt(profile, x.d).y : null;
+    const alt = profile ? profileAt(profile, x.x ?? x.d).y : null;
     return `      <Trackpoint>
         <Time>${iso(startMs + x.t * 1000)}</Time>${alt != null ? `
         <AltitudeMeters>${alt.toFixed(1)}</AltitudeMeters>` : ''}
@@ -27,25 +25,36 @@ export function activityToTcx(activity, profile = null) {
       </Trackpoint>`;
   };
 
+  // One <Lap> per lap ridden, plus whatever came after the last line.
+  const end = activity.durationS || 0;
+  const marks = [0, ...(activity.laps || []).map((l) => l.t1).filter((x) => x > 0 && x < end - 0.5), end];
+  const lap = (t0, t1, last) => {
+    const pts = S.filter((x) => (x.t >= t0 || t0 === 0) && (x.t < t1 || last));
+    const mean = (k) => { const v = pts.map((x) => x[k]).filter((x) => x != null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; };
+    const whole = marks.length === 2, avgHr = mean('hr');
+    const metres = whole ? activity.distanceM || 0 : distanceAtTime(S, t1) - distanceAtTime(S, t0);
+    return `      <Lap StartTime="${iso(startMs + t0 * 1000)}">
+        <TotalTimeSeconds>${(t1 - t0).toFixed(1)}</TotalTimeSeconds>
+        <DistanceMeters>${metres.toFixed(1)}</DistanceMeters>
+        <MaximumSpeed>${pts.reduce((m, x) => Math.max(m, x.s || 0), 0).toFixed(2)}</MaximumSpeed>
+        <Calories>${Math.round(kcal * (end ? (t1 - t0) / end : 1))}</Calories>${avgHr != null ? `
+        <AverageHeartRateBpm><Value>${avgHr}</Value></AverageHeartRateBpm>` : ''}
+        <Intensity>Active</Intensity>
+        <TriggerMethod>Manual</TriggerMethod>
+        <Track>
+${pts.map(tp).join('\n')}
+        </Track>
+        <Extensions><ns3:LX><ns3:AvgWatts>${whole ? Math.round(activity.avgPower || 0) : mean('p') || 0}</ns3:AvgWatts></ns3:LX></Extensions>
+      </Lap>`;
+  };
+
   return `<?xml version="1.0" encoding="UTF-8"?>
 <TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2" xmlns:ns3="http://www.garmin.com/xmlschemas/ActivityExtension/v2">
   <Activities>
     <Activity Sport="Biking">
       <Id>${iso(startMs)}</Id>
-      <Lap StartTime="${iso(startMs)}">
-        <TotalTimeSeconds>${(activity.durationS || 0).toFixed(1)}</TotalTimeSeconds>
-        <DistanceMeters>${(activity.distanceM || 0).toFixed(1)}</DistanceMeters>
-        <MaximumSpeed>${maxSpeed.toFixed(2)}</MaximumSpeed>
-        <Calories>${kcal}</Calories>${avgHr != null ? `
-        <AverageHeartRateBpm><Value>${avgHr}</Value></AverageHeartRateBpm>` : ''}
-        <Intensity>Active</Intensity>
-        <TriggerMethod>Manual</TriggerMethod>
-        <Track>
-${S.map(tp).join('\n')}
-        </Track>
-        <Extensions><ns3:LX><ns3:AvgWatts>${Math.round(activity.avgPower || 0)}</ns3:AvgWatts></ns3:LX></Extensions>
-      </Lap>
-      <Notes>${escapeXml(activity.routeName || 'Ride')}${activity.reverse ? ' (reverse)' : ''} — Black Mirror Bike Ride</Notes>
+${marks.slice(1).map((t1, i) => lap(marks[i], t1, i === marks.length - 2)).join('\n')}
+      <Notes>${escapeXml(activity.routeName || 'Ride')}${activity.reverse ? ' (reverse)' : ''}, Black Mirror Bike Ride</Notes>
     </Activity>
   </Activities>
 </TrainingCenterDatabase>

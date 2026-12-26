@@ -330,13 +330,17 @@ export function buildAvatar({ rider, bike, player, decals = [] }) {
   g.add(riderGrp);
   g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; } });
 
-  let spin = 0, pedal = 0;
+  let spin = 0, pedal = 0, turning = 0;
   return {
     group: g,
-    update({ speed = 0, cadence = 0, dt = 0.016 }) {
+    update({ speed = 0, cadence = null, power = 0, dt = 0.016 }) {
       spin += (speed / WHEEL_R) * dt;
       for (const w of wheels) w.rotation.z = -spin;
-      const rpm = cadence || (speed > 0.2 ? 80 : 0);
+      // 0 rpm means the feet are still. Only guess when nothing measures cadence,
+      // and then only while there is power. The legs ease in and out.
+      const want = cadence == null ? (power > 5 ? 80 : 0) : cadence;
+      turning += (want - turning) * Math.min(1, dt * 5);
+      const rpm = turning < 2 && !want ? 0 : turning;
       pedal += (rpm / 60) * Math.PI * 2 * dt;
       legs.forEach((leg, i) => {
         const ph = pedal + i * Math.PI;

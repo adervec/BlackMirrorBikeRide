@@ -8,7 +8,7 @@
 //   'text'  -> raw string (e.g. surface name)
 
 // Labels stay English here (translations load after import); hud.js translates them when shown.
-// i18n-keys: Power | Power (3s) | Avg Power | Norm. Power | Max Power | Speed | Avg Speed | Max Speed | Cadence | Heart Rate | Distance | Dist. Remaining | Elapsed | Time Left (est) | Gradient | Altitude | Ascent | Descent | Energy | Surface | Air Temp | Progress | Next Turn | Target | Workout | Zone
+// i18n-keys: Power | Power (3s) | Avg Power | Norm. Power | Max Power | Speed | Avg Speed | Max Speed | Cadence | Heart Rate | Distance | Dist. Remaining | Elapsed | Time Left (est) | Gradient | Altitude | Ascent | Descent | Energy | Surface | Air Temp | Progress | Next Turn | Target | Workout | Zone | Lap | Lap Time | Lap Distance | Last Lap | Best Lap
 export const READINGS = {
   power:           { label: 'Power',          type: 'power',       field: 'power' },
   power3s:         { label: 'Power (3s)',      type: 'power',       field: 'power3s' },
@@ -26,9 +26,9 @@ export const READINGS = {
   time:            { label: 'Elapsed',         type: 'time',        field: 'time' },
   timeRemaining:   { label: 'Time Left (est)', type: 'time',        field: 'timeRemaining' },
   gradient:        { label: 'Gradient',        type: 'gradient',    field: 'gradient' },
-  altitude:        { label: 'Altitude',        type: 'distance',    field: 'altitude' },
-  ascent:          { label: 'Ascent',          type: 'distance',    field: 'ascent' },
-  descent:         { label: 'Descent',         type: 'distance',    field: 'descent' },
+  altitude:        { label: 'Altitude',        type: 'altitude',    field: 'altitude' },
+  ascent:          { label: 'Ascent',          type: 'altitude',    field: 'ascent' },
+  descent:         { label: 'Descent',         type: 'altitude',    field: 'descent' },
   energy:          { label: 'Energy',          type: 'energy',      field: 'energy' },
   surface:         { label: 'Surface',         type: 'text',        field: 'surface' },
   temperature:     { label: 'Air Temp',        type: 'temperature', field: 'temperature' },
@@ -36,7 +36,12 @@ export const READINGS = {
   nextTurn:        { label: 'Next Turn',       type: 'text',        field: 'nextTurn' },
   targetPower:     { label: 'Target',          type: 'power',       field: 'targetPower' },
   workoutStep:     { label: 'Workout',         type: 'text',        field: 'workoutStep' },
-  zone:            { label: 'Zone',            type: 'text',        field: 'zone' }
+  zone:            { label: 'Zone',            type: 'text',        field: 'zone' },
+  lap:             { label: 'Lap',             type: 'text',        field: 'lap' },
+  lapTime:         { label: 'Lap Time',        type: 'time',        field: 'lapTime' },
+  lapDistance:     { label: 'Lap Distance',    type: 'distance',    field: 'lapDistance' },
+  lastLap:         { label: 'Last Lap',        type: 'time',        field: 'lastLap' },
+  bestLap:         { label: 'Best Lap',        type: 'time',        field: 'bestLap' }
 };
 
 // Ordered layout. `visible` toggles display; `unit` overrides the global
@@ -67,7 +72,13 @@ export const DEFAULT_HUD_LAYOUT = [
   { id: 'nextTurn',          visible: true,  unit: null },
   { id: 'targetPower',       visible: false, unit: null },
   { id: 'workoutStep',       visible: false, unit: null },
-  { id: 'zone',              visible: false, unit: null }
+  { id: 'zone',              visible: false, unit: null },
+  { id: 'lap',               visible: true,  unit: null },
+  { id: 'lapTime',           visible: true,  unit: null },
+  { id: 'lapDistance',       visible: false, unit: null },
+  { id: 'lastLap',           visible: false, unit: null },
+  { id: 'bestLap',           visible: false, unit: null },
+  { id: 'progress',          visible: false, unit: null }
 ];
 
 // Saved layouts predate readings added later; append whatever they lack.

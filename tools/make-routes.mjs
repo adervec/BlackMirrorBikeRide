@@ -13,7 +13,7 @@
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { validateRoute, totalDistance, ONTARIO_AIR_DENSITY } from '../src/routes/virtualRoute.js';
+import { buildProfile, validateRoute, totalDistance, ONTARIO_AIR_DENSITY } from '../src/routes/virtualRoute.js';
 import { BIOMES } from '../src/routes/biomes.js';
 import { SURFACES } from '../src/physics/surfaces.js';
 import { SKYBOXES } from '../src/routes/skyboxes.js';
@@ -103,7 +103,7 @@ const SPECS = [
   { slug: 'gravel-grinder', name: 'Gravel Grinder', km: 34, sky: 'overcast', shape: 'hilly', curve: 100, loop: true,
     biomes: ['moorland', 'badlands', 'quarry', 'moorland'], surface: ['gravel', 'gravel', 'hardpack', 'gravel'],
     landmarks: [[0.26, 'Peat Cutting', 'water'], [0.58, 'The Quarry', 'peak']] },
-  { slug: 'velodrome-pursuit', name: 'Velodrome Pursuit', km: 4, sky: 'clear-day', shape: 'flat', curve: 340, loop: true,
+  { slug: 'velodrome-pursuit', name: 'Velodrome Pursuit', km: 4, sky: 'clear-day', shape: 'flat', curve: 0, loop: true,
     biomes: ['urban'], surface: 'wood-boards',
     landmarks: [[0.5, 'Back Straight', 'town']] },
   { slug: 'desert-time-trial', name: 'Desert Time Trial', km: 26, sky: 'clear-day', shape: 'false_flat', curve: 8,
@@ -171,7 +171,52 @@ const SPECS = [
 
 const SEG_M = 300; // nominal segment length
 
+// Bend a loop's turns and level its gradients so the end meets the start: same
+// place, same height, same direction. Each step makes the smallest change to the
+// turns that closes the gap (least squares), so the road keeps its character.
+function closeLoop(segments) {
+  const D = Math.PI / 180, n = segments.length;
+  for (let pass = 0; pass < 60; pass++) {
+    const pts = buildProfile({ segments }).points, end = pts[pts.length - 1];
+    const need = [-end.x, -end.z, 360 * D - end.heading];
+    if (Math.hypot(need[0], need[1]) < 1e-3 && Math.abs(need[2]) < 1e-7) break;
+    let s = 0, at = 0;
+    const J = segments.map((g) => { // turning the road at its middle swings the end around that point
+      s += g.length / 2; while (at < pts.length - 1 && pts[at].s < s) at++; s += g.length / 2;
+      return [-(end.z - pts[at].z), end.x - pts[at].x, 1];
+    });
+    const A = [0, 1, 2].map((r) => [...[0, 1, 2].map((c) => J.reduce((m, j) => m + j[r] * j[c], 0)), need[r]]);
+    for (let i = 0; i < 3; i++) for (let r = 0; r < 3; r++) if (r !== i) { const f = A[r][i] / A[i][i]; for (let c = i; c < 4; c++) A[r][c] -= f * A[i][c]; }
+    const w = A.map((row, i) => row[3] / row[i]);
+    // far from closed, go part of the way: the straight-line estimate is poor there
+    const steps = J.map((j) => j[0] * w[0] + j[1] * w[1] + j[2] * w[2]), k = Math.min(1, 0.35 / Math.max(...steps.map(Math.abs)));
+    for (let i = 0; i < n; i++) segments[i].turn += (steps[i] * k) / D;
+  }
+  const mean = segments.reduce((m, g) => m + g.gradient * g.length, 0) / segments.reduce((m, g) => m + g.length, 0);
+  for (const g of segments) g.gradient -= mean;
+}
+
+// Does the road cross itself? There are no bridges yet, so a loop must not.
+function crosses(segments) {
+  const all = buildProfile({ segments }).points, P = all.filter((_, i) => i % 10 === 0), n = P.length;
+  const side = (a, b, c) => (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x);
+  for (let i = 0; i < n - 1; i++) for (let j = i + 2; j < n - 1; j++) {
+    if (!i && j >= n - 3) continue;
+    const a = P[i], b = P[i + 1], c = P[j], d = P[j + 1];
+    if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) return true;
+  }
+  return false;
+}
+
 function build(spec) {
+  // A loop that would cross itself is drawn again with gentler wandering.
+  for (let wander = 1; ; wander *= 0.85) {
+    const route = draw(spec, wander);
+    if (!spec.loop || !crosses(route.segments)) return route;
+  }
+}
+
+function draw(spec, wander) {
   const rand = rng(spec.slug);
   const totalM = spec.km * 1000;
   const n = Math.max(4, Math.round(totalM / SEG_M));
@@ -184,7 +229,7 @@ function build(spec) {
 
   // A loop should come back around, so bias the turns to sum near 360.
   const turnBias = spec.loop ? 360 / n : 0;
-  const curvePerSeg = (spec.curve || 0) * (SEG_M / 1000);
+  const curvePerSeg = (spec.curve || 0) * (SEG_M / 1000) * wander;
 
   const segments = [];
   for (let i = 0; i < n; i++) {
@@ -202,10 +247,17 @@ function build(spec) {
     });
   }
 
+  if (spec.loop) {
+    closeLoop(segments);
+    for (const g of segments) { g.turn = Math.round(g.turn * 1e6) / 1e6; g.gradient = Math.round(g.gradient * 1e8) / 1e8; }
+  }
+
   const route = {
     id: `bundled-${spec.slug}`,
     name: spec.name,
     type: 'virtual',
+    // 2: loops redrawn to join up. Raise it whenever a course changes shape.
+    ...(spec.loop ? { version: 2, course: 'loop' } : {}),
     skybox: spec.sky,
     airDensity: ONTARIO_AIR_DENSITY,
     segments,

@@ -49,6 +49,7 @@ export function cloneRoute(route) {
   const copy = structuredClone(route);
   copy.id = uid('clone');
   copy.name = t('{name} (copy)', { name: route.name });
+  delete copy.version; delete copy.course; // worked out again from its shape
   delete copy.bundled; // a clone is a local route
   return copy;
 }

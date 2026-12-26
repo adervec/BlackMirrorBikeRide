@@ -30,6 +30,7 @@ const ids = new Set();
 const names = new Set();
 const bad = [];
 const stats = [];
+let loops = 0;
 for (const file of index.routes) {
   let r;
   try { r = JSON.parse(readFileSync(join(dir, file), 'utf8')); }
@@ -50,6 +51,11 @@ for (const file of index.routes) {
 
   const len = totalDistance(r);
   const profile = buildProfile(r);
+  if (r.course === 'loop') { // the end must meet the start: place, height and direction
+    const e = profile.points[profile.points.length - 1];
+    if (Math.hypot(e.x, e.z) > 0.5 || Math.abs(e.y) > 0.05 || Math.abs(Math.abs(e.heading) - 2 * Math.PI) > 0.01) bad.push(`${file}: loop does not join up (${Math.hypot(e.x, e.z).toFixed(1)} m, ${e.y.toFixed(1)} m high)`);
+    loops++;
+  }
   let ascent = 0, maxGrade = 0;
   for (const s of r.segments) {
     if (s.gradient > 0) ascent += s.gradient * s.length;
@@ -68,6 +74,8 @@ for (const file of index.routes) {
   stats.push({ file, km: len / 1000, ascent, segs: r.segments.length, biomes: new Set(r.segments.map((s) => s.biome)).size });
 }
 assert(bad.length === 0, `every bundled route is valid and rideable${bad.length ? '\n   ' + bad.join('\n   ') : ''}`);
+
+assert(loops >= 19, `the circuits are real loops (${loops})`);
 
 // ---- the library is actually varied ----
 const all = index.routes.map((f) => JSON.parse(readFileSync(join(dir, f), 'utf8')));

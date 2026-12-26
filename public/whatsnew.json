@@ -1,5 +1,18 @@
 [
  {
+  "date": "2026-12-25",
+  "items": [
+   "Rides keep lapping until you press Finish. You see the lap number and lap time, get a message at each lap line, and a lap table afterwards. You can still set a number of laps, in Settings or under More on a route.",
+   "Every course is now a loop, an out and back, or one way. The 19 circuits have been redrawn so the end really meets the start, so their old best times stay in History but are not compared with the new course.",
+   "On rides of several laps, older versions saved only the distance of the last one. Those rides are repaired where the recording shows each lap.",
+   "New ride buttons: Stop, U-turn and Ghosts. In Settings you can have the bike brake when you stop pedalling. Press L to mark a lap yourself.",
+   "Chase up to three ghosts: previous lap, best today, best in 90 days, this year, all time, your last ride, a typical lap, any ride you pick, or a pace you set.",
+   "The rider's legs stop when yours do, \"bear right\" only appears for real bends, and the course stands out clearly on the map.",
+   "The sensor panel says what is connected. Your garage tyres now count, so speeds may change slightly.",
+   "The route and history tables can be sorted, and on a phone each route is a tile with its buttons in reach. Text on tiles and over the ride is easier to read."
+  ]
+ },
+ {
   "date": "2026-11-15",
   "items": [
    "The app now speaks 16 more languages: French, Spanish, Portuguese, Italian, Croatian, German, Chinese, Ukrainian, Esperanto, Swahili, Hindi, Bengali, Indonesian, Urdu, Farsi and Arabic. Pick one under the font picker in Settings. They are machine translated from English and have not been checked by a person.",

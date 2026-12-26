@@ -2,358 +2,360 @@
  "id": "bundled-ruins-of-antiquity",
  "name": "Ruins of Antiquity",
  "type": "virtual",
+ "version": 2,
+ "course": "loop",
  "skybox": "clear-day",
  "airDensity": 1.25,
  "segments": [
   {
    "surface": "cobbles",
-   "gradient": 0.0162,
+   "gradient": 0.01077751,
    "length": 284.9,
    "biome": "ruins",
-   "turn": 35.6
+   "turn": 34.734752
   },
   {
    "surface": "cobbles",
-   "gradient": 0.0445,
+   "gradient": 0.03907751,
    "length": 341.8,
    "biome": "ruins",
-   "turn": 31.4
+   "turn": 31.653217
   },
   {
    "surface": "cobbles",
-   "gradient": 0.063,
+   "gradient": 0.05757751,
    "length": 290.2,
    "biome": "ruins",
-   "turn": -21.1
+   "turn": -20.057381
   },
   {
    "surface": "cobbles",
-   "gradient": 0.066,
+   "gradient": 0.06057751,
    "length": 276.4,
    "biome": "ruins",
-   "turn": 33.9
+   "turn": 35.760618
   },
   {
    "surface": "cobbles",
-   "gradient": 0.063,
+   "gradient": 0.05757751,
    "length": 336.6,
    "biome": "ruins",
-   "turn": 15.7
+   "turn": 17.974127
   },
   {
    "surface": "cobbles",
-   "gradient": 0.0449,
+   "gradient": 0.03947751,
    "length": 317.5,
    "biome": "ruins",
-   "turn": 11.4
+   "turn": 13.727158
   },
   {
    "surface": "cobbles",
-   "gradient": 0.0084,
+   "gradient": 0.00297751,
    "length": 330.7,
    "biome": "ruins",
-   "turn": -11.5
+   "turn": -9.33588
   },
   {
    "surface": "cobbles",
-   "gradient": -0.0139,
+   "gradient": -0.01932249,
    "length": 327.9,
    "biome": "ruins",
-   "turn": 24.6
+   "turn": 26.692484
   },
   {
    "surface": "cobbles",
-   "gradient": -0.0293,
+   "gradient": -0.03472249,
    "length": 281.7,
    "biome": "ruins",
-   "turn": -5
+   "turn": -3.329306
   },
   {
    "surface": "cobbles",
-   "gradient": -0.0445,
+   "gradient": -0.04992249,
    "length": 317.3,
    "biome": "ruins",
-   "turn": -17
+   "turn": -15.68155
   },
   {
    "surface": "cobbles",
-   "gradient": -0.0325,
+   "gradient": -0.03792249,
    "length": 332.3,
    "biome": "ruins",
-   "turn": -12.1
+   "turn": -10.829401
   },
   {
    "surface": "cobbles",
-   "gradient": -0.0171,
+   "gradient": -0.02252249,
    "length": 285.2,
    "biome": "ruins",
-   "turn": 7.9
+   "turn": 9.342689
   },
   {
    "surface": "cobbles",
-   "gradient": 0.0117,
+   "gradient": 0.00627751,
    "length": 287.9,
    "biome": "ruins",
-   "turn": 4.8
+   "turn": 6.293911
   },
   {
    "surface": "cobbles",
-   "gradient": 0.0392,
+   "gradient": 0.03377751,
    "length": 276.6,
    "biome": "ruins",
-   "turn": -17
+   "turn": -15.510371
   },
   {
    "surface": "cobbles",
-   "gradient": 0.0553,
+   "gradient": 0.04987751,
    "length": 265.4,
    "biome": "ruins",
-   "turn": -14.8
+   "turn": -13.050166
   },
   {
    "surface": "cobbles",
-   "gradient": 0.0633,
+   "gradient": 0.05787751,
    "length": 305.9,
    "biome": "ruins",
-   "turn": 11.7
+   "turn": 13.938001
   },
   {
    "surface": "cobbles",
-   "gradient": 0.0501,
+   "gradient": 0.04467751,
    "length": 340.4,
    "biome": "ruins",
-   "turn": -14.5
+   "turn": -11.836427
   },
   {
    "surface": "hardpack",
-   "gradient": 0.0308,
+   "gradient": 0.02537751,
    "length": 318.6,
    "biome": "olivegrove",
-   "turn": -15
+   "turn": -11.680435
   },
   {
    "surface": "hardpack",
-   "gradient": -0.0021,
+   "gradient": -0.00752249,
    "length": 303.5,
    "biome": "olivegrove",
-   "turn": 11.5
+   "turn": 15.627822
   },
   {
    "surface": "hardpack",
-   "gradient": -0.0283,
+   "gradient": -0.03372249,
    "length": 338.3,
    "biome": "olivegrove",
-   "turn": -8.4
+   "turn": -3.563872
   },
   {
    "surface": "hardpack",
-   "gradient": -0.054,
+   "gradient": -0.05942249,
    "length": 294.9,
    "biome": "olivegrove",
-   "turn": 18.5
+   "turn": 24.042371
   },
   {
    "surface": "hardpack",
-   "gradient": -0.071,
+   "gradient": -0.07642249,
    "length": 280.2,
    "biome": "olivegrove",
-   "turn": 28.4
+   "turn": 34.264053
   },
   {
    "surface": "hardpack",
-   "gradient": -0.0709,
+   "gradient": -0.07632249,
    "length": 282.8,
    "biome": "olivegrove",
-   "turn": 27.3
+   "turn": 32.940708
   },
   {
    "surface": "hardpack",
-   "gradient": -0.0544,
+   "gradient": -0.05982249,
    "length": 276.5,
    "biome": "olivegrove",
-   "turn": 6.3
+   "turn": 11.301827
   },
   {
    "surface": "hardpack",
-   "gradient": -0.035,
+   "gradient": -0.04042249,
    "length": 327.6,
    "biome": "olivegrove",
-   "turn": 5.4
+   "turn": 9.575693
   },
   {
    "surface": "hardpack",
-   "gradient": -0.0001,
+   "gradient": -0.00552249,
    "length": 319.7,
    "biome": "olivegrove",
-   "turn": 8.7
+   "turn": 11.922602
   },
   {
    "surface": "hardpack",
-   "gradient": 0.0183,
+   "gradient": 0.01287751,
    "length": 267.6,
    "biome": "olivegrove",
-   "turn": 4.6
+   "turn": 6.891841
   },
   {
    "surface": "hardpack",
-   "gradient": 0.0442,
+   "gradient": 0.03877751,
    "length": 332.8,
    "biome": "olivegrove",
-   "turn": -4.8
+   "turn": -3.462121
   },
   {
    "surface": "hardpack",
-   "gradient": 0.0386,
+   "gradient": 0.03317751,
    "length": 315.6,
    "biome": "olivegrove",
-   "turn": 15.3
+   "turn": 15.616175
   },
   {
    "surface": "hardpack",
-   "gradient": 0.0312,
+   "gradient": 0.02577751,
    "length": 334.9,
    "biome": "olivegrove",
-   "turn": 31.7
+   "turn": 30.963785
   },
   {
    "surface": "hardpack",
-   "gradient": 0.009,
+   "gradient": 0.00357751,
    "length": 344.3,
    "biome": "olivegrove",
-   "turn": 23.3
+   "turn": 21.562634
   },
   {
    "surface": "hardpack",
-   "gradient": -0.0138,
+   "gradient": -0.01922249,
    "length": 312.2,
    "biome": "olivegrove",
-   "turn": -7.6
+   "turn": -10.087203
   },
   {
    "surface": "hardpack",
-   "gradient": -0.0398,
+   "gradient": -0.04522249,
    "length": 295.6,
    "biome": "olivegrove",
-   "turn": 5.5
+   "turn": 2.299306
   },
   {
    "surface": "cobbles",
-   "gradient": -0.0543,
+   "gradient": -0.05972249,
    "length": 257.3,
    "biome": "ruins",
-   "turn": 15.3
+   "turn": 11.494923
   },
   {
    "surface": "cobbles",
-   "gradient": -0.0505,
+   "gradient": -0.05592249,
    "length": 307.4,
    "biome": "ruins",
-   "turn": -1.4
+   "turn": -5.668196
   },
   {
    "surface": "cobbles",
-   "gradient": -0.0481,
+   "gradient": -0.05352249,
    "length": 307.3,
    "biome": "ruins",
-   "turn": 2.4
+   "turn": -2.37189
   },
   {
    "surface": "cobbles",
-   "gradient": -0.015,
+   "gradient": -0.02042249,
    "length": 298.9,
    "biome": "ruins",
-   "turn": -0.2
+   "turn": -5.462286
   },
   {
    "surface": "cobbles",
-   "gradient": 0.0128,
+   "gradient": 0.00737751,
    "length": 311.4,
    "biome": "ruins",
-   "turn": -8.5
+   "turn": -14.292334
   },
   {
    "surface": "cobbles",
-   "gradient": 0.0455,
+   "gradient": 0.04007751,
    "length": 326,
    "biome": "ruins",
-   "turn": 22.9
+   "turn": 16.464109
   },
   {
    "surface": "cobbles",
-   "gradient": 0.0713,
+   "gradient": 0.06587751,
    "length": 308.1,
    "biome": "ruins",
-   "turn": 30.2
+   "turn": 23.441272
   },
   {
    "surface": "cobbles",
-   "gradient": 0.0735,
+   "gradient": 0.06807751,
    "length": 339,
    "biome": "ruins",
-   "turn": 15.1
+   "turn": 8.54619
   },
   {
    "surface": "cobbles",
-   "gradient": 0.0699,
+   "gradient": 0.06447751,
    "length": 337.3,
    "biome": "ruins",
-   "turn": -4.6
+   "turn": -10.667681
   },
   {
    "surface": "cobbles",
-   "gradient": 0.0591,
+   "gradient": 0.05367751,
    "length": 281.9,
    "biome": "ruins",
-   "turn": -1.6
+   "turn": -7.282676
   },
   {
    "surface": "cobbles",
-   "gradient": 0.0228,
+   "gradient": 0.01737751,
    "length": 344,
    "biome": "ruins",
-   "turn": 23.3
+   "turn": 18.002655
   },
   {
    "surface": "cobbles",
-   "gradient": -0.0029,
+   "gradient": -0.00832249,
    "length": 297.1,
    "biome": "ruins",
-   "turn": -11.3
+   "turn": -15.911661
   },
   {
    "surface": "cobbles",
-   "gradient": -0.0312,
+   "gradient": -0.03662249,
    "length": 277.1,
    "biome": "ruins",
-   "turn": 13.7
+   "turn": 9.603102
   },
   {
    "surface": "cobbles",
-   "gradient": -0.0488,
+   "gradient": -0.05422249,
    "length": 271.6,
    "biome": "ruins",
-   "turn": 28.9
+   "turn": 25.482355
   },
   {
    "surface": "cobbles",
-   "gradient": -0.0425,
+   "gradient": -0.04792249,
    "length": 257,
    "biome": "ruins",
-   "turn": 16.6
+   "turn": 14.144405
   },
   {
    "surface": "cobbles",
-   "gradient": -0.0317,
+   "gradient": -0.03712249,
    "length": 316.7,
    "biome": "ruins",
-   "turn": 20
+   "turn": 18.707851
   },
   {
    "surface": "cobbles",
-   "gradient": -0.0079,
+   "gradient": -0.01332249,
    "length": 285.6,
    "biome": "ruins",
-   "turn": -2.9
+   "turn": -2.931798
   }
  ],
  "landmarks": [

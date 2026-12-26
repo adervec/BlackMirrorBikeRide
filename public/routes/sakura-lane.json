@@ -2,267 +2,269 @@
  "id": "bundled-sakura-lane",
  "name": "Sakura Lane",
  "type": "virtual",
+ "version": 2,
+ "course": "loop",
  "skybox": "clear-day",
  "airDensity": 1.25,
  "segments": [
   {
    "surface": "smooth-asphalt",
-   "gradient": 0.0061,
+   "gradient": 0.00102776,
    "length": 273.9,
    "biome": "sakura",
-   "turn": 19
+   "turn": 24.025575
   },
   {
    "surface": "smooth-asphalt",
-   "gradient": 0.01,
+   "gradient": 0.00492776,
    "length": 288.8,
    "biome": "sakura",
-   "turn": -15.9
+   "turn": -11.22645
   },
   {
    "surface": "smooth-asphalt",
-   "gradient": 0.0056,
+   "gradient": 0.00052776,
    "length": 286.3,
    "biome": "sakura",
-   "turn": 33.7
+   "turn": 38.112722
   },
   {
    "surface": "smooth-asphalt",
-   "gradient": 0.0091,
+   "gradient": 0.00402776,
    "length": 314.6,
    "biome": "sakura",
-   "turn": 6.6
+   "turn": 10.31965
   },
   {
    "surface": "smooth-asphalt",
-   "gradient": 0.0038,
+   "gradient": -0.00127224,
    "length": 272.2,
    "biome": "sakura",
-   "turn": -16.1
+   "turn": -13.149064
   },
   {
    "surface": "smooth-asphalt",
-   "gradient": 0.0065,
+   "gradient": 0.00142776,
    "length": 258.1,
    "biome": "sakura",
-   "turn": 1.2
+   "turn": 3.603321
   },
   {
    "surface": "smooth-asphalt",
-   "gradient": 0.0121,
+   "gradient": 0.00702776,
    "length": 334.4,
    "biome": "sakura",
-   "turn": -0.8
+   "turn": 1.013872
   },
   {
    "surface": "smooth-asphalt",
-   "gradient": 0.006,
+   "gradient": 0.00092776,
    "length": 280.2,
    "biome": "sakura",
-   "turn": 4.7
+   "turn": 5.893116
   },
   {
    "surface": "smooth-asphalt",
-   "gradient": 0.012,
+   "gradient": 0.00692776,
    "length": 296.7,
    "biome": "sakura",
-   "turn": 10.6
+   "turn": 11.140177
   },
   {
    "surface": "smooth-asphalt",
-   "gradient": 0.0105,
+   "gradient": 0.00542776,
    "length": 255.7,
    "biome": "sakura",
-   "turn": 13.2
+   "turn": 12.991597
   },
   {
    "surface": "smooth-asphalt",
-   "gradient": 0.0037,
+   "gradient": -0.00137224,
    "length": 317,
    "biome": "sakura",
-   "turn": 23.8
+   "turn": 22.655943
   },
   {
    "surface": "smooth-asphalt",
-   "gradient": 0.0043,
+   "gradient": -0.00077224,
    "length": 267.3,
    "biome": "sakura",
-   "turn": 25.4
+   "turn": 23.183076
   },
   {
    "surface": "cobbles",
-   "gradient": -0.0022,
+   "gradient": -0.00727224,
    "length": 281.8,
    "biome": "temple",
-   "turn": 21
+   "turn": 17.837448
   },
   {
    "surface": "cobbles",
-   "gradient": 0.0016,
+   "gradient": -0.00347224,
    "length": 305.9,
    "biome": "temple",
-   "turn": 36.7
+   "turn": 32.764145
   },
   {
    "surface": "cobbles",
-   "gradient": 0.0049,
+   "gradient": -0.00017224,
    "length": 284.6,
    "biome": "temple",
-   "turn": -16.8
+   "turn": -21.07991
   },
   {
    "surface": "cobbles",
-   "gradient": 0.0012,
+   "gradient": -0.00387224,
    "length": 333.3,
    "biome": "temple",
-   "turn": 9.7
+   "turn": 4.926704
   },
   {
    "surface": "cobbles",
-   "gradient": 0.0013,
+   "gradient": -0.00377224,
    "length": 255.5,
    "biome": "temple",
-   "turn": 5
+   "turn": -0.133351
   },
   {
    "surface": "cobbles",
-   "gradient": 0.005,
+   "gradient": -0.00007224,
    "length": 256.8,
    "biome": "temple",
-   "turn": 14.7
+   "turn": 9.370278
   },
   {
    "surface": "cobbles",
-   "gradient": 0.005,
+   "gradient": -0.00007224,
    "length": 330.2,
    "biome": "temple",
-   "turn": 30.1
+   "turn": 24.849934
   },
   {
    "surface": "cobbles",
-   "gradient": 0.0008,
+   "gradient": -0.00427224,
    "length": 258.6,
    "biome": "temple",
-   "turn": -4.9
+   "turn": -9.660207
   },
   {
    "surface": "cobbles",
-   "gradient": 0.0086,
+   "gradient": 0.00352776,
    "length": 283,
    "biome": "temple",
-   "turn": 29.2
+   "turn": 24.957722
   },
   {
    "surface": "cobbles",
-   "gradient": 0.0049,
+   "gradient": -0.00017224,
    "length": 310.9,
    "biome": "temple",
-   "turn": -6.4
+   "turn": -9.777603
   },
   {
    "surface": "cobbles",
-   "gradient": 0.0107,
+   "gradient": 0.00562776,
    "length": 281.2,
    "biome": "temple",
-   "turn": 1.4
+   "turn": -1.13823
   },
   {
    "surface": "cobbles",
-   "gradient": 0.0041,
+   "gradient": -0.00097224,
    "length": 294.6,
    "biome": "temple",
-   "turn": 34.7
+   "turn": 33.02803
   },
   {
    "surface": "cobbles",
-   "gradient": 0.0027,
+   "gradient": -0.00237224,
    "length": 319.2,
    "biome": "temple",
-   "turn": 29.6
+   "turn": 29.039408
   },
   {
    "surface": "hardpack",
-   "gradient": 0.0071,
+   "gradient": 0.00202776,
    "length": 263.5,
    "biome": "bamboo",
-   "turn": -10.5
+   "turn": -10.061025
   },
   {
    "surface": "hardpack",
-   "gradient": 0.0123,
+   "gradient": 0.00722776,
    "length": 302,
    "biome": "bamboo",
-   "turn": 13
+   "turn": 14.425287
   },
   {
    "surface": "hardpack",
-   "gradient": 0.0011,
+   "gradient": -0.00397224,
    "length": 268.3,
    "biome": "bamboo",
-   "turn": -11.5
+   "turn": -9.127333
   },
   {
    "surface": "hardpack",
-   "gradient": 0.0056,
+   "gradient": 0.00052776,
    "length": 287.6,
    "biome": "bamboo",
-   "turn": 4.3
+   "turn": 7.639817
   },
   {
    "surface": "hardpack",
-   "gradient": 0.0069,
+   "gradient": 0.00182776,
    "length": 276.1,
    "biome": "bamboo",
-   "turn": 11.2
+   "turn": 15.500002
   },
   {
    "surface": "hardpack",
-   "gradient": 0.0051,
+   "gradient": 0.00002776,
    "length": 335.1,
    "biome": "bamboo",
-   "turn": -4.9
+   "turn": 0.370654
   },
   {
    "surface": "hardpack",
-   "gradient": -0.0012,
+   "gradient": -0.00627224,
    "length": 302.6,
    "biome": "bamboo",
-   "turn": 35
+   "turn": 41.261522
   },
   {
    "surface": "hardpack",
-   "gradient": 0.0036,
+   "gradient": -0.00147224,
    "length": 326.7,
    "biome": "bamboo",
-   "turn": 20
+   "turn": 26.830325
   },
   {
    "surface": "hardpack",
-   "gradient": -0.0001,
+   "gradient": -0.00517224,
    "length": 311.3,
    "biome": "bamboo",
-   "turn": -2.6
+   "turn": 4.46318
   },
   {
    "surface": "hardpack",
-   "gradient": 0.0009,
+   "gradient": -0.00417224,
    "length": 319.2,
    "biome": "bamboo",
-   "turn": -16.9
+   "turn": -9.56833
   },
   {
    "surface": "hardpack",
-   "gradient": 0.0017,
+   "gradient": -0.00337224,
    "length": 313.5,
    "biome": "bamboo",
-   "turn": 8.1
+   "turn": 15.93783
   },
   {
    "surface": "hardpack",
-   "gradient": 0.007,
+   "gradient": 0.00192776,
    "length": 302.1,
    "biome": "bamboo",
-   "turn": -9.5
+   "turn": -1.219832
   }
  ],
  "landmarks": [

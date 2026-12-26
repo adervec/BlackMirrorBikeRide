@@ -1,11 +1,13 @@
-import { div, h, el, btn, screen, table } from './dom.js';
-import { getState, deleteRoute, upsertRoute, getActivitiesForRoute, getPB, activityCountForRoute, STORAGE_LOCATION } from '../state.js';
+import { div, el, btn, screen, table, sheet } from './dom.js';
+import { getState, save, deleteRoute, upsertRoute, getPB, activityCountForRoute } from '../state.js';
+import { courseType, endsMeet, lapLength } from '../routes/course.js';
+import { pbForRoute } from '../game/activity.js';
 import { totalDistance } from '../routes/virtualRoute.js';
 import { SKYBOXES } from '../routes/skyboxes.js';
 import { BIOMES } from '../routes/biomes.js';
-import { formatTime } from '../game/units.js';
+import { formatTime, formatString } from '../game/units.js';
 import { exportRoute, exportAllRoutes, parseRoutesFile, cloneRoute } from '../routes/io.js';
-import { t, num } from '../i18n.js';
+import { t } from '../i18n.js';
 
 export function renderRoutes(ctx) {
   const s = getState();
@@ -25,47 +27,61 @@ export function renderRoutes(ctx) {
     }
   });
 
-  // Total climb and the terrain it crosses — the two things you actually pick a
-  // route on, and neither was visible.
-  const ascentOf = (r) => r.segments.reduce((m, seg) => m + (seg.gradient > 0 ? seg.gradient * seg.length : 0), 0);
+  // One lap's distance and climbing: both ways on an out and back.
+  const both = (r) => courseType(r) === 'outback';
+  const ascentOf = (r) => r.segments.reduce((m, seg) => m + (seg.gradient > 0 || both(r) ? Math.abs(seg.gradient) * seg.length : 0), 0);
   const terrainOf = (r) => [...new Set(r.segments.map((seg) => BIOMES[seg.biome]?.label || seg.biome))];
+  const typeName = { loop: t('Loop'), outback: t('Out and back'), oneway: t('One way') };
+  const u = s.settings.units;
+  const lastRidden = new Map();
+  for (const a of s.activities) { const at = Date.parse(a.date); if (!(lastRidden.get(a.routeId) >= at)) lastRidden.set(a.routeId, at); }
+  // The best lap either way round; failing that, a time from when it was ridden one way only.
+  const bestOf = (r) => {
+    const times = [false, true].map((rev) => getPB(r.id, rev)?.lapTimeS).filter((x) => x != null);
+    if (times.length) return { time: Math.min(...times) };
+    const one = both(r) && pbForRoute(s.activities, r.id, false, { len: totalDistance(r), v: r.version || 1 });
+    return one ? { time: one.lapTimeS, oneWay: true } : null;
+  };
+  const ride = (r, extra = {}) => ctx.router.go('ride', { routeId: r.id, reverse: false, ...extra });
+
+  function more(r) {
+    const ridden = activityCountForRoute(r.id) > 0;
+    const setType = (type) => { upsertRoute({ ...r, course: type }); ctx.router.go('routes'); };
+    sheet(r.name, [
+      { label: t('Preview'), hint: t('Watch a fly-through. No pedalling, nothing saved.'), onClick: () => ride(r, { mode: 'preview' }) },
+      { label: t('Ride in reverse'), hint: t('The same course the other way.'), onClick: () => ride(r, { reverse: true }) },
+      { label: t('Set the number of laps'), hint: t('The ride ends by itself.'), onClick: () => sheet(t('How many laps?'), [1, 2, 3, 5, 10, 20].map((n) => ({ label: t.n('{n} lap', '{n} laps', n), hint: formatString('distance', lapLength(r) * n, u), onClick: () => ride(r, { laps: n }) }))) },
+      { label: t('Practice with the simulator'), hint: t('Ride with made-up watts.'), onClick: () => ride(r, { practice: true }) },
+      ridden ? { label: t('History'), hint: t('Your rides on this course.'), onClick: () => ctx.router.go('history', { routeId: r.id }) } : null,
+      ...(r.bundled ? [] : ['loop', 'outback', 'oneway'].filter((x) => x !== courseType(r) && (x !== 'loop' || endsMeet(r))).map((x) => ({ label: t('Make it: {type}', { type: typeName[x] }), hint: t('Now: {type}', { type: typeName[courseType(r)] }), onClick: () => setType(x) }))),
+      { label: t('Edit'), hint: ridden ? t('Locked, because you have rides on it. Copy it to change it.') : null, disabled: ridden, onClick: () => ctx.router.go(r.type === 'real' ? 'real' : 'builder', { routeId: r.id }) },
+      { label: t('Copy'), onClick: () => { upsertRoute(cloneRoute(r)); ctx.router.go('routes'); } },
+      { label: t('Save to file'), onClick: () => exportRoute(r) },
+      { label: t('Delete'), danger: true, onClick: () => { if (confirm(t('Delete "{name}"?', { name: r.name }))) { deleteRoute(r.id); ctx.router.go('routes'); } } }
+    ]);
+  }
 
   const COLS = [
-    // Type, terrain and sky live under the name rather than in columns of their
-    // own — that keeps the action buttons on screen without sideways scrolling.
-    { label: t('Route'), cell: (r) => {
+    { id: 'name', sort: (r) => r.name, label: t('Route'), cell: (r) => {
       const terrain = terrainOf(r);
-      const sky = SKYBOXES[r.skybox]?.label || (r.skybox?.startsWith('sky-') ? t('custom') : r.skybox);
       return div({ class: 't-name' }, [
         el('span', {}, r.name),
-        r.type === 'real' ? el('span', { class: 'badge badge-real' }, 'gpx') : null,
-        r.bundled ? el('span', { class: 'badge badge-virtual', title: t('Ships with the app') }, t('built-in')) : null,
-        div({ class: 't-sub' }, terrain.slice(0, 3).join(', ') + (terrain.length > 3 ? '…' : '') + ' · ' + sky)
+        el('span', { class: 'badge badge-virtual' }, typeName[courseType(r)]),
+        r.type === 'real' ? el('span', { class: 'badge badge-real' }, 'GPX') : null,
+        div({ class: 't-sub' }, terrain.slice(0, 3).join(', '))
       ]);
     } },
-    { label: t('Distance'), align: 'right', cell: (r) => `${num(totalDistance(r) / 1000, 1)} km` },
-    { label: t('Climb'), align: 'right', cell: (r) => `${Math.round(ascentOf(r))} m` },
-    { label: t('Rides'), align: 'right', cell: (r) => String(activityCountForRoute(r.id)) },
-    { label: t('PB'), align: 'right', cell: (r) => {
-      const pb = getPB(r.id, false) || getPB(r.id, true);
-      return pb ? formatTime(pb.lapTimeS) : '—';
+    { id: 'distance', sort: lapLength, label: t('Distance'), align: 'right', cell: (r) => formatString('distance', lapLength(r), u) },
+    { id: 'climb', sort: ascentOf, label: t('Climb'), align: 'right', cell: (r) => formatString('altitude', ascentOf(r), u) },
+    { id: 'last', desc: true, sort: (r) => lastRidden.get(r.id) ?? null, label: t('Rides'), align: 'right', cell: (r) => String(activityCountForRoute(r.id)) },
+    { id: 'best', sort: (r) => bestOf(r)?.time ?? null, label: t('Best'), align: 'right', cell: (r) => {
+      const b = bestOf(r);
+      return b ? div({}, [formatTime(b.time), b.oneWay ? div({ class: 't-sub' }, t('one way')) : null]) : '–';
     } },
-    { label: '', cell: (r) => {
-      const editable = activityCountForRoute(r.id) === 0;
-      const editTarget = r.type === 'real' ? 'real' : 'builder';
-      return div({ class: 't-actions' }, [
-        btn(t('Ride ▷'), () => ctx.router.go('ride', { routeId: r.id, reverse: false }), 'btn small'),
-        btn('◁', () => ctx.router.go('ride', { routeId: r.id, reverse: true }), 'btn small ghost'),
-        btn('⏩', () => ctx.router.go('ride', { routeId: r.id, reverse: false, mode: 'preview' }), 'btn small ghost'),
-        btn(t('History'), () => ctx.router.go('history', { routeId: r.id }), 'btn small ghost'),
-        editable
-          ? btn(t('Edit'), () => ctx.router.go(editTarget, { routeId: r.id }), 'btn small ghost')
-          : el('span', { class: 'lock-note', title: t('Routes with activities are locked to protect PBs/replays — clone to edit.') }, '🔒'),
-        btn(t('Clone'), () => { const c = cloneRoute(r); upsertRoute(c); ctx.router.go('routes'); }, 'btn small ghost'),
-        btn('⤓', () => exportRoute(r), 'btn small ghost'),
-        btn('✕', () => { if (confirm(t('Delete "{name}"?', { name: r.name }))) { deleteRoute(r.id); ctx.router.go('routes'); } }, 'btn small icon danger')
-      ]);
-    } }
+    { label: '', cell: (r) => div({ class: 't-actions' }, [
+      btn(t('Ride'), () => ride(r), 'btn'),
+      btn(t('More'), () => more(r), 'btn ghost')
+    ]) }
   ];
 
   // The bundled library makes this list long, so filter it by name or terrain.
@@ -77,27 +93,29 @@ export function renderRoutes(ctx) {
       r.name.toLowerCase().includes(needle) ||
       terrainOf(r).some((name) => name.toLowerCase().includes(needle)));
     list.innerHTML = '';
-    list.append(table(COLS, shown, { empty: t('No route matches “{q}”.', { q }) }));
+    // Courses you rode lately first, then the rest by name.
+    const byName = [...shown].sort((a, b) => a.name.localeCompare(b.name));
+    list.append(table(COLS, byName, { empty: t('No route matches “{q}”.', { q }), sort: s.settings.sort.routes || { by: 'last', desc: true }, onSort: (v) => { s.settings.sort.routes = v; save(); } }));
     count.textContent = needle
       ? t.n('{shown} of {n} route', '{shown} of {n} routes', s.routes.length, { shown: shown.length })
-      : t.n('{n} route · {km} km total', '{n} routes · {km} km total', s.routes.length, { km: Math.round(s.routes.reduce((sum, r) => sum + totalDistance(r), 0) / 1000) });
+      : t.n('{n} route', '{n} routes', s.routes.length);
   }
   const search = el('input', {
-    type: 'search', placeholder: t('Filter by name or terrain (e.g. gravel, alpine, void)…'),
+    type: 'search', placeholder: t('Search by name or terrain'),
     oninput: (e) => renderList(e.target.value)
   });
   renderList();
 
-  return screen(t('Ride — Choose a Route'), ctx, [
+  return screen(t('Choose a route'), ctx, [
     s.routes.length ? div({ class: 'field' }, [search, count]) : null,
     s.routes.length ? list : div({ class: 'empty' }, t('No routes yet. Build one below.')),
     div({ class: 'row' }, [
-      btn(t('+ New Virtual Route'), () => ctx.router.go('builder')),
-      btn(t('+ Import GPX Route'), () => ctx.router.go('real'), 'btn ghost'),
-      btn(t('⤓ Import from file'), () => fileInput.click(), 'btn ghost'),
-      s.routes.length ? btn(t('⤒ Export all'), () => exportAllRoutes(s.routes), 'btn ghost') : null,
+      btn(t('Build a route'), () => ctx.router.go('builder')),
+      btn(t('Import a GPX file'), () => ctx.router.go('real'), 'btn ghost'),
+      btn(t('Import from file'), () => fileInput.click(), 'btn ghost'),
+      s.routes.length ? btn(t('Save all to a file'), () => exportAllRoutes(s.routes), 'btn ghost') : null,
       fileInput
     ]),
-    div({ class: 'hint' }, t('Routes are stored in {where}. Edit is locked once a route has activities (clone it to make an editable copy). Export to back up or share.', { where: STORAGE_LOCATION }))
+    div({ class: 'hint' }, t('Your routes are kept in this browser. Save them to a file to back them up or share them.'))
   ]);
 }

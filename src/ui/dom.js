@@ -62,14 +62,79 @@ export function checkbox(labelText, checked, onChange) {
 // A scannable data table. `cols` is [{ label, align?, cell(row) }]; anything a
 // cell returns (node, string, number) is placed as-is. Wrapped in a scroller so
 // a wide table never forces the page itself to scroll sideways on a phone.
-export function table(cols, rows, { empty } = {}) {
+//
+// A column with `sort(row)` (a number or a string) gets a heading that sorts:
+// click for the first order, again to reverse. Rows with nothing to sort on
+// (null) always go last. `sort` = { by, desc } is where it starts; null keeps
+// the rows as given. onSort(sort) lets the caller remember the choice.
+export function sortRows(cols, rows, sort) {
+  const c = sort && cols.find((x) => x.id === sort.by && x.sort);
+  if (!c) return rows;
+  const words = new Intl.Collator(globalThis.appFont?.lang?.() || undefined, { numeric: true, sensitivity: 'base' });
+  const none = (v) => v == null || v === '' || Number.isNaN(v);
+  return rows.map((r) => [c.sort(r), r]).sort(([a], [b]) => {
+    if (none(a) || none(b)) return none(a) - none(b);
+    return (typeof a === 'string' ? words.compare(a, b) : a - b) * (sort.desc ? -1 : 1);
+  }).map(([, r]) => r);
+}
+export function table(cols, rows, { empty, sort = null, onSort } = {}) {
   if (!rows.length) return div({ class: 'empty' }, empty ?? t('Nothing here yet.'));
-  const head = el('tr', {}, cols.map((c) => el('th', { class: c.align === 'right' ? 'num' : null }, c.label)));
-  const body = rows.map((r) => el('tr', { class: r._rowClass || null },
-    cols.map((c) => el('td', { class: c.align === 'right' ? 'num' : null }, c.cell(r)))));
+  const cls = (c) => (c.align === 'right' ? 'num' : null);
+  const heads = cols.map((c) => {
+    if (!c.sort) return el('th', { class: cls(c) }, c.label);
+    const arrow = el('span', { class: 'sort-arrow', 'aria-hidden': 'true' });
+    return el('th', { class: cls(c) }, el('button', { class: 'th-sort', onclick: () => {
+      sort = { by: c.id, desc: sort?.by === c.id ? !sort.desc : !!c.desc };
+      onSort?.(sort); fill();
+    } }, [el('span', {}, c.label), arrow]));
+  });
+  const body = el('tbody');
+  const fill = () => {
+    cols.forEach((c, i) => {
+      if (!c.sort) return;
+      const on = sort?.by === c.id;
+      heads[i].setAttribute('aria-sort', on ? (sort.desc ? 'descending' : 'ascending') : 'none');
+      heads[i].querySelector('.sort-arrow').textContent = on ? (sort.desc ? '▼' : '▲') : '';
+    });
+    body.replaceChildren(...sortRows(cols, rows, sort).map((r) => el('tr', { class: r._rowClass || null },
+      cols.map((c) => el('td', { class: cls(c), 'data-label': c.label || null }, c.cell(r))))));
+  };
+  fill();
   return div({ class: 'table-wrap' }, [
-    el('table', { class: 'data-table' }, [el('thead', {}, [head]), el('tbody', {}, body)])
+    el('table', { class: 'data-table' }, [el('thead', {}, [el('tr', {}, heads)]), body])
   ]);
+}
+
+// A list of named actions that slides up. items: [{ label, hint, onClick, danger }].
+export function sheet(title, items) {
+  const d = el('dialog', { class: 'sheet', onclick: (e) => { if (e.target === d) d.close(); }, onclose: () => d.remove() }, [
+    h(2, title),
+    div({ class: 'sheet-items' }, items.filter(Boolean).map((it) =>
+      el('button', { class: 'sheet-item' + (it.danger ? ' danger' : ''), disabled: !!it.disabled, onclick: () => { d.close(); it.onClick(); } },
+        [el('strong', {}, it.label), it.hint ? el('span', {}, it.hint) : null]))),
+    btn(t('Close'), () => d.close(), 'btn ghost')
+  ]);
+  document.body.append(d);
+  d.showModal();
+  return d;
+}
+
+// A row of tiles to choose from. value: one id, or an array when `max` is set
+// (up to that many, in the order picked).
+export function tiles(options, value, onChange, { max = 0 } = {}) {
+  let v = max ? [...value] : value;
+  const root = div({ class: 'pick-tiles', role: max ? 'group' : 'radiogroup' });
+  const draw = () => root.replaceChildren(...options.map((o) => {
+    const on = max ? v.includes(o.value) : v === o.value;
+    return el('button', { type: 'button', class: 'pick-tile' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: () => {
+      if (!max) v = o.value;
+      else if (on) v = v.filter((x) => x !== o.value);
+      else v = [...v, o.value].slice(-max);
+      onChange(v); draw();
+    } }, [el('strong', {}, [o.mark ? el('span', { class: 'pick-mark', style: { background: o.mark } }, o.letter || '') : null, o.label]), o.hint ? el('span', {}, o.hint) : null]);
+  }));
+  draw();
+  return root;
 }
 
 // Standard screen scaffold with a title bar + back button.

@@ -1,6 +1,7 @@
-import { div, el, btn, screen, table } from './dom.js';
-import { getState, getRoute, deleteActivity, getPB, setActivityReview } from '../state.js';
+import { div, el, btn, screen, table, sheet } from './dom.js';
+import { getState, getRoute, deleteActivity, isBestRide, save, setActivityReview } from '../state.js';
 import { formatTime, formatString } from '../game/units.js';
+import { lapsOf } from '../game/activity.js';
 import { buildProfile } from '../routes/virtualRoute.js';
 import { activityToTcx, tcxFilename } from '../game/tcx.js';
 import { downloadText } from '../routes/io.js';
@@ -95,40 +96,47 @@ export function renderHistory(ctx) {
   pushCoworkFolder(s); // keep the folder current whenever someone looks at history
 
   const acts = s.activities.filter((a) => !routeId || a.routeId === routeId);
-  const isPB = (a) => { const pb = getPB(a.routeId, a.reverse); return pb && pb.id === a.id; };
+  const best = new Set(acts.filter(isBestRide).map((a) => a.id));
+  const isPB = (a) => best.has(a.id);
+  const lapCount = (a) => lapsOf(a).filter((l) => l.ok).length;
+  const open = (a, extra) => ctx.router.go('ride', { routeId: a.routeId, reverse: a.reverse, ...extra });
+  const more = (a) => sheet(`${a.routeName}, ${fmtDate(a.date)}`, [
+    getRoute(a.routeId) ? { label: t('Ride again'), hint: t('The same course and direction.'), onClick: () => open(a, {}) } : null,
+    getRoute(a.routeId) && lapCount(a) ? { label: t('Chase this ride'), hint: t('Its best lap rides with you on the map.'), onClick: () => open(a, { ghostId: a.id }) } : null,
+    { label: t('Save as a TCX file'), hint: t('For Strava, Garmin Connect and others.'), onClick: () => exportTcx(a) },
+    { label: t('Delete'), danger: true, onClick: () => { if (confirm(t('Delete this ride?'))) { deleteActivity(a.id); pushCoworkFolder(); ctx.router.go('history', ctx.params); } } }
+  ]);
 
   const COLS = [
-    { label: t('Ride'), cell: (a) => div({ class: 't-name' }, [
-      el('span', {}, a.routeName + (a.reverse ? ' ↺' : '')),
-      isPB(a) ? el('span', { class: 'badge badge-pb' }, t('★ PB')) : null,
+    { id: 'date', desc: true, sort: (a) => Date.parse(a.date), label: t('Ride'), cell: (a) => div({ class: 't-name' }, [
+      el('span', {}, a.reverse ? t('{route}, reversed', { route: a.routeName }) : a.routeName),
+      isPB(a) ? el('span', { class: 'badge badge-pb' }, t('Best')) : null,
       a.workoutName ? el('span', { class: 'badge badge-virtual', title: t('Structured workout') }, a.workoutName) : null,
-      div({ class: 't-sub' }, fmtDateTime(a.date) + (a.source ? ` · ${a.source}` : '')),
+      div({ class: 't-sub' }, fmtDateTime(a.date) + (a.source ? `, ${a.source}` : '')),
       a.aiReview ? aiReviewBlock(a.aiReview) : null
     ]) },
-    { label: t('Lap'), align: 'right', cell: (a) => (a.lapTimeS != null ? formatTime(a.lapTimeS) : '—') },
-    { label: t('Duration'), align: 'right', cell: (a) => formatTime(a.durationS) },
-    { label: t('Distance'), align: 'right', cell: (a) => formatString('distance', a.distanceM, u) },
-    { label: t('Avg Power'), align: 'right', cell: (a) => formatString('power', a.avgPower, u) },
-    { label: t('Avg Speed'), align: 'right', cell: (a) => formatString('speed', a.avgSpeed, u) },
-    { label: t('Ascent'), align: 'right', cell: (a) => formatString('distance', a.ascentM, u) },
+    { id: 'laps', desc: true, sort: lapCount, label: t('Laps'), align: 'right', cell: (a) => String(lapCount(a)) },
+    { id: 'lap', sort: (a) => a.lapTimeS, label: t('Best lap'), align: 'right', cell: (a) => (a.lapTimeS != null ? formatTime(a.lapTimeS) : '–') },
+    { id: 'time', desc: true, sort: (a) => a.durationS, label: t('Duration'), align: 'right', cell: (a) => formatTime(a.durationS) },
+    { id: 'distance', desc: true, sort: (a) => a.distanceM, label: t('Distance'), align: 'right', cell: (a) => formatString('distance', a.distanceM, u) },
+    { id: 'power', desc: true, sort: (a) => a.avgPower, label: t('Avg Power'), align: 'right', cell: (a) => formatString('power', a.avgPower, u) },
+    { id: 'speed', desc: true, sort: (a) => a.avgSpeed, label: t('Avg Speed'), align: 'right', cell: (a) => formatString('speed', a.avgSpeed, u) },
+    { id: 'climb', desc: true, sort: (a) => a.ascentM, label: t('Climb'), align: 'right', cell: (a) => formatString('altitude', a.ascentM, u) },
     { label: '', cell: (a) => {
       const missing = !getRoute(a.routeId);
       return div({ class: 't-actions' }, [
-        missing ? el('span', { class: 'dim small' }, t('route deleted'))
-          : btn(t('Replay ⏩'), () => ctx.router.go('ride', { routeId: a.routeId, reverse: a.reverse, mode: 'replay', activityId: a.id }), 'btn small'),
-        !missing ? btn(t('Ride again'), () => ctx.router.go('ride', { routeId: a.routeId, reverse: a.reverse }), 'btn small ghost') : null,
-        btn(t('⤓ TCX'), () => exportTcx(a), 'btn small ghost'),
-        btn('✕', () => { if (confirm(t('Delete this activity?'))) { deleteActivity(a.id); pushCoworkFolder(); ctx.router.go('history', ctx.params); } }, 'btn small icon danger')
+        missing ? el('span', { class: 'dim small' }, t('route deleted')) : btn(t('Replay'), () => open(a, { mode: 'replay', activityId: a.id }), 'btn'),
+        btn(t('More'), () => more(a), 'btn ghost')
       ]);
     } }
   ];
 
   const rows = acts.map((a) => ({ ...a, _rowClass: isPB(a) ? 'is-pb' : null }));
 
-  return screen(route ? t('History — {route}', { route: route.name }) : t('History & PBs'), ctx, [
-    route ? div({ class: 'hint' }, t('Personal bests are the fastest completed lap per direction. Replay any ride or set it as your ghost target in Settings.')) : null,
-    acts.length ? div({ class: 'table-note' }, t.n('{n} ride · {dist} total · TCX files upload to Strava, Intervals.icu, Garmin Connect…', '{n} rides · {dist} total · TCX files upload to Strava, Intervals.icu, Garmin Connect…', acts.length, { dist: formatString('distance', acts.reduce((sum, a) => sum + a.distanceM, 0), u) })) : null,
-    table(COLS, rows, { empty: t('No recorded activities yet. Go ride something!') }),
+  return screen(route ? route.name : t('History'), ctx, [
+    route ? div({ class: 'hint' }, t('Your best is your fastest full lap in each direction.')) : null,
+    acts.length ? div({ class: 'table-note' }, t.n('{n} ride, {dist} in all', '{n} rides, {dist} in all', acts.length, { dist: formatString('distance', acts.reduce((sum, a) => sum + a.distanceM, 0), u) })) : null,
+    table(COLS, rows, { empty: t('Your rides will show up here. Pick a route to start one.'), sort: s.settings.sort.history || { by: 'date', desc: true }, onSort: (v) => { s.settings.sort.history = v; save(); } }),
     route ? null : coachSection(s)
   ], { backTo: route ? 'routes' : 'menu' });
 }

@@ -3,7 +3,9 @@
 
 import { connectPower, connectHeartRate, BLE_SUPPORTED } from './ble.js';
 import { Simulator } from './simulator.js';
+import { t } from '../i18n.js';
 
+const CRANK_MS = 2000; // no new pedal turn for this long: the feet have stopped
 const STALE_MS = 3000; // if a real sensor goes quiet this long, treat power as 0
 
 export class SensorManager {
@@ -12,6 +14,10 @@ export class SensorManager {
     this._cadence = null;
     this._heartRate = null;
     this._lastPowerTs = 0;
+    this._lastCadTs = 0;
+    this._busy = {};       // slot -> 'connecting' while pairing
+    this._error = {};      // slot -> what went wrong last time
+    this.lost = false;     // the power device dropped out (not the same as the rider stopping)
     this._lastHrTs = 0;
 
     this.powerHandle = null;
@@ -29,13 +35,13 @@ export class SensorManager {
   // Stale-aware power: a quiet real trainer means the rider stopped pedalling.
   get power() {
     if (this.simulator) return this._power;
-    if (this.powerSource && performance.now() - this._lastPowerTs > STALE_MS) return 0;
+    if (!this.powerSource || performance.now() - this._lastPowerTs > STALE_MS) return 0; // never coast on the last reading of a lost device
     return this._power;
   }
   get cadence() {
     if (this.simulator) return this._cadence;
-    if (this.powerSource && performance.now() - this._lastPowerTs > STALE_MS) return 0;
-    return this._cadence;
+    if (!this.powerSource || this._cadence == null) return null; // nothing here measures cadence
+    return performance.now() - this._lastCadTs > CRANK_MS ? 0 : this._cadence;
   }
   get heartRate() {
     if (this.hrSource && performance.now() - this._lastHrTs > STALE_MS && !this.simulator) return null;
@@ -50,6 +56,8 @@ export class SensorManager {
       powerSource: this.powerSource,
       hrSource: this.hrSource,
       simulator: this.simulatorActive,
+      busy: { ...this._busy }, error: { ...this._error }, lost: this.lost,
+      silent: !!this.powerSource && !this.simulatorActive && !this._live, // linked, but no numbers yet
       controllable: this.controllable,
       bleSupported: BLE_SUPPORTED
     };
@@ -57,39 +65,42 @@ export class SensorManager {
 
   _ingest(d) {
     if (d.power !== null && d.power !== undefined) { this._power = d.power; this._lastPowerTs = performance.now(); }
-    if (d.cadence !== null && d.cadence !== undefined) this._cadence = d.cadence;
+    if (d.cadence !== null && d.cadence !== undefined) { this._cadence = d.cadence; this._lastCadTs = performance.now(); }
+    if (!this._live && this._lastPowerTs) { this._live = true; this._emit(); }
     if (d.heartRate !== null && d.heartRate !== undefined) { this._heartRate = d.heartRate; this._lastHrTs = performance.now(); }
   }
 
-  async connectPower() {
-    this.stopSimulator();
-    this.powerHandle = await connectPower(
-      (d) => this._ingest(d),
-      (state, name) => {
-        if (state === 'connected') this.powerSource = name;
-        if (state === 'disconnected') { this.powerSource = null; this.powerHandle = null; }
+  // One slot, one device: pairing a new one closes the old one first, and a late
+  // "disconnected" from the old one is ignored (its handle is no longer ours).
+  async _connect(slot, open) {
+    const HANDLE = slot === 'power' ? 'powerHandle' : 'hrHandle', SOURCE = slot === 'power' ? 'powerSource' : 'hrSource';
+    if (this._busy[slot]) return;
+    this._busy[slot] = true; delete this._error[slot]; this._emit();
+    const token = {}; let gone = false;
+    try {
+      const handle = await open((d) => { if (this[`_${slot}Token`] === token || !this[HANDLE]) this._ingest(d); }, (state) => {
+        if (state !== 'disconnected') return;
+        gone = true;
+        if (this[`_${slot}Token`] !== token) return;
+        this[SOURCE] = null; this[HANDLE] = null;
+        if (slot === 'power') this.lost = true;
         this._emit();
-      }
-    );
-    this.powerSource = this.powerHandle.name;
-    this._emit();
+      });
+      const old = this[HANDLE];
+      this[`_${slot}Token`] = token;
+      if (old && old.device !== handle.device) { try { old.disconnect(); } catch { /* already gone */ } }
+      if (gone) throw new Error(t('The device disconnected. Try again.'));
+      this[HANDLE] = handle; this[SOURCE] = handle.name;
+      if (slot === 'power') { this.lost = false; this._live = false; this._lastPowerTs = 0; this._cadence = null; this.stopSimulator(); }
+    } catch (e) {
+      if (e?.name !== 'NotFoundError') this._error[slot] = e?.message || String(e); // NotFoundError: the reader closed the browser's list
+    } finally { delete this._busy[slot]; this._emit(); }
   }
+  connectPower() { return this._connect('power', connectPower); }
+  connectHeartRate() { return this._connect('hr', connectHeartRate); }
 
-  async connectHeartRate() {
-    this.hrHandle = await connectHeartRate(
-      (d) => this._ingest(d),
-      (state, name) => {
-        if (state === 'connected') this.hrSource = name;
-        if (state === 'disconnected') { this.hrSource = null; this.hrHandle = null; }
-        this._emit();
-      }
-    );
-    this.hrSource = this.hrHandle.name;
-    this._emit();
-  }
-
-  disconnectPower() { try { this.powerHandle?.disconnect(); } catch {} this.powerHandle = null; this.powerSource = null; this._emit(); }
-  disconnectHeartRate() { try { this.hrHandle?.disconnect(); } catch {} this.hrHandle = null; this.hrSource = null; this._emit(); }
+  disconnectPower() { this._powerToken = null; this.lost = false; try { this.powerHandle?.disconnect(); } catch {} this.powerHandle = null; this.powerSource = null; this._emit(); }
+  disconnectHeartRate() { this._hrToken = null; try { this.hrHandle?.disconnect(); } catch {} this.hrHandle = null; this.hrSource = null; this._emit(); }
 
   startSimulator(mode = 'manual') {
     this.disconnectPower();

@@ -5,9 +5,12 @@
 //   preview - auto-advance / scrub through the route fast, with NO avatar.
 //   replay  - play back a recorded activity at a speed multiplier.
 //
-// In ride & replay it can also render a GHOST of a past activity (default the
-// all-time PB): the ghost appears only as an icon on the overhead minimap and a
-// time-behind readout — never in the 3D world.
+// Two distances: `distance` is everything ridden and never restarts; `pos` is
+// where the rider is on the course line, with `dir` +1 or -1 along it. Laps,
+// U-turns and out-and-back courses only ever change pos and dir.
+//
+// Ride & replay can also show up to three GHOSTS, each one past lap: they appear
+// only as markers on the overhead minimap with a time gap, never in the 3D world.
 //
 // A ride can also carry a structured WORKOUT: the step target becomes an ERG
 // target for the trainer (and the simulator), zones are tallied from FTP, and
@@ -15,10 +18,12 @@
 
 import { buildProfile, profileAt, totalDistance } from '../routes/virtualRoute.js';
 import { detectClimbs } from '../routes/climbs.js';
+import { courseType, lapLength, lapPos } from '../routes/course.js';
 import { surfaceCrr, surfaceLabel } from '../physics/surfaces.js';
 import { createPhysics, computeCdA, totalMass } from '../physics/engine.js';
 import { computeBikeSpec } from '../profile/garage.js';
-import { createActivity, distanceAtTime, timeAtDistance, sampleAtTime } from './activity.js';
+import { createActivity, distanceAtTime, timeAtDistance, sampleAtTime, bestLap, lapSamples, lapsOf } from './activity.js';
+import { nextBend } from './bends.js';
 import { stepAt, targetWatts, zoneOf, ZONES, estimateFtp } from './workouts.js';
 import { formatTime } from './units.js';
 import { t } from '../i18n.js';
@@ -28,16 +33,23 @@ const P_STD = 101325;
 const HUMAN_EFFICIENCY = 0.24;
 const AUTOSAVE_S = 5;
 const CONTROL_S = 1;      // trainer control-point writes, at most this often
+const G = 9.80665;
+const REF_TYRE_CRR = 0.0040;   // the surfaces are rated for the race slick; other tyres add or remove the difference
+const TURN_SPEED = 2.5;        // m/s: slow enough to swing the bike round
+const STOP_AFTER_S = 3;        // "stop with me": this long without pedalling, then brake
+const FLY_SPEED = 15 / 3.6;    // ...unless the hill alone would carry you at least this fast
 const IDLE_PAUSE_S = 3;   // real sensor silent this long at a standstill -> auto-pause
+
+const lapCache = new WeakMap(); // finished lap -> its ghost samples
 
 export class Session {
   constructor(opts) {
     const {
       route, reverse, player, bike, rider, decals = [], skyboxDef = null,
       sensors, world, minimap, hud, settings,
-      mode = 'ride', replayActivity = null, ghost = null,
+      mode = 'ride', replayActivity = null, ghosts = [], ghostKinds = [],
       workout = null, ftp = null,
-      onEnd, onFrame, onRecord, onCue, onAutosave
+      laps = 0, onEnd, onFrame, onRecord, onCue, onAutosave, onEndOfRoad
     } = opts;
 
     this.route = route;
@@ -55,7 +67,9 @@ export class Session {
     this.settings = settings;
     this.mode = mode;
     this.replayActivity = replayActivity;
-    this.ghost = ghost;
+    this.ghosts = ghosts;                 // [{ kind, time, samples, date }]
+    this.ghostKinds = ghostKinds;         // the reader's choice, main one first; 'prevLap' and 'today' come from this ride
+    this.targetLaps = laps || 0;          // 0 = keep lapping until Finish
     this.workout = mode === 'ride' ? workout : null;
     this.ftp = ftp || player?.ftpW || 200;
     this.intensity = 1;
@@ -64,6 +78,7 @@ export class Session {
     this.onRecord = onRecord || (() => {});
     this.onCue = onCue || (() => {});
     this.onAutosave = onAutosave || null;
+    this.onEndOfRoad = onEndOfRoad || (() => {});
 
     this.paused = false;
     this.autoPaused = false;
@@ -97,18 +112,29 @@ export class Session {
 
   _buildProfile() {
     this.profile = buildProfile(this.route, { reverse: this.reverse });
-    this.total = this.routeTotal ?? (this.routeTotal = this.profile.totalLength);
-    this.climbs = detectClimbs(this.profile.segments);
-    this.climb = null; this.climbDelta = null;
+    this.total = this.profile.totalLength; // one way along the line
+    this.type = courseType(this.route);
+    this.lapLen = lapLength(this.route);
     this.world.build(this.profile, this.route, {
       rider: this.rider, bike: this.bike, player: this.player,
       decals: this.decals, skyboxDef: this.skyboxDef
     });
-    this.minimap.setProfile(this.profile, this.rider?.mapIconColor, this.settings.sessionEndMode);
+    this.minimap.setProfile(this.profile, this.rider?.mapIconColor, this.type);
   }
 
   _resetState() {
     this.distance = 0;
+    this.pos = 0;
+    this.dir = 1;
+    this.yaw = 0;                         // 0 facing along the line, PI against it; eases during a U-turn
+    this.laps = [];                       // finished laps, see activity.js
+    this.marks = [];                      // laps the reader marked by hand: [{ t0, t1, d0, d1 }]
+    this.lap = { t0: 0, d0: 0, r: this.startReverse, ok: true };
+    this._setClimbs();
+    this.turning = false;                 // slowing for a U-turn
+    this.hold = null;                     // null | 'braking' | 'held' (hard stop)
+    this._relaxed = false;                // feet still since the hard stop
+    this._coastFor = 0; this._easing = false;
     this.speed = 0;
     this.smoothSpeed = 0;
     this.time = 0;
@@ -127,12 +153,11 @@ export class Session {
     // current instantaneous values (filled per mode)
     this.curPower = 0; this.curSpeed = 0; this.curCadence = null; this.curHR = null;
     // recording
-    this.samples = [{ t: 0, d: 0, p: 0, s: 0, hr: null, c: null }];
+    this.samples = [{ t: 0, d: 0, x: 0, p: 0, s: 0, hr: null, c: null }];
     this._recAccum = 0;
     this._saveAccum = 0;
     // ghost
-    this.ghostDistance = null;
-    this.ghostDelta = null;
+    this.ghostMarks = [];                 // [{ kind, pos, delta }], main first
     // workout / ERG
     this.workoutTime = 0;
     this.workoutDone = false;
@@ -208,32 +233,163 @@ export class Session {
   setPreviewSpeed(ms) { this.previewSpeed = Math.max(2, ms); }
   setReplaySpeed(mult) { this.replaySpeedMul = Math.max(0.25, mult); }
   skip(deltaMeters) {
-    this.distance = Math.max(0, Math.min(this.total, this.distance + deltaMeters));
-    this.previewAtEnd = this.distance >= this.total;
+    this.pos = this.distance = Math.max(0, Math.min(this.total, this.pos + deltaMeters));
+    this.previewAtEnd = this.pos >= this.total;
   }
   seekFraction(f) {
-    this.distance = Math.max(0, Math.min(1, f)) * this.total;
-    this.previewAtEnd = this.distance >= this.total;
-    if (this.mode === 'replay') this.replayTime = timeAtDistance(this.replayActivity.samples, this.distance) ?? this.replayTime;
+    f = Math.max(0, Math.min(1, f));
+    if (this.mode === 'replay') { this.replayTime = f * this.replayActivity.durationS; this._yawNow = true; return; }
+    this.pos = this.distance = f * this.total;
+    this.previewAtEnd = this.pos >= this.total;
   }
-  progressFraction() { return this.total ? Math.min(1, this.distance / this.total) : 0; }
+  // Preview: along the road. Replay: through the ride. Ride: through this lap,
+  // or through the whole ride when a number of laps was set.
+  progressFraction() {
+    if (this.mode === 'replay') return this.replayTime / (this.replayActivity.durationS || 1);
+    if (this.mode === 'preview') return this.total ? this.pos / this.total : 0;
+    const whole = this.targetLaps ? this.targetLaps * this.lapLen : this.lapLen;
+    const done = this.targetLaps ? this.doneLaps() * this.lapLen + this.lapDistance() : this.lapDistance();
+    return whole ? Math.min(1, done / whole) : 0;
+  }
+
+  // ---- laps ----
+  lapDistance() { return this.distance - this.lap.d0; }
+  doneLaps() { return this.laps.filter((l) => l.ok).length; }
+  _setClimbs() {
+    // Climbs in the order this lap meets them, measured from the start of the lap.
+    const fwd = this.profile.segments, back = [...fwd].reverse().map((x) => ({ ...x, gradient: -(x.gradient || 0) }));
+    const against = this.lap.r !== this.startReverse;
+    this.climbs = detectClimbs(against ? back : fwd);
+    if (this.type === 'outback') this.climbs.push(...detectClimbs(back).map((c) => ({ ...c, start: c.start + this.total, end: c.end + this.total })));
+    this.climb = null; this.climbDelta = null;
+  }
+  // The start line was crossed `over` metres ago.
+  _lapLine(over) {
+    const back = this.speed > 0.1 ? over / this.speed : 0;
+    const t1 = this.time - back, d1 = this.distance - over;
+    const lap = { t0: this.lap.t0, t1, d0: this.lap.d0, d1, r: this.lap.r, ok: this.lap.ok };
+    this._endClimb(true);
+    const prevBest = bestLap(this.laps, lap.r);
+    this.laps.push(lap);
+    const against = this.type !== 'outback' && this.dir < 0;
+    this.lap = { t0: t1, d0: d1, r: this.startReverse !== against, ok: true };
+    this._setClimbs();
+    if (!lap.ok) return;
+    const n = this.doneLaps(), time = lap.t1 - lap.t0;
+    if (this.targetLaps && n >= this.targetLaps) { this._finishRide(); return; }
+    this.onCue('lap', { n, time, best: !!prevBest && time < prevBest.t1 - prevBest.t0, delta: prevBest ? time - (prevBest.t1 - prevBest.t0) : null });
+  }
+  markLap() {
+    if (this.mode !== 'ride' || this.paused || this.finished) return;
+    const last = this.marks[this.marks.length - 1], m = { t0: last?.t1 ?? 0, d0: last?.d1 ?? 0, t1: this.time, d1: this.distance };
+    if (m.t1 - m.t0 < 2) return;
+    this.marks.push(m);
+    this.onCue('mark', { n: this.marks.length, time: m.t1 - m.t0 });
+  }
+  _finishRide() {
+    this.finished = true;
+    this.stop();
+    this.onEnd(this.summary());
+  }
+
+  // Move along the line and deal with whatever is at the end of it.
+  _advance(m) {
+    this.distance += m;
+    this.pos += this.dir * m;
+    const L = this.total;
+    if (this.type === 'loop') {
+      if (this.pos >= L) { this.pos -= L; this.prevY = null; this._lapLine(this.pos); }
+      else if (this.pos < 0) { const over = -this.pos; this.pos += L; this.prevY = null; this._lapLine(over); }
+    } else if (this.dir > 0 && this.pos >= L) {
+      const over = this.pos - L;
+      if (this.type === 'oneway') { this._roadEnds(over, L); return; }
+      this.pos = L - over; this.dir = -1; // the far end: come home
+      this.onCue('turn');
+    } else if (this.dir < 0 && this.pos <= 0) {
+      const over = -this.pos;
+      if (this.type === 'oneway') { this._roadEnds(over, 0); return; }
+      this.pos = over; this.dir = 1;
+      this._lapLine(over);
+    }
+  }
+  // A one-way course is done, but the rider may want to ride back.
+  _roadEnds(over, at) {
+    this.pos = at; this.distance -= over;
+    this._lapLine(0);
+    if (this.finished) return;
+    this.speed = 0; this.curSpeed = 0;
+    this.pause(); this.atEnd = true;
+    this.onEndOfRoad(this.laps[this.laps.length - 1]);
+  }
+  rideBack() {
+    if (!this.atEnd) return;
+    this.atEnd = false;
+    this.dir = -this.dir;
+    this.lap = { t0: this.time, d0: this.distance, r: this.startReverse !== (this.dir < 0), ok: true };
+    this._setClimbs();
+    this.resume();
+  }
+
+  // ---- ride commands ----
+  uTurn() { if (this.mode === 'ride' && !this.finished && !this.atEnd) this.turning = true; }
+  hardStop() { if (this.mode === 'ride' && !this.hold) { this.hold = 'braking'; this._relaxed = false; } }
+  go() { this.hold = null; this._coastFor = 0; }
+
+  // How hard the brakes are on right now, m/s2.
+  _brakes(dt, st, crr, power) {
+    const pedalling = power > 5 || (this.sensors.cadence || 0) > 15;
+    if (this.hold) {
+      if (!pedalling) this._relaxed = true;
+      if (this._relaxed && pedalling) this.go();
+      else { if (this.speed < 0.05) this.hold = 'held'; return 6; }
+    }
+    if (this.turning) return this.speed > TURN_SPEED ? 3 : 0;
+    // slow down in time for the turn at either end of an out and back
+    if (this.type === 'outback' && this.speed > TURN_SPEED) {
+      const left = this.dir > 0 ? this.total - this.pos : this.pos;
+      if (left < (this.speed ** 2 - TURN_SPEED ** 2) / 6 + 1) return 3;
+    }
+    // A lost sensor is not a rider who stopped: just coast.
+    if (this.settings.stopMode !== 'stop' || pedalling || this.sensors.lost || (!this.sensors.simulatorActive && !this.sensors.powerSource)) { this._coastFor = 0; this._easing = false; return 0; }
+    this._coastFor += dt;
+    if (this._coastFor < STOP_AFTER_S) return 0;
+    // Look a little way ahead, so a short dip does not switch the brakes off and on.
+    const ahead = [0, 20, 40, 60].reduce((m, d) => m + profileAt(this.profile, this.pos + this.dir * d).gradient * this.dir, 0) / 4;
+    const c = this.physics.config, th = Math.atan(ahead);
+    const push = c.massKg * G * (-Math.sin(th) - crr * Math.cos(th));
+    const roll = push > 0 ? Math.sqrt(push / (0.5 * c.airDensity * c.cda)) : 0; // speed the slope alone would hold
+    this._easing = roll < (this._easing ? FLY_SPEED * 1.3 : FLY_SPEED);
+    return this._easing ? 1.5 : 0;
+  }
 
   _tick(dt) {
     if (this.mode === 'preview') this._tickPreview(dt);
     else if (this.mode === 'replay') this._tickReplay(dt);
     else this._tickRide(dt);
-    this._updateGhost();
+    if (this.finished) return;
+    // swing the bike round over about a second and a half
+    const yaw = this.dir > 0 ? 0 : Math.PI, step = (Math.PI / 1.5) * dt * (this.mode === 'replay' ? this.replaySpeedMul : 1);
+    this.yaw = this._yawNow ? yaw : this.yaw + Math.max(-step, Math.min(step, yaw - this.yaw));
+    this._yawNow = false;
+    this._updateGhosts();
   }
 
   _tickRide(dt) {
     const power = Math.max(0, this.sensors.power || 0);
-    const st = profileAt(this.profile, this.distance);
-    const crr = surfaceCrr(st.surfaceId);
+    const st = profileAt(this.profile, this.pos);
+    const grade = st.gradient * this.dir;
+    const crr = Math.max(0.0015, surfaceCrr(st.surfaceId) + this.bikeSpec.crr - REF_TYRE_CRR);
+    const brake = this._brakes(dt, st, crr, power);
 
-    const res = this.physics.step(this.speed, power, st.gradient, crr, dt);
-    this.speed = res.v;
+    const res = this.physics.step(this.speed, this.hold ? 0 : power, grade, crr, dt);
+    this.speed = Math.max(0, res.v - brake * dt);
+    if (this.hold === 'held') this.speed = 0;
+    if (this.turning && this.speed <= TURN_SPEED + 0.05) {
+      this.turning = false; this.dir = -this.dir;
+      this.lap.ok = false; this._setClimbs(); this.climbs = [];
+      this.onCue('uturn');
+    }
     this.smoothSpeed += (this.speed - this.smoothSpeed) * Math.min(1, dt / 4);
-    this.distance += this.speed * dt;
     this.time += dt;
 
     this.curPower = power;
@@ -250,10 +406,12 @@ export class Session {
     this.np4Sum += Math.pow(this.roll30, 4) * dt;
     this.np4Time += dt;
 
-    const dy = st.y - this.prevY;
+    const dy = this.prevY == null ? 0 : st.y - this.prevY;
     if (dy > 0) this.ascent += dy; else this.descent += -dy;
     this.prevY = st.y;
 
+    this._advance(this.speed * dt);
+    if (this.finished) return;
     this._updateWorkout(dt);
     this._updateZone(dt);
     this._updateClimb();
@@ -263,22 +421,25 @@ export class Session {
     if (this._ctlAccum >= CONTROL_S) {
       this._ctlAccum = 0;
       if (this.targetW != null) this.sensors.setTargetPower?.(this.targetW);
-      else this.sensors.setSimulation?.(st.gradient * 100 * (this.settings.trainerDifficulty ?? 1), crr);
+      else this.sensors.setSimulation?.(brake ? 0 : grade * 100 * (this.settings.trainerDifficulty ?? 1), crr);
     }
 
     // record ~1 Hz
     this._recAccum += dt;
     if (this._recAccum >= 1) {
       this._recAccum -= 1;
-      this.samples.push({ t: this.time, d: this.distance, p: Math.round(power), s: this.speed, hr: this.curHR, c: this.curCadence });
+      this._sample();
     }
     // crash insurance
     if (this.onAutosave) {
       this._saveAccum += dt;
       if (this._saveAccum >= AUTOSAVE_S && this.distance >= 30) { this._saveAccum = 0; this.onAutosave(this._snapshot()); }
     }
+  }
 
-    this._handleTerminus();
+  _sample() {
+    const r2 = (v) => Math.round(v * 100) / 100;
+    this.samples.push({ t: r2(this.time), d: r2(this.distance), x: r2(this.pos), p: Math.round(this.curPower), s: r2(this.speed), hr: this.curHR, c: this.curCadence == null ? null : Math.round(this.curCadence) });
   }
 
   _updateWorkout(dt) {
@@ -312,28 +473,31 @@ export class Session {
     }
   }
 
+  // Climbs are timed against the main ghost, in distance from the lap's start.
   _pbClimbTime(c) {
-    if (!this.ghost) return null;
-    const a = timeAtDistance(this.ghost.samples, c.start), b = timeAtDistance(this.ghost.samples, c.end);
+    const g = this._mainGhost();
+    if (!g) return null;
+    const a = timeAtDistance(g.samples, c.start), b = timeAtDistance(g.samples, c.end);
     return a == null || b == null || b <= a ? null : b - a;
   }
-
+  _endClimb(finished) {
+    if (!this.climb) return;
+    this.lastClimb = { climb: this.climb, time: this.time - this.climbStartT, pb: this._pbClimbTime(this.climb), finished };
+    if (finished) this.onCue('climbEnd', this.lastClimb);
+    this.climb = null; this.climbDelta = null;
+  }
+  // ponytail: no climb timing for the rest of a lap broken by a U-turn; it is back from the next lap line.
   _updateClimb() {
-    const d = this.distance;
+    const d = this.lapDistance();
     if (this.climb) {
-      const c = this.climb;
-      if (d >= c.end || d < c.start) {
-        const finished = d >= c.end;
-        this.lastClimb = { climb: c, time: this.time - this.climbStartT, pb: this._pbClimbTime(c), finished };
-        if (finished) this.onCue('climbEnd', this.lastClimb);
-        this.climb = null; this.climbDelta = null;
-      } else if (this.ghost) {
-        const g0 = timeAtDistance(this.ghost.samples, c.start), g1 = timeAtDistance(this.ghost.samples, d);
+      const c = this.climb, g = this._mainGhost();
+      if (d >= c.end || d < c.start) this._endClimb(d >= c.end);
+      else if (g) {
+        const g0 = timeAtDistance(g.samples, c.start), g1 = timeAtDistance(g.samples, d);
         this.climbDelta = g0 == null || g1 == null ? null : (this.time - this.climbStartT) - (g1 - g0);
       }
     }
     if (!this.climb) {
-      // only pick a climb up near its foot — not when teleporting into the middle of one
       const c = this.climbs.find((x) => d >= x.start && d < x.end && d - x.start < 60);
       if (c) { this.climb = c; this.climbStartT = this.time; this.climbDelta = null; this.onCue('climbStart', c); }
     }
@@ -342,16 +506,19 @@ export class Session {
   _snapshot() {
     return {
       routeId: this.route.id, routeName: this.route.name, reverse: this.startReverse,
-      samples: this.samples, summary: this.summary(), total: this.routeTotal, savedAt: Date.now()
+      samples: this.samples, laps: this.laps, lapLen: this.lapLen, routeV: this.route.version || 1,
+      source: this.sensors.powerSource || null, workoutName: this.workout?.name || null,
+      summary: this.summary(), total: this.total, savedAt: Date.now()
     };
   }
 
   _tickPreview(dt) {
     if (this.previewAtEnd) { this.curSpeed = 0; return; }
-    this.distance += this.previewSpeed * dt;
+    this.pos += this.previewSpeed * dt;
     this.time += dt;
     this.curSpeed = this.previewSpeed;
-    if (this.distance >= this.total) { this.distance = this.total; this.previewAtEnd = true; }
+    if (this.pos >= this.total) { this.pos = this.total; this.previewAtEnd = true; }
+    this.distance = this.pos;
   }
 
   _tickReplay(dt) {
@@ -366,6 +533,7 @@ export class Session {
     }
     const smp = sampleAtTime(act.samples, this.replayTime);
     this.distance = smp.d;
+    this._replayPlace(smp);
     this.time = this.replayTime;
     this.curPower = smp.p || 0;
     this.curSpeed = smp.s || 0;
@@ -376,47 +544,71 @@ export class Session {
     this.maxSpeed = Math.max(this.maxSpeed, this.curSpeed);
   }
 
-  _updateGhost() {
-    if (!this.ghost || this.mode === 'preview') { this.ghostDistance = null; this.ghostDelta = null; return; }
-    const clock = this.mode === 'replay' ? this.replayTime : this.time;
-    this.ghostDistance = distanceAtTime(this.ghost.samples, clock);
-    const gt = timeAtDistance(this.ghost.samples, this.distance);
-    this.ghostDelta = gt == null ? null : clock - gt; // +ve => player is behind PB
+  // Where the replayed rider is, and which way they face.
+  _replayPlace(smp) {
+    const S = this.replayActivity.samples, L = this.total;
+    const laps = lapsOf(this.replayActivity);
+    this.replayLap = laps.find((l) => this.replayTime >= l.t0 && this.replayTime < l.t1) || null;
+    if (smp.x == null) { // an old ride, saved before positions were
+      const d = this.type === 'outback' ? smp.d % (2 * L) : smp.d <= L ? smp.d : smp.d % L;
+      const at = lapPos(this.type, L, d); this.pos = at.pos; this.dir = at.dir; return;
+    }
+    let i = 0, hi = S.length - 1;
+    while (i < hi) { const m = (i + hi) >> 1; if (S[m].t < this.replayTime) i = m + 1; else hi = m; }
+    const b = S[i], a = S[Math.max(0, i - 1)], dx = (b.x ?? 0) - (a.x ?? 0);
+    const wrapped = Math.abs(dx) > L / 2; // crossed the start line of a loop
+    this.pos = wrapped ? b.x : smp.x;
+    if (Math.abs(dx) > 0.05) this.dir = (dx > 0) !== wrapped ? 1 : -1;
   }
 
-  _handleTerminus() {
-    const mode = this.settings.sessionEndMode;
-    if (this.distance < this.total) return;
-    if (mode === 'teleport') {
-      this.distance -= this.total;
-    } else if (mode === 'turnaround') {
-      this.reverse = !this.reverse;
-      this._buildProfile();
-      this.distance = 0;
-      this.prevY = profileAt(this.profile, 0).y;
-    } else {
-      this.finished = true;
-      this.distance = this.total;
-      this.stop();
-      this.onEnd(this.summary());
+  // ---- ghosts ----
+  // The reader's choice, main one first. Two kinds come from this very ride.
+  _activeGhosts() {
+    if (this.mode === 'preview') return [];
+    if (this.mode === 'replay') return this.ghosts;
+    return this.ghostKinds.map((k) => {
+      if (k !== 'prevLap' && k !== 'today') return this.ghosts.find((g) => g.want === k || g.kind === k) || null;
+      const mine = this.laps.filter((l) => l.ok && l.r === this.lap.r);
+      const lap = k === 'prevLap' ? mine[mine.length - 1] : bestLap(mine, this.lap.r);
+      if (!lap) return null;
+      if (!lapCache.has(lap)) lapCache.set(lap, lapSamples(this.samples, lap));
+      return { kind: k, r: lap.r, time: lap.t1 - lap.t0, samples: lapCache.get(lap) };
+    }).filter(Boolean);
+  }
+  _mainGhost() { return this.lap.ok ? this._activeGhosts().find((g) => (g.r ?? this.startReverse) === this.lap.r) || null : null; }
+
+  _updateGhosts() {
+    const replay = this.mode === 'replay', lap = replay ? this.replayLap : this.lap;
+    this.ghostMarks = [];
+    if (!lap?.ok) return;
+    const clock = (replay ? this.replayTime : this.time) - lap.t0, d = this.distance - lap.d0;
+    for (const g of this._activeGhosts()) {
+      if ((g.r ?? this.startReverse) !== lap.r) continue; // recorded the other way round
+      const end = g.samples[g.samples.length - 1].d, t = timeAtDistance(g.samples, d);
+      const at = lapPos(this.type, this.total, distanceAtTime(g.samples, clock), lap.r !== this.startReverse);
+      this.ghostMarks.push({ kind: g.kind, time: g.time, pos: at.pos, delta: t == null || d > end + 1 ? null : clock - t }); // +ve: behind
     }
   }
 
   _finalizeRecording() {
     if (this.mode !== 'ride' || this._recorded || this.distance < 30) return;
     this._recorded = true;
-    this.samples.push({ t: this.time, d: this.distance, p: Math.round(this.curPower), s: this.speed, hr: this.curHR, c: this.curCadence });
+    this._sample();
     const activity = createActivity({
       route: this.route, reverse: this.startReverse,
-      samples: this.samples, summary: this.summary(), total: this.routeTotal,
+      samples: this.samples, summary: this.summary(), total: this.total, laps: this.laps, marks: this.marks, lapLen: this.lapLen,
       source: this.sensors.powerSource || null, workoutName: this.workout?.name || null
     });
     this.onRecord(activity);
   }
 
   _telemetry() {
-    const st = profileAt(this.profile, this.distance);
-    const remaining = Math.max(0, this.total - this.distance);
+    const st = profileAt(this.profile, this.pos);
+    const remaining = this.mode === 'ride' ? Math.max(0, (this.targetLaps ? (this.targetLaps - this.doneLaps()) * this.lapLen : this.lapLen) - this.lapDistance())
+      : this.mode === 'replay' ? Math.max(0, this.replayActivity.distanceM - this.distance) : this.total - this.pos;
+    const lapNow = this.mode === 'replay' ? this.replayLap : this.lap;
+    const lapsDone = this.mode === 'replay' ? lapsOf(this.replayActivity).filter((l) => l.ok && l.t1 <= this.replayTime) : this.laps.filter((l) => l.ok);
+    const best = bestLap(lapsDone, lapNow ? lapNow.r : this.startReverse), last = lapsDone[lapsDone.length - 1];
     const weight = this.player.weightKg;
     const isReplay = this.mode === 'replay';
     const isPreview = this.mode === 'preview';
@@ -443,7 +635,7 @@ export class Session {
       distanceRemaining: remaining,
       time: this.time,
       timeRemaining: usableSpeed > 0.3 ? remaining / usableSpeed : null,
-      gradient: st.gradient,
+      gradient: st.gradient * this.dir,
       altitude: st.y,
       ascent: this.ascent,
       descent: this.descent,
@@ -451,15 +643,20 @@ export class Session {
       surface: surfaceLabel(st.surfaceId),
       temperature: this.temperatureC,
       progressText: `${(this.progressFraction() * 100).toFixed(1)}%`,
-      nextTurn: nextTurn(this.profile, this.distance),
+      nextTurn: this._bendText(),
+      lap: isPreview ? null : this.targetLaps ? t('{n} of {total}', { n: Math.min(this.targetLaps, lapsDone.length + 1), total: this.targetLaps }) : String(lapsDone.length + 1),
+      lapTime: isPreview || !lapNow ? null : (isReplay ? this.replayTime : this.time) - lapNow.t0,
+      lapDistance: isPreview || !lapNow ? null : this.distance - lapNow.d0,
+      lastLap: last ? last.t1 - last.t0 : null,
+      bestLap: best ? best.t1 - best.t0 : null,
+      hold: this.hold, turning: this.turning,
       // workout / zones
       targetPower: this.targetW,
       workoutStep: si ? t('{n}/{total} · {time} left', { n: si.idx + 1, total: this.workout.steps.length, time: formatTime(si.remaining) }) : (this.workoutDone ? t('Complete') : null),
       zone: isPreview ? null : `Z${this.zone} ${t(ZONES[this.zone - 1].name)}`,
       zoneNum: isPreview ? null : this.zone,
       // extras consumed by the ride screen, not the HUD tiles
-      ghostActive: !!this.ghost && !isPreview,
-      ghostDelta: this.ghostDelta,
+      ghosts: this.ghostMarks,
       stepInfo: si,
       workoutTime: this.workoutTime,
       workoutDone: this.workoutDone,
@@ -472,11 +669,19 @@ export class Session {
     };
   }
 
+  // Only for a bend sharper than the road you are on; nothing on a steady curve.
+  _bendText() {
+    const b = nextBend(this.profile, this.pos, this.dir, this.type === 'loop');
+    if (!b) return null;
+    const dist = Math.round(b.dist / 10) * 10;
+    return b.right ? t('Bear right in {dist} m', { dist }) : t('Bear left in {dist} m', { dist });
+  }
+
   _render(dt) {
     const telem = this._telemetry();
     this.hud.render(telem, this.settings);
-    this.world.update(dt, this.distance, { speed: this.curSpeed || 0, cadence: this.curCadence || 0 });
-    this.minimap.render(this.distance, this.ghostDistance);
+    this.world.update(dt, this.pos, { speed: this.paused ? 0 : this.curSpeed || 0, cadence: this.paused ? 0 : this.curCadence, power: this.curPower, yaw: this.yaw });
+    this.minimap.render(this.pos, this.ghostMarks, this.dir < 0);
     this.onFrame(telem, dt);
   }
 
@@ -493,27 +698,15 @@ export class Session {
       avgPower: isReplay ? this.replayActivity.avgPower : (this.time > 1 ? this.sumPowerTime / this.time : 0),
       avgSpeed: isReplay ? this.replayActivity.avgSpeed : (this.time > 1 ? this.distance / this.time : 0),
       energy: isReplay ? this.replayActivity.energyJ : this.energyJ,
-      ascent: this.ascent,
+      ascent: isReplay ? this.replayActivity.ascentM : this.ascent,
+      laps: isReplay ? lapsOf(this.replayActivity) : this.laps,
+      marks: isReplay ? this.replayActivity.marks || [] : this.marks,
       zoneTime: this.zoneTime,
       ftp: this.ftp,
       workoutName: this.workout?.name || null,
       ftpEstimate: this.workout ? estimateFtp(this.workout, shifted) : null
     };
   }
-}
-
-function nextTurn(profile, distance) {
-  const pts = profile.points;
-  let lo = 0, hi = pts.length - 1;
-  while (lo < hi) { const m = (lo + hi) >> 1; if (pts[m].s < distance) lo = m + 1; else hi = m; }
-  const h0 = pts[lo].heading;
-  for (let j = lo + 1; j < pts.length; j++) {
-    const dist = pts[j].s - distance;
-    if (dist > 600) break;
-    const dh = pts[j].heading - h0;
-    if (Math.abs(dh) > 0.14) return dh > 0 ? t('Bear right in {dist} m', { dist: Math.round(dist) }) : t('Bear left in {dist} m', { dist: Math.round(dist) });
-  }
-  return t('Continue straight');
 }
 
 export { totalDistance };
