@@ -44,6 +44,8 @@ jobs:
 
       - name: Cloud sync merge
         run: node scripts/synctest.mjs
+      - name: Ground under every course
+        run: node scripts/terraintest.mjs
 
       - name: Surface textures & road groups
         run: node scripts/texturetest.mjs

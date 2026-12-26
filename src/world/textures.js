@@ -218,3 +218,12 @@ export function surfaceTexture(surfaceId) {
 export function groundTexture() {
   return build('ground', (c) => PATTERNS.ground(c));
 }
+
+// Black with a glowing edge: the neon grid, used as light rather than colour.
+export function gridTexture() {
+  return build('grid', (c) => {
+    c.fillStyle = '#000'; c.fillRect(0, 0, SIZE, SIZE);
+    c.fillStyle = '#12c4a8'; c.fillRect(0, 0, SIZE, 5);
+    c.fillStyle = '#d0288f'; c.fillRect(0, 0, 5, SIZE);
+  });
+}

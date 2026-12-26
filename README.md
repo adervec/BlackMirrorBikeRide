@@ -115,7 +115,8 @@ node scripts/brieftest.mjs   # cowork brief digest (totals, trend, PBs, gaps, an
 node scripts/erasetest.mjs   # "Erase all data" removes only this app's keys (the origin is shared)
 node scripts/i18ntest.mjs    # all 16 languages cover every English string, placeholders intact
 node scripts/gpxtest.mjs     # GPX parsing / downsampling / gradient clamping / landmarks
-node scripts/synctest.mjs    # cloud-sync merge (union semantics) + OAuth origin gate
+node scripts/synctest.mjs    # two pretend devices sharing a cloud; moving old rides
+node scripts/terraintest.mjs # the ground under every built-in course
 node scripts/texturetest.mjs # procedural surface textures + per-surface road draw groups
 node scripts/pwatest.mjs     # manifest / icons / service worker installability contract
 node scripts/biometest.mjs   # biome data + every artifact type has a working builder

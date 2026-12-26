@@ -16,7 +16,7 @@ export const SKYBOXES = {
   'golden-hour': {
     label: 'Golden Hour',
     top: 0x2a3a66, bottom: 0xffb56b,
-    sun: 0xffd9a0, sunIntensity: 1.0, ambient: 0x6a5a4a, ambientIntensity: 0.5,
+    sun: 0xffd9a0, sunIntensity: 1.9, ambient: 0x8a7a6a, ambientIntensity: 1.0,
     sunPos: [-0.7, 0.25, 0.4]
   },
   'overcast': {
@@ -46,7 +46,7 @@ export const SKYBOXES = {
   'night-ride': {
     label: 'Night Ride',
     top: 0x030409, bottom: 0x0b1020,
-    sun: 0x3a4a7a, sunIntensity: 0.15, ambient: 0x101828, ambientIntensity: 0.25,
+    sun: 0x6a80c0, sunIntensity: 0.4, ambient: 0x5a6c98, ambientIntensity: 0.25,
     sunPos: [0.3, 0.7, -0.5], special: 'stars', lamp: true
   },
   'starfield': {

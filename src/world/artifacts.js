@@ -14,7 +14,9 @@ const _box = new THREE.Box3();      // reused while measuring props for placemen
 // cost ~1s of scene build on a long route.
 const _heightByType = new Map();
 
-const M = (c, opts = {}) => new THREE.MeshLambertMaterial({ color: c, flatShading: true, ...opts });
+// Lit like the road and ground, sky included (the old Lambert material ignored
+// the sky's light, which left scenery nearly black).
+const M = (c, opts = {}) => new THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: 0.95, metalness: 0, ...opts });
 
 // --- builders: each returns an Object3D whose base sits at y = 0 ---
 const builders = {
@@ -47,7 +49,7 @@ const builders = {
     return g;
   },
   tumbleweed() {
-    const m = new THREE.Mesh(icosa(0.45, 1), new THREE.MeshLambertMaterial({ color: 0x9c7a3a, wireframe: true }));
+    const m = new THREE.Mesh(icosa(0.45, 1), M(0x9c7a3a, { wireframe: true }));
     m.position.y = 0.45; return m;
   },
   roadsign() {
@@ -211,7 +213,7 @@ const builders = {
   },
   icespike() {
     const g = new THREE.Group();
-    const ice = new THREE.MeshLambertMaterial({ color: 0xbfe4f0, flatShading: true, transparent: true, opacity: 0.85 });
+    const ice = M(0xbfe4f0, { transparent: true, opacity: 0.85 });
     for (let i = 0; i < 3; i++) {
       const h = 1.2 + Math.random() * 1.8;
       const s = new THREE.Mesh(cone(0.22, h, 5), ice);
@@ -306,7 +308,7 @@ const builders = {
     const g = new THREE.Group();
     const vent = new THREE.Mesh(cylinder(0.5, 0.75, 0.6, 7), M(0x3a302e));
     vent.position.y = 0.3; g.add(vent);
-    const steam = new THREE.MeshLambertMaterial({ color: 0xdcd6d0, flatShading: true, transparent: true, opacity: 0.4 });
+    const steam = M(0xdcd6d0, { transparent: true, opacity: 0.4 });
     for (let i = 0; i < 3; i++) {
       const p = new THREE.Mesh(sphere(0.42 + i * 0.16, 6, 5), steam);
       p.position.set((Math.random() - 0.5) * 0.5, 0.9 + i * 0.8, (Math.random() - 0.5) * 0.5);
@@ -437,7 +439,7 @@ const builders = {
     const canopy = new THREE.Mesh(sphere(1.7, 7, 5), M(0x4a6b40));
     canopy.scale.y = 0.55; canopy.position.y = h + 0.5; g.add(canopy);
     // hanging moss
-    const moss = new THREE.MeshLambertMaterial({ color: 0x8a9c70, flatShading: true, transparent: true, opacity: 0.8 });
+    const moss = M(0x8a9c70, { transparent: true, opacity: 0.8 });
     for (let i = 0; i < 3; i++) {
       const a = Math.random() * Math.PI * 2;
       const m = new THREE.Mesh(cone(0.18, 1.4, 4), moss);
@@ -602,7 +604,7 @@ const builders = {
     trunk.position.y = 0.75; g.add(trunk);
     const canopy = new THREE.Mesh(sphere(1.3, 8, 6), M(0x4f8a3a));
     canopy.scale.y = 0.8; canopy.position.y = 2.2; g.add(canopy);
-    const fruit = new THREE.MeshLambertMaterial({ color: 0xd0483a, flatShading: true });
+    const fruit = M(0xd0483a);
     for (let i = 0; i < 5; i++) {
       const f = new THREE.Mesh(sphere(0.12, 5, 4), fruit);
       const a = Math.random() * Math.PI * 2;
@@ -742,7 +744,7 @@ const builders = {
   // ---- cold ----
   serac() {
     const g = new THREE.Group();
-    const ice = new THREE.MeshLambertMaterial({ color: 0xcfe8f4, flatShading: true, transparent: true, opacity: 0.9 });
+    const ice = M(0xcfe8f4, { transparent: true, opacity: 0.9 });
     const n = 2 + Math.floor(Math.random() * 3);
     for (let i = 0; i < n; i++) {
       const h = 2.5 + Math.random() * 4;
@@ -1046,7 +1048,7 @@ const builders = {
   paddyterrace() {
     const g = new THREE.Group();
     const bund = M(0x6a5a3a);
-    const water = new THREE.MeshLambertMaterial({ color: 0x8aa8b4, flatShading: true, transparent: true, opacity: 0.75 });
+    const water = M(0x8aa8b4, { transparent: true, opacity: 0.75 });
     for (let i = 0; i < 3; i++) {
       const w = 7 - i * 1.2;
       const pad = new THREE.Mesh(new THREE.BoxGeometry(w, 0.1, 3.4), water);
@@ -1114,9 +1116,9 @@ const builders = {
     const rim = new THREE.Mesh(torus(r, 0.28, 6, 12), M(0xc4a878));
     rim.rotation.x = Math.PI / 2; rim.position.y = 0.14; g.add(rim);
     const pool = new THREE.Mesh(circle(r, 14),
-      new THREE.MeshLambertMaterial({ color: 0x4ac4d0, flatShading: true, transparent: true, opacity: 0.85 }));
+      M(0x4ac4d0, { transparent: true, opacity: 0.85 }));
     pool.rotation.x = -Math.PI / 2; pool.position.y = 0.16; g.add(pool);
-    const steam = new THREE.MeshLambertMaterial({ color: 0xe4e8ea, flatShading: true, transparent: true, opacity: 0.3 });
+    const steam = M(0xe4e8ea, { transparent: true, opacity: 0.3 });
     for (let i = 0; i < 3; i++) {
       const p = new THREE.Mesh(sphere(0.5 + i * 0.2, 6, 5), steam);
       p.position.set((Math.random() - 0.5) * 0.8, 0.9 + i * 0.8, (Math.random() - 0.5) * 0.8);
@@ -1151,7 +1153,7 @@ const builders = {
   waterfall() {
     const g = new THREE.Group();
     const h = 14 + Math.random() * 14;
-    const water = new THREE.MeshLambertMaterial({ color: 0xdcecf4, flatShading: true, transparent: true, opacity: 0.72 });
+    const water = M(0xdcecf4, { transparent: true, opacity: 0.72 });
     const fall = new THREE.Mesh(new THREE.BoxGeometry(1.6, h, 0.35), water);
     fall.position.y = h / 2; g.add(fall);
     const pool = new THREE.Mesh(circle(2.2, 12), water);
@@ -1281,7 +1283,7 @@ const builders = {
   },
   papercrane() {
     const g = new THREE.Group();
-    const paper = new THREE.MeshLambertMaterial({ color: 0xf4f0e8, flatShading: true, side: THREE.DoubleSide });
+    const paper = M(0xf4f0e8, { side: THREE.DoubleSide });
     const body = new THREE.Mesh(cone(0.4, 0.9, 4), paper);
     body.rotation.z = Math.PI / 2; body.position.y = 0.5; g.add(body);
     for (const s of [1, -1]) {
@@ -1296,7 +1298,7 @@ const builders = {
   },
   paperfold() {
     const g = new THREE.Group();
-    const paper = new THREE.MeshLambertMaterial({ color: 0xeae4d8, flatShading: true, side: THREE.DoubleSide });
+    const paper = M(0xeae4d8, { side: THREE.DoubleSide });
     for (let i = 0; i < 3; i++) {
       const p = new THREE.Mesh(cone(0.45 + Math.random() * 0.3, 0.9, 4), paper);
       p.position.set((Math.random() - 0.5) * 1.2, 0.45, (Math.random() - 0.5) * 1.2);
@@ -1408,7 +1410,7 @@ const landmarkProps = {
   }
 };
 
-export function buildLandmarks(profile) {
+export function buildLandmarks(profile, ground = null) {
   const root = new THREE.Group();
   for (const lm of profile.landmarks || []) {
     const st = profileAt(profile, lm.at);
@@ -1430,7 +1432,9 @@ export function buildLandmarks(profile) {
     if (buildProp) {
       const prop = buildProp();
       const off = lm.kind === 'bridge' ? 0 : (lm.kind === 'peak' ? 60 : 25);
-      prop.position.set(st.x - latX * off, st.y, st.z - latZ * off);
+      const x = st.x - latX * off, z = st.z - latZ * off;
+      const y = off && lm.kind !== 'water' ? ground?.heightAt(x, z) ?? st.y : st.y; // a bridge sits on the road, water lies level
+      prop.position.set(x, y, z);
       prop.rotation.y = faceRider;
       prop.traverse((o) => { if (o.isMesh && lm.kind !== 'water') o.castShadow = true; });
       root.add(prop);
@@ -1439,7 +1443,7 @@ export function buildLandmarks(profile) {
   return root;
 }
 
-export function buildArtifacts(profile) {
+export function buildArtifacts(profile, ground = null) {
   const root = new THREE.Group();
   const total = profile.totalLength;
   let count = 0;
@@ -1484,11 +1488,12 @@ export function buildArtifacts(profile) {
         const maxOffset = Math.min(85, 8 + height * 9);
         const offset = 7 + Math.pow(Math.random(), 1.5) * maxOffset;
 
-        obj.position.set(
-          st.x + lateralX * offset * side,
-          st.y,
-          st.z + lateralZ * offset * side
-        );
+        const x = st.x + lateralX * offset * side, z = st.z + lateralZ * offset * side;
+        if (ground && ground.roadDistance(x, z) < 6) continue; // the course comes past here again
+        // Stand on the lowest ground under it, so nothing hovers on a slope.
+        const r = Math.min(3, height / 3);
+        const y = ground ? Math.min(...[[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].map(([a, b]) => ground.heightAt(x + a, z + b) ?? st.y)) : st.y;
+        obj.position.set(x, y, z);
         obj.traverse((o) => { if (o.isMesh) o.castShadow = true; });
         root.add(obj);
         count++;

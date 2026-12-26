@@ -1,0 +1,122 @@
+// The ground: one height for every place on the map, meshed on a square grid.
+// (It used to be strips swept along the road, which folded over themselves on
+// bends and hung in the sky on climbs.) No three.js here, so it can be tested.
+//
+// Cells are 32 m, and 8 m close to a road. They come in 256 m tiles, so the
+// view draws only the tiles near you, and a tunnel or cave can later leave cells
+// out of a tile without touching the rest.
+const CELL = 32, SUB = 4, TILE = 8;    // metres, parts per side near a road, cells per tile side
+const REACH = 900;                     // how far the ground goes from the road; fog hides the edge
+const FINE = 40;                       // a cell with a corner this close to a road is split up
+const FLAT = 14;                       // the ground follows the road exactly this far out
+const UNDER = 0.25;                    // and lies this much below it, so it never pokes through
+const key = (i, j) => (i + 32768) * 65536 + (j + 32768);
+const smooth = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+// Rolling ground, -1 to 1.
+const roll = (x, z) => (Math.sin(x * 0.011 + z * 0.006) + Math.cos(z * 0.013 - x * 0.004) + 0.6 * Math.sin(x * 0.027 - z * 0.022)) / 2.6;
+
+// rollAt(point) scales the hills (0 keeps a biome flat)
+export function buildGround(points, rollAt = () => 1) {
+  const P = points, buckets = new Map();
+  P.forEach((p, i) => {
+    const k = key(Math.floor(p.x / CELL), Math.floor(p.z / CELL));
+    const b = buckets.get(k); if (b) b.push(i); else buckets.set(k, [i]);
+  });
+
+  // ---- coarse grid: spread outwards from the road, each corner knowing its nearest road point
+  const ids = new Map(), nx = [], nz = [], near = [], dist = [];
+  const reach = (i, j, p) => {
+    const d = Math.hypot(i * CELL - P[p].x, j * CELL - P[p].z), k = key(i, j), id = ids.get(k);
+    if (d > REACH) return -1;
+    if (id === undefined) { ids.set(k, nx.length); nx.push(i); nz.push(j); near.push(p); dist.push(d); return nx.length - 1; }
+    if (d < dist[id] - 0.01) { near[id] = p; dist[id] = d; return id; }
+    return -1;
+  };
+  let edge = [];
+  P.forEach((p, n) => {
+    const i = Math.floor(p.x / CELL), j = Math.floor(p.z / CELL);
+    for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { const id = reach(i + a, j + b, n); if (id >= 0) edge.push(id); }
+  });
+  while (edge.length) {
+    const next = [];
+    for (const id of edge) for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) if (a || b) { const r = reach(nx[id] + a, nz[id] + b, near[id]); if (r >= 0) next.push(r); }
+    edge = next;
+  }
+  // Away from the road, average the heights so two roads at different levels are joined by a slope.
+  const N = nx.length, around = new Int32Array(N * 4);
+  let base = Float64Array.from(near, (p) => P[p].y);
+  for (let id = 0; id < N; id++) [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([a, b], n) => { around[id * 4 + n] = ids.get(key(nx[id] + a, nz[id] + b)) ?? id; });
+  for (let pass = 0; pass < 24; pass++) {
+    const out = base.slice();
+    for (let id = 0; id < N; id++) if (dist[id] > FINE) out[id] = (base[around[id * 4]] + base[around[id * 4 + 1]] + base[around[id * 4 + 2]] + base[around[id * 4 + 3]]) / 4;
+    base = out;
+  }
+
+  // ---- the exact ground near a road
+  // Returns { d: metres to the nearest road, y } or null further than 64 m away.
+  function road(x, z) {
+    const ci = Math.floor(x / CELL), cj = Math.floor(z / CELL);
+    let d2 = 4096, sum = 0, weight = 0, flat = Infinity, closest = -1;
+    for (let i = ci - 2; i <= ci + 2; i++) for (let j = cj - 2; j <= cj + 2; j++) {
+      const list = buckets.get(key(i, j)); if (!list) continue;
+      for (const n of list) {
+        const p = P[n], dx = x - p.x, dz = z - p.z, q = dx * dx + dz * dz;
+        if (q > 4096) continue;
+        const w = 1 / (q * q + 1); sum += w * p.y; weight += w;
+        if (q < d2) { d2 = q; closest = n; }
+        if (q < FLAT * FLAT) { // level with the road where the road passes; the lowest road wins
+          const along = dx * Math.cos(p.heading) + dz * Math.sin(p.heading);
+          if (Math.abs(along) < 3) flat = Math.min(flat, p.y + p.gradient * along);
+        }
+      }
+    }
+    return closest < 0 ? null : { d: Math.sqrt(d2), y: sum / weight, flat, n: closest };
+  }
+
+  const corner = (i, j) => ids.get(key(i, j));
+  // The cell is given when a point lies on its far edge; both neighbours agree there.
+  function heightAt(x, z, i = Math.floor(x / CELL), j = Math.floor(z / CELL)) {
+    const u = x / CELL - i, v = z / CELL - j;
+    const c = [corner(i, j), corner(i + 1, j), corner(i, j + 1), corner(i + 1, j + 1)];
+    if (c.includes(undefined)) return null;
+    const mix = (a) => (a[c[0]] * (1 - u) + a[c[1]] * u) * (1 - v) + (a[c[2]] * (1 - u) + a[c[3]] * u) * v;
+    const r = Math.min(dist[c[0]], dist[c[1]], dist[c[2]], dist[c[3]]) < 90 ? road(x, z) : null;
+    if (r && r.flat < Infinity) return r.flat - UNDER;
+    const d = r ? r.d : mix(dist), far = mix(base);
+    const y = r ? r.y + (far - r.y) * smooth(24, 60, d) : far;
+    return y - UNDER + roll(x, z) * Math.min(14, Math.max(0, d - 10) * 0.045) * rollAt(P[r ? r.n : near[c[(u > 0.5 ? 1 : 0) + (v > 0.5 ? 2 : 0)]]]);
+  }
+
+  // ---- mesh
+  const tiles = new Map();
+  for (let id = 0; id < N; id++) {
+    const i = nx[id], j = nz[id], c = [id, corner(i + 1, j), corner(i, j + 1), corner(i + 1, j + 1)];
+    if (c.includes(undefined)) continue;
+    const k = key(Math.floor(i / TILE), Math.floor(j / TILE));
+    let t = tiles.get(k); if (!t) tiles.set(k, (t = { positions: [], points: [], index: [] }));
+    addCell(t, i, j, isFine(i, j) ? SUB : 1);
+  }
+  function isFine(i, j) {
+    for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { const c = corner(i + a, j + b); if (c !== undefined && dist[c] < FINE) return true; }
+    return false;
+  }
+  function addCell(t, i, j, n) {
+    const first = t.positions.length / 3, x0 = i * CELL, z0 = j * CELL, H = [];
+    for (let b = 0; b <= n; b++) for (let a = 0; a <= n; a++) H.push(heightAt(x0 + (a / n) * CELL, z0 + (b / n) * CELL, i, j));
+    if (n > 1) { // beside an unsplit cell, stay on its straight edge or a crack shows
+      const at = (a, b) => b * (n + 1) + a;
+      const straighten = (f) => { for (let s = 1; s < n; s++) H[f(s)] = H[f(0)] + (H[f(n)] - H[f(0)]) * (s / n); };
+      if (!isFine(i, j - 1)) straighten((s) => at(s, 0));
+      if (!isFine(i, j + 1)) straighten((s) => at(s, n));
+      if (!isFine(i - 1, j)) straighten((s) => at(0, s));
+      if (!isFine(i + 1, j)) straighten((s) => at(n, s));
+    }
+    const nearest = near[corner(i, j)];
+    for (let b = 0; b <= n; b++) for (let a = 0; a <= n; a++) { t.positions.push(x0 + (a / n) * CELL, H[b * (n + 1) + a], z0 + (b / n) * CELL); t.points.push(nearest); }
+    for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) {
+      const q = first + b * (n + 1) + a;
+      t.index.push(q, q + n + 1, q + 1, q + 1, q + n + 1, q + n + 2);
+    }
+  }
+  return { tiles: [...tiles.values()], heightAt, roadDistance: (x, z) => road(x, z)?.d ?? 64, roll };
+}
