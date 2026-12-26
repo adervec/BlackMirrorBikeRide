@@ -169,18 +169,6 @@ const PATTERNS = {
       ctx.stroke();
     }
   },
-  // Open ground beside the road: soft mottling, no strong structure, so it
-  // reads at a distance without tiling obviously.
-  ground(ctx) {
-    base(ctx, '#f4f4f0');
-    for (let i = 0; i < 220; i++) {
-      const x = Math.random() * SIZE, y = Math.random() * SIZE;
-      const dark = Math.random() < 0.6;
-      ctx.fillStyle = dark ? `rgba(0,0,0,${Math.random() * 0.09})` : `rgba(255,255,255,${Math.random() * 0.12})`;
-      blob(ctx, x, y, 8 + Math.random() * 22);
-    }
-    speckle(ctx, { n: 1400, r: 1.5, dark: 0.14, light: 0.12 });
-  },
 };
 
 // Which pattern each surface id draws with. Unlisted ids fall back to asphalt.
@@ -213,10 +201,6 @@ export function surfaceTexture(surfaceId) {
   // instead of drawing an identical copy under its own key.
   const id = DRAW[surfaceId] ? surfaceId : DEFAULT_SURFACE;
   return build(`surface:${id}`, DRAW[id]);
-}
-
-export function groundTexture() {
-  return build('ground', (c) => PATTERNS.ground(c));
 }
 
 // Black with a glowing edge: the neon grid, used as light rather than colour.

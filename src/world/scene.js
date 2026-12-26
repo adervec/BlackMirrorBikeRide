@@ -1,7 +1,7 @@
-// The 3D world. Builds a road ribbon + rolling terrain from the route profile,
-// a gradient sky dome with biome fog, scatters artifacts, places the rider
-// avatar, and drives the camera rig. Chunky but lit — OG-Xbox tier: shadows,
-// PBR-ish materials, tone-mapped, full-res.
+// The 3D world. Builds a road ribbon + rolling terrain from the route profile, a
+// painted sky, water where there is a coast, and the scenery around the rider;
+// places the rider and drives the camera. Every surface is a PaintMaterial and
+// every frame goes through Picture, which paints and inks it (paint.js).
 
 import * as THREE from 'three';
 import { profileAt } from '../routes/virtualRoute.js';
@@ -13,31 +13,34 @@ import { buildArtifacts, buildLandmarks } from './artifacts.js';
 import { CameraRig } from './cameras.js';
 import { getState } from '../state.js';
 import { resolveQuality } from './quality.js';
-import { gradientEnvironment, applyAnisotropy, maxAnisotropyFor, makeBloomComposer } from './gfx.js';
-import { surfaceTexture, groundTexture, gridTexture } from './textures.js';
+import { applyAnisotropy, maxAnisotropyFor } from './gfx.js';
+import { PaintMaterial, Picture, canvasTexture, paintFar, paintNear, paintTime } from './paint.js';
+import { brightness, buildSky } from './sky.js';
+import { surfaceTexture, gridTexture } from './textures.js';
 import { buildGround } from './terrain.js';
 
 const ROAD_HALF = 2.6;        // metres each side of centreline
 const TEX_M = 2.4;            // metres per road-texture tile
-const TERRAIN_TEX_M = 9;      // metres per ground-texture tile
+const GRID_M = 9;             // metres per square of the neon grid
 const SEE = 1600;             // ground further off than this is lost in the haze
+const PAINTED_ROAD = new THREE.Color(0x9d9298);
+const PAVED = new Set(['smooth-asphalt', 'asphalt', 'chipseal', 'concrete']);
 
 export class WorldScene {
   constructor(container) {
     this.container = container;
     this.q = resolveQuality(getState().settings.graphicsQuality);
-    this.renderer = new THREE.WebGLRenderer({ antialias: this.q.antialias !== false, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.q.pixelRatioCap));
     this.renderer.setSize(container.clientWidth, container.clientHeight, false);
     this.renderer.shadowMap.enabled = this.q.shadows !== false;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
     container.appendChild(this.renderer.domElement);
-    this.composer = null;   // bloom post-processing chain (when quality enables it)
-    this.envTex = null;     // PMREM environment map (image-based lighting)
+    this.picture = null;
+    this.still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    this._pace = { at: 0, sum: 0, n: 0 };
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(70, container.clientWidth / container.clientHeight, 0.1, 6000);
@@ -61,26 +64,23 @@ export class WorldScene {
     this._dynamic = [];
 
     const sky = view.skyboxDef || SKYBOXES[route.skybox] || SKYBOXES[DEFAULT_SKYBOX];
-    this.renderer.toneMappingExposure = sky.lamp ? 0.9 : 1.05;
-    const horizon = this._horizon(profile, sky);
-    this._buildSky(sky, horizon);
-    // Image-based lighting from the sky gradient: PBR materials pick up realistic
-    // ambient + reflections (especially metallic / clearcoat bike paint).
-    if (this.q.env) {
-      this.envTex = gradientEnvironment(this.renderer, this._skyLight(sky), sky.bottom);
-      this.scene.environment = this.envTex;
-      this.scene.environmentIntensity = 0.75;
-    }
+    const biome = this._mainBiome(profile);
+    this.sky = buildSky(sky, { far: biome.far || 'hills', land: biome.ground, detail: this.q.sky });
+    this.scene.add(this.sky.group);
+    this.renderer.setClearColor(this.sky.low);
     this._buildLights(sky);
-    this.scene.fog = new THREE.FogExp2(horizon, this._biomeFogDensity(profile));
+    this.scene.fog = new THREE.FogExp2(this.sky.low, this._biomeFogDensity(profile));
+    paintFar.value = this.q.reach; paintNear.value = this.q.cover;
 
     this._buildTerrain(profile);
     this._buildRoad(profile);
 
-    this.scene.add(buildArtifacts(profile, this.ground));
+    this.props = buildArtifacts(this.scene, profile, this.ground, this.q);
+    this.scene.add(startBanner(profile, route.name));
     if (profile.landmarks?.length) this.scene.add(buildLandmarks(profile, this.ground));
 
-    this.avatar = buildAvatar({ rider: view.rider, bike: view.bike, player: view.player, decals: view.decals || [] });
+    this.sketch = { value: 0 };
+    this.avatar = buildAvatar({ rider: view.rider, bike: view.bike, player: view.player, decals: view.decals || [], sketch: this.sketch });
     this.scene.add(this.avatar.group);
 
     this._buildSkySpecials(sky);
@@ -91,86 +91,51 @@ export class WorldScene {
     // Sharpen every texture in the freshly-built scene.
     applyAnisotropy(this.scene, maxAnisotropyFor(this.renderer, this.q));
 
-    // Bloom post-processing. The scene is recreated each build(), so the composer
-    // (which holds a RenderPass bound to scene+camera) is rebuilt alongside it.
-    if (this.q.bloom) {
-      this.composer = makeBloomComposer(
-        this.renderer, this.scene, this.camera, this.q,
-        this.container.clientWidth, this.container.clientHeight
-      );
-    }
+    const night = brightness(sky.bottom) < 0.12, cool = night || sky.weather;
+    this.picture = new Picture(this.renderer, this.q, { ink: night ? 0x050a18 : 0x1c2b45, warm: cool ? [0.99, 1, 1.01] : [1.03, 1, 0.95] });
+    this.picture.setSize();
   }
 
-  // Fog and the lowest band of sky are one colour, or a stripe shows between
-  // them. It is the sky's own, tinted by the biome's haze but never brighter.
-  _horizon(profile, sky) {
-    const c = new THREE.Color(sky.bottom), haze = new THREE.Color((BIOMES[profile.points[0]?.biomeId] || BIOMES.mojave).fog);
-    const light = (k) => k.r * 0.21 + k.g * 0.72 + k.b * 0.07;
-    return c.lerp(haze.multiplyScalar(Math.min(1, light(c) / (light(haze) || 1))), 0.4);
+  // The biome with the most road sets the horizon.
+  _mainBiome(profile) {
+    const metres = new Map();
+    for (const seg of profile.segments) metres.set(seg.biome, (metres.get(seg.biome) || 0) + (seg.length || 0));
+    return BIOMES[[...metres].sort((a, b) => b[1] - a[1])[0]?.[0]] || BIOMES.mojave;
   }
   _biomeFogDensity(profile) {
     const b = BIOMES[profile.points[0]?.biomeId] || BIOMES.mojave;
-    return b.fogDensity;
+    return b.fogDensity * 0.95;
   }
 
-  _buildSky(sky, horizon) {
-    const geo = new THREE.SphereGeometry(4000, 24, 32);
-    const mat = new THREE.ShaderMaterial({
-      side: THREE.BackSide,
-      depthWrite: false,
-      fog: false,
-      uniforms: {
-        top: { value: new THREE.Color(sky.top) },
-        bottom: { value: new THREE.Color(sky.bottom) },
-        horizon: { value: horizon }
-      },
-      vertexShader: `varying vec3 vPos; void main(){ vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-      // The last two lines give the sky the same tone and colour handling as everything else.
-      fragmentShader: `varying vec3 vPos; uniform vec3 top; uniform vec3 bottom; uniform vec3 horizon;
-        void main(){ float h = normalize(vPos).y;
-          vec3 c = mix(bottom, top, smoothstep(0.0, 0.65, h));
-          gl_FragColor = vec4(mix(horizon, c, smoothstep(0.01, 0.16, h)), 1.0);
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
-        }`
-    });
-    this.sky = new THREE.Group(); // travels with the camera, so a long ride never leaves it
-    this.sky.add(new THREE.Mesh(geo, mat));
-    this.scene.add(this.sky);
-    this.renderer.setClearColor(horizon);
-  }
-
-  // The light a sky gives is much paler than its deepest blue; using that blue
-  // straight turned grey roads blue.
-  _skyLight(sky) { return new THREE.Color(sky.top).lerp(new THREE.Color(sky.bottom), 0.65); }
-
-  // Sky presets give intensities around 1. three.js divides light by PI, so they
-  // are multiplied up here; with no environment map (Low) the sky light does more.
+  // Sun in steps, and coloured shade: the sky's tint from above, a warm mauve
+  // from below, so nothing in shadow goes grey or black.
   _buildLights(sky) {
-    const hemi = new THREE.HemisphereLight(this._skyLight(sky), 0x6b5a3a, (sky.ambientIntensity ?? 0.6) * (this.q.env ? 1.2 : 3.2));
-    this.scene.add(hemi);
-    const sun = new THREE.DirectionalLight(sky.sun, (sky.sunIntensity ?? 1.0) * 3);
+    const light = brightness(sky.bottom), dim = Math.min(1, 0.6 + light * 1.2);
+    const above = new THREE.Color(sky.bottom); above.multiplyScalar(1 / Math.max(above.r, above.g, above.b, 0.01)).lerp(new THREE.Color(0xffffff), 0.35).multiplyScalar(dim);
+    this.scene.add(new THREE.HemisphereLight(above, new THREE.Color(0xa07c98).multiplyScalar(dim), 1.05 + (sky.ambientIntensity ?? 0.6) * 1.15));
+    const sun = new THREE.DirectionalLight(sky.sun, (sky.sunIntensity ?? 1.0) * 2.75);
     this._sunDir = new THREE.Vector3(...(sky.sunPos || [0.5, 0.8, 0.2])).normalize();
     sun.castShadow = true;
     sun.shadow.mapSize.set(this.q.shadowMapSize, this.q.shadowMapSize);
     // Tight ortho frustum that we keep centred on the rider each frame, so we
     // get crisp contact shadows without trying to shadow the whole route.
-    const d = 22;
+    const d = this.q.shadowReach;
     sun.shadow.camera.left = -d; sun.shadow.camera.right = d;
     sun.shadow.camera.top = d; sun.shadow.camera.bottom = -d;
-    sun.shadow.camera.near = 1; sun.shadow.camera.far = 120;
-    sun.shadow.bias = -0.0006;
+    sun.shadow.camera.near = 1; sun.shadow.camera.far = 320;
+    sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05;
     this.scene.add(sun);
     this.scene.add(sun.target);
     this.sun = sun;
-    this.scene.add(new THREE.AmbientLight(sky.ambient ?? 0x404040, 0.35));
   }
 
-  _moveSun(center) {
-    if (!this.sun) return;
-    const off = this._sunDir.clone().multiplyScalar(60);
-    this.sun.position.set(center.x + off.x, center.y + off.y, center.z + off.z);
-    this.sun.target.position.set(center.x, center.y, center.z);
+  // Shadows cover the road ahead rather than a circle round the rider. The light
+  // moves in whole shadow dots, or their edges would crawl.
+  _moveSun(st, heading) {
+    const d = this.q.shadowReach, dot = (d * 2) / this.q.shadowMapSize * 8, snap = (v) => Math.round(v / dot) * dot;
+    const x = snap(st.x + Math.cos(heading) * d * 0.6), z = snap(st.z + Math.sin(heading) * d * 0.6), y = snap(st.y);
+    this.sun.position.set(x, y, z).addScaledVector(this._sunDir, 160);
+    this.sun.target.position.set(x, y, z);
   }
 
   _buildRoad(profile) {
@@ -193,7 +158,7 @@ export class WorldScene {
       const v = p.s / TEX_M;
       uvs.set([0, v, uRight, v], i * 4);
       const surf = SURFACES[p.surfaceId] || SURFACES[DEFAULT_SURFACE];
-      tmp.set(surf.color);
+      tmp.set(surf.color); if (PAVED.has(p.surfaceId)) tmp.lerp(PAINTED_ROAD, 0.6); else if (p.surfaceId === 'cobbles') tmp.lerp(PAINTED_ROAD, 0.75);
       // subtle per-vertex dither for the rough look
       const d = 1 + (Math.random() - 0.5) * surf.rough * 0.4;
       colors.set([tmp.r * d, tmp.g * d, tmp.b * d, tmp.r * d, tmp.g * d, tmp.b * d], i * 6);
@@ -218,16 +183,9 @@ export class WorldScene {
     const materialFor = (surfaceId) => {
       if (matIndex.has(surfaceId)) return matIndex.get(surfaceId);
       const surf = SURFACES[surfaceId] || SURFACES[DEFAULT_SURFACE];
-      mats.push(new THREE.MeshStandardMaterial({
-        map: surfaceTexture(surfaceId),
-        vertexColors: true,
-        // Stay diffuse. The scene has an image-based-lighting environment map,
-        // so anything glossy mirrors the sky and turns the road blue — keep this
-        // near the original 0.95 and let the texture carry the detail instead.
-        roughness: 0.88 + surf.rough * 0.1,
-        metalness: 0.0,
-        flatShading: true,
-      }));
+      const mat = new PaintMaterial({ map: surfaceTexture(surfaceId), vertexColors: true, kind: 'road', size: 2.6, stretch: [1, 1], amount: 0.8 });
+      mat.opacity = PAVED.has(surfaceId) ? 1 : 0; // paint.js reads this as "paved"
+      mats.push(mat);
       matIndex.set(surfaceId, mats.length - 1);
       return mats.length - 1;
     };
@@ -252,14 +210,14 @@ export class WorldScene {
     const n = pts.length;
     const positions = [];
     const idx = [];
-    const W = 0.12;
+    const W = 0.055;
     let v = 0;
     for (let i = 0; i < n; i++) {
       const p = pts[i];
       const latX = -Math.sin(p.heading), latZ = Math.cos(p.heading);
       const y = p.y + 0.09;
       positions.push(p.x + latX * W, y, p.z + latZ * W, p.x - latX * W, y, p.z - latZ * W);
-      if (i < n - 1 && (i % 4 < 2)) { // dashes
+      if (i < n - 1 && (i % 4 < 2) && PAVED.has(p.surfaceId)) { // dashes
         const a = v, b = v + 1, c = v + 2, d = v + 3;
         idx.push(a, c, b, b, c, d);
       }
@@ -267,8 +225,8 @@ export class WorldScene {
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    geo.setIndex(idx);
-    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xf0d24a }));
+    geo.setIndex(idx); geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, new PaintMaterial({ color: 0xf3e0a8, size: 0.6 }));
     this.scene.add(mesh);
   }
 
@@ -282,42 +240,53 @@ export class WorldScene {
       if (!colours.has(b)) colours.set(b, [new THREE.Color(b.groundLow), new THREE.Color(b.ground)]);
       return colours.get(b);
     };
-    const mat = new THREE.MeshStandardMaterial({ map: groundTexture(), vertexColors: true, roughness: 1, metalness: 0, flatShading: true });
+    const mat = new PaintMaterial({ vertexColors: true, size: 5 });
     // Neon worlds: glowing lines painted on the ground, so they follow the hills.
     if (pts.some((p) => biomeOf(p).grid)) { mat.emissive.set(0xffffff); mat.emissiveMap = gridTexture(); }
-    const add = (positions, points, index) => {
+    const paving = new THREE.Color(0xcbb99c);
+    const add = (positions, points, index, paved = null) => {
       const n = points.length, uv = new Float32Array(n * 2), col = new Float32Array(n * 3), c = new THREE.Color();
       for (let i = 0; i < n; i++) {
         const x = positions[i * 3], z = positions[i * 3 + 2], [low, high] = pair(pts[points[i]]);
-        uv[i * 2] = x / TERRAIN_TEX_M; uv[i * 2 + 1] = z / TERRAIN_TEX_M;
-        c.lerpColors(low, high, 0.5 + this.ground.roll(x, z) * 0.5).toArray(col, i * 3);
+        uv[i * 2] = x / GRID_M; uv[i * 2 + 1] = z / GRID_M;
+        (paved?.(i) ? paving : c.lerpColors(low, high, 0.5 + this.ground.roll(x, z) * 0.5)).toArray(col, i * 3);
       }
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
       geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
       geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-      geo.setIndex(index);
-      const mesh = new THREE.Mesh(geo, mat); // flat shading works out its own normals
+      geo.setIndex(index); geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, mat);
       mesh.receiveShadow = true;
       this.scene.add(mesh);
       return mesh;
     };
-    this.ground = buildGround(pts, (p) => (biomeOf(p).grid ? 0 : 1));
+    const wet = pts.some((p) => biomeOf(p).water) ? (p) => !!biomeOf(p).water : null;
+    this.ground = buildGround(pts, (p) => (biomeOf(p).grid ? 0 : 1), wet);
     this.tiles = this.ground.tiles.map((t) => { const m = add(t.positions, t.points, t.index); m.geometry.computeBoundingSphere(); return m; });
+    joinNormals(this.tiles);
+    this.water = null;
+    if (this.ground.sea) {
+      const sheet = new THREE.CircleGeometry(3000, 48); sheet.rotateX(-Math.PI / 2);
+      this.water = new THREE.Mesh(sheet, new PaintMaterial({ color: 0x1f9e97, kind: 'water' }));
+      this.water.position.y = this.ground.sea.level; this.scene.add(this.water);
+    }
 
-    // The ground lies a little below the road; a shoulder slopes from one to the other.
-    const EDGE = [[ROAD_HALF, 0.05], [ROAD_HALF + 1.2, -0.12], [ROAD_HALF + 4, -2.5]];
+    // The ground lies a little below the road; a shoulder slopes from one to the
+    // other, or in towns a kerb and a pavement. Four corners across: [out, up].
+    const VERGE = [[ROAD_HALF, 0.05], [ROAD_HALF + 1.2, -0.12], [ROAD_HALF + 3.2, -0.34], [ROAD_HALF + 4.4, -1.1]];
+    const KERB = [[ROAD_HALF, 0.05], [ROAD_HALF + 0.12, 0.2], [ROAD_HALF + 3.1, 0.2], [ROAD_HALF + 5.4, -2.5]];
     for (const side of [1, -1]) {
       const pos = [], points = [], index = [];
       pts.forEach((p, i) => {
-        for (const [out, up] of EDGE) { pos.push(p.x - Math.sin(p.heading) * out * side, p.y + up, p.z + Math.cos(p.heading) * out * side); points.push(i); }
+        for (const [out, up] of biomeOf(p).kerb ? KERB : VERGE) { pos.push(p.x - Math.sin(p.heading) * out * side, p.y + up, p.z + Math.cos(p.heading) * out * side); points.push(i); }
         if (!i) return;
-        for (let k = 0; k < 2; k++) {
-          const a = i * 3 + k, b = a + 1, c = a - 3, d = b - 3; // c, d: the row behind
+        for (let k = 0; k < 3; k++) {
+          const a = i * 4 + k, b = a + 1, c = a - 4, d = b - 4; // c, d: the row behind
           if (side > 0) index.push(c, d, a, a, d, b); else index.push(c, a, d, d, a, b);
         }
       });
-      add(pos, points, index);
+      add(pos, points, index, (i) => i % 4 < 3 && biomeOf(pts[points[i]]).kerb);
     }
   }
 
@@ -332,15 +301,15 @@ export class WorldScene {
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      const m = new THREE.PointsMaterial({ color: 0xffffff, size: 14, sizeAttenuation: true, fog: false });
+      const m = new THREE.PointsMaterial({ color: 0xffffff, size: 14, sizeAttenuation: true, fog: false, depthWrite: false });
       const stars = new THREE.Points(g, m);
-      this.sky.add(stars);
+      this.sky.group.add(stars);
       this._dynamic.push((t) => { m.opacity = 0.7 + Math.sin(t * 2) * 0.3; m.transparent = true; });
     }
     if (sky.special === 'gridSun') {
       const sun = new THREE.Mesh(new THREE.CircleGeometry(600, 32), new THREE.MeshBasicMaterial({ color: 0xffd24a, fog: false }));
       sun.position.set(0, 500, -3000);
-      this.sky.add(sun);
+      this.sky.group.add(sun);
     }
     if (sky.special === 'eye') {
       const eye = new THREE.Group();
@@ -350,7 +319,7 @@ export class WorldScene {
       iris.position.z = 690; pupil.position.z = 700;
       eye.add(sclera, iris, pupil);
       eye.position.set(0, 1400, -3200);
-      this.sky.add(eye);
+      this.sky.group.add(eye);
       this._dynamic.push((t) => { const s = 1 + Math.sin(t * 0.7) * 0.04; eye.scale.set(s, 0.7 + Math.abs(Math.sin(t * 0.3)) * 0.3, s); });
     }
     if (sky.special === 'breathe') {
@@ -374,7 +343,7 @@ export class WorldScene {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     const m = new THREE.PointsMaterial({
-      color: rain ? 0xa9c4e0 : 0xffffff, size: rain ? 0.07 : 0.22, sizeAttenuation: true,
+      color: rain ? 0xa9c4e0 : 0xffffff, size: rain ? 0.07 : 0.16, sizeAttenuation: true, map: dot(),
       transparent: true, opacity: rain ? 0.55 : 0.9, depthWrite: false
     });
     const pts = new THREE.Points(g, m);
@@ -400,7 +369,7 @@ export class WorldScene {
   // A headlamp on the bars, pointing down the road (the avatar faces +X).
   _buildLamp(sky) {
     if (!sky.lamp) return;
-    const lamp = new THREE.SpotLight(0xfff2d0, 170, 90, 0.6, 0.8, 1.4);
+    const lamp = new THREE.SpotLight(0xfff2d0, 55, 90, 0.6, 0.8, 1.4);
     lamp.position.set(0.5, 0.85, 0);
     lamp.target.position.set(16, -0.4, 0);
     lamp.castShadow = false;
@@ -417,7 +386,10 @@ export class WorldScene {
   // yaw: how far round the rider has swung (PI = riding back along the line).
   update(dt, distance, telem = {}) {
     const st = profileAt(this.profile, distance), heading = st.heading + (telem.yaw || 0);
-    this._moveSun(st);
+    this._moveSun(st, heading);
+    if (!this.still) paintTime.value += dt;
+    this.sketch.value += ((telem.practice ? 1 : 0) - this.sketch.value) * Math.min(1, dt * 3);
+    this.props.update(st);
     if (this.avatar) {
       this.avatar.group.position.set(st.x, st.y, st.z);
       // Orient: yaw to heading, then pitch to gradient.
@@ -431,14 +403,25 @@ export class WorldScene {
     if (this.lamp && this.avatar) { this.lamp.position.copy(this.avatar.group.position); this.lamp.quaternion.copy(this.avatar.group.quaternion); }
     this.rig.update(this.camera, { pos: st, heading }, dt);
 
-    this.sky?.position.copy(this.camera.position);
+    this.sky.group.position.copy(this.camera.position); this.sky.update(paintTime.value);
+    if (this.water) { this.water.position.x = this.camera.position.x; this.water.position.z = this.camera.position.z; }
     for (const m of this.tiles || []) m.visible = m.geometry.boundingSphere.center.distanceTo(this.camera.position) < SEE + m.geometry.boundingSphere.radius;
 
     const t = this.clock.getElapsedTime();
     for (const fn of this._dynamic) fn(t);
 
-    if (this.composer) this.composer.render(dt);
-    else this.renderer.render(this.scene, this.camera);
+    this.picture.render(this.scene, this.camera);
+    this._keepPace();
+  }
+
+  // Too slow for this device? Draw a little less sharply, down to 60%.
+  _keepPace() {
+    const now = performance.now(), p = this._pace, ms = now - p.at; p.at = now;
+    if (ms > 250) { p.sum = p.n = 0; return; } // just opened, or the tab was away
+    p.sum += ms; if (++p.n < 90) return;
+    const slow = p.sum / p.n > 27, full = Math.min(window.devicePixelRatio || 1, this.q.pixelRatioCap), at = this.renderer.getPixelRatio(); p.sum = p.n = 0;
+    if (!slow || at <= full * 0.6) return;
+    this.renderer.setPixelRatio(Math.max(full * 0.6, at * 0.85)); this.resize();
   }
 
   resize() {
@@ -447,7 +430,7 @@ export class WorldScene {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
-    if (this.composer) this.composer.setSize(w, h);
+    this.picture?.setSize();
   }
 
   dispose(full = true) {
@@ -459,14 +442,36 @@ export class WorldScene {
           mats.forEach((m) => m.dispose?.());
         }
       });
-      this.scene.environment = null;
     }
-    if (this.envTex) { this.envTex.dispose?.(); this.envTex = null; }
-    if (this.composer) { this.composer.dispose?.(); this.composer = null; }
+    if (this.picture) { this.picture.dispose(); this.picture = null; }
     if (full) {
       window.removeEventListener('resize', this._onResize);
       this.renderer.dispose();
       if (this.renderer.domElement.parentNode) this.renderer.domElement.parentNode.removeChild(this.renderer.domElement);
     }
   }
+}
+
+const dot = () => canvasTexture(32, 32, (x) => { x.fillStyle = '#fff'; x.beginPath(); x.arc(16, 16, 15, 0, 7); x.fill(); });
+
+// Tiles meet edge to edge; corners in the same place must agree on which way is up.
+function joinNormals(meshes) {
+  const sum = new Map(), each = (f) => { for (const m of meshes) { const { position: p, normal: n } = m.geometry.attributes; for (let i = 0; i < p.count; i++) f(p.getX(i) + ',' + p.getZ(i), n, i); } };
+  each((k, n, i) => { const s = sum.get(k); if (s) { s[0] += n.getX(i); s[1] += n.getY(i); s[2] += n.getZ(i); } else sum.set(k, [n.getX(i), n.getY(i), n.getZ(i)]); });
+  each((k, n, i) => { const [x, y, z] = sum.get(k), l = Math.hypot(x, y, z) || 1; n.setXYZ(i, x / l, y / l, z / l); });
+}
+
+// An old race banner over the start, with the course's name on it.
+function startBanner(profile, name) {
+  const g = new THREE.Group(), p = profile.points[Math.min(3, profile.points.length - 1)], pole = new PaintMaterial({ color: 0x8a5a36, size: 0.4 });
+  for (const s of [-1, 1]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 6.6, 9), pole), k = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), new PaintMaterial({ color: 0xe0b040, shine: 0.4 })); m.position.set(s * 3.9, 3.1, 0); k.position.set(s * 3.9, 6.4, 0); m.castShadow = true; g.add(m, k); }
+  const map = canvasTexture(1024, 160, (x, w, h) => {
+    x.fillStyle = '#f3e2b8'; x.fillRect(0, 0, w, h); x.fillStyle = '#b8402b'; x.fillRect(0, 0, w, 14); x.fillRect(0, h - 14, w, 14);
+    for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) if ((i + j) % 2) for (const e of [0, w - 132]) { x.fillStyle = '#26304a'; x.fillRect(e + i * 22, 14 + j * 33, 22, 33); }
+    x.fillStyle = '#26304a'; x.font = 'bold 74px Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(name || '', w / 2, h / 2 + 4, w - 300);
+  });
+  const cloth = new THREE.PlaneGeometry(7.6, 1.12, 24, 1), c = cloth.attributes.position; for (let i = 0; i < c.count; i++) { const u = c.getX(i) / 3.6; c.setY(i, c.getY(i) - 0.22 * (1 - u * u)); c.setZ(i, 0.05 * Math.sin(u * 9)); }
+  cloth.computeVertexNormals(); const back = cloth.clone(); back.rotateY(Math.PI);
+  for (const [geo, z] of [[cloth, 0.01], [back, -0.01]]) { const m = new THREE.Mesh(geo, new PaintMaterial({ map, amount: 0.3, local: true })); m.position.set(0, 5.7, z); m.castShadow = true; g.add(m); }
+  g.position.set(p.x, p.y, p.z); g.rotation.y = -(p.heading + Math.PI / 2); return g;
 }

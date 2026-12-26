@@ -4,9 +4,9 @@
 
 // Labels stay English here; garageScreen translates them where rendered.
 // i18n-keys: Helmet | Hat | Jersey | Gilet / Vest | Gloves | Shorts | Socks | Shoes
-// i18n-keys: None | Road Helmet | Aero Helmet | TT Helmet | MTB / Trail | Retro Leather | Cycling Cap | Beanie | Cowboy Hat | Top Hat | Viking Helm
+// i18n-keys: None | Road Helmet | Aero Helmet | TT Helmet | MTB / Trail | Retro Leather | Cycling Cap | Beanie | Cowboy Hat | Top Hat | Straw Boater | Viking Helm
 // i18n-keys: Classic | Pro Team | Retro Wool | Rainbow Bands | Flannel | Hawaiian | Windproof | Hi-Viz | Puffer | Short-Finger | Full-Finger | Track Mitts
-// i18n-keys: Bib Shorts | Baggy MTB | Jorts | Long Tights | Ankle | Tall | Wool | Rainbow | Road Cleats | MTB Shoes | Sneakers | Boots | Sandals (+socks)
+// i18n-keys: Bib Shorts | Baggy MTB | Jorts | Knickerbockers | Long Tights | Ankle | Tall | Wool | Rainbow | Road Cleats | MTB Shoes | Sneakers | Boots | Sandals (+socks)
 export const CLOTHING = {
   helmet: {
     label: 'Helmet',
@@ -27,6 +27,7 @@ export const CLOTHING = {
       beanie:  { label: 'Beanie' },
       cowboy:  { label: 'Cowboy Hat' },
       tophat:  { label: 'Top Hat' },
+      boater:  { label: 'Straw Boater' },
       viking:  { label: 'Viking Helm' }
     }
   },
@@ -65,6 +66,7 @@ export const CLOTHING = {
       bib:   { label: 'Bib Shorts' },
       baggy: { label: 'Baggy MTB' },
       jorts: { label: 'Jorts' },
+      knickers: { label: 'Knickerbockers' },
       tights:{ label: 'Long Tights' }
     }
   },
@@ -90,25 +92,23 @@ export const CLOTHING = {
   }
 };
 
-export function defaultClothing() {
-  return {
-    helmet: { item: 'road', color: '#e8e8e8' },
-    hat:    { item: 'none', color: '#222222' },
-    jersey: { item: 'classic', color: '#1e6fd0', accent: '#ffffff', pattern: 'stripes' },
-    gilet:  { item: 'none', color: '#ffd24a' },
-    gloves: { item: 'short', color: '#111418' },
-    shorts: { item: 'bib', color: '#11141b' },
-    socks:  { item: 'tall', color: '#ffffff' },
-    shoes:  { item: 'road', color: '#dddddd' }
-  };
-}
+export function defaultClothing() { return applyOutfit('belle-epoque'); } // it belongs in the painted world
 
 // i18n-keys: Solid | Stripes | Colour Blocks | Polka Dots
 export const JERSEY_PATTERNS = { solid: 'Solid', stripes: 'Stripes', blocks: 'Colour Blocks', dots: 'Polka Dots' };
 
 // Pre-assembled outfits (cosmetic only).
-// i18n-keys: Classic Roadie | Pro Team | Wasteland | Sunday Casual
+// i18n-keys: Classic Roadie | Pro Team | Wasteland | Sunday Casual | 1890s Cyclist
 export const OUTFITS = {
+  'belle-epoque': {
+    label: '1890s Cyclist',
+    clothing: {
+      helmet: { item: 'none', color: '#e8e8e8' }, hat: { item: 'boater', color: '#f0d898' },
+      jersey: { item: 'retro', color: '#f4e6c4', accent: '#b8402b', pattern: 'stripes' },
+      gilet: { item: 'none', color: '#ffd24a' }, gloves: { item: 'none', color: '#111418' },
+      shorts: { item: 'knickers', color: '#33466f' }, socks: { item: 'tall', color: '#f0dcb0' }, shoes: { item: 'boots', color: '#8a4f2c' }
+    }
+  },
   'classic-roadie': {
     label: 'Classic Roadie',
     clothing: {
@@ -149,7 +149,7 @@ export const OUTFITS = {
 
 export function applyOutfit(outfitId) {
   const o = OUTFITS[outfitId];
-  return o ? structuredClone(o.clothing) : defaultClothing();
+  return structuredClone((o || OUTFITS['belle-epoque']).clothing);
 }
 
 export const clothingItemList = (slot) =>

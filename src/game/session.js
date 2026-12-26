@@ -729,7 +729,7 @@ export class Session {
   _render(dt) {
     const telem = this._telemetry();
     this.hud.render(telem, this.settings);
-    this.world.update(dt, this.pos, { speed: this.paused ? 0 : this.curSpeed || 0, cadence: this.paused ? 0 : this.curCadence, power: this.curPower, yaw: this.yaw });
+    this.world.update(dt, this.pos, { speed: this.paused ? 0 : this.curSpeed || 0, cadence: this.paused ? 0 : this.curCadence, power: this.curPower, yaw: this.yaw, practice: this.practice });
     this.minimap.render(this.pos, this.ghostMarks, this.dir < 0);
     this.onFrame(telem, dt);
   }

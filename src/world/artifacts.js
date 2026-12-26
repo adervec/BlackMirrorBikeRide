@@ -1,27 +1,17 @@
 // Roadside artifacts. Each biome lists artifact types + densities (items per
-// 100 m per side); we scan the route and scatter low-poly props accordingly.
+// 100 m per side); they fill in around the rider as the course goes by.
+// The painted trees, rocks and houses are in scenery.js.
 
 import * as THREE from 'three';
 import { profileAt } from '../routes/virtualRoute.js';
 import { BIOMES } from '../routes/biomes.js';
 import { circle, cone, cylinder, dodeca, icosa, octa, sphere, torus } from './poly.js';
-import { mergeProps } from './merge.js';
-
-const MAX_ARTIFACTS = 700;
-const _box = new THREE.Box3();      // reused while measuring props for placement
-// Measured unscaled height per artifact type. Every instance of a type is the
-// same rough size, so measuring one and scaling is enough — doing it per prop
-// cost ~1s of scene build on a long route.
-const _heightByType = new Map();
-
-// Lit like the road and ground, sky included (the old Lambert material ignored
-// the sky's light, which left scenery nearly black).
-// Wire props use their own normals: a line has no face to take one from, and the
-// NaN that gives is spread over the whole picture by bloom.
-const M = (c, opts = {}) => new THREE.MeshStandardMaterial({ color: c, flatShading: !opts.wireframe, roughness: 0.95, metalness: 0, ...opts });
+import { M, chapel, cottageRow, groundCover, scenery, summit } from './scenery.js';
+import { Scatter, bake } from './scatter.js';
 
 // --- builders: each returns an Object3D whose base sits at y = 0 ---
 const builders = {
+  ...scenery,
   cactus() {
     const g = new THREE.Group();
     const body = M(0x4f7a3a);
@@ -34,11 +24,6 @@ const builders = {
       up.position.set(s * 0.5, 1.7, 0); g.add(up);
     }
     return g;
-  },
-  rock() {
-    const r = 0.5 + Math.random() * 0.8;
-    const m = new THREE.Mesh(dodeca(r, 0), M(0x7a736a));
-    m.position.y = r * 0.6; return m;
   },
   skull() {
     const g = new THREE.Group();
@@ -62,27 +47,6 @@ const builders = {
     board.position.y = 2.0; g.add(board);
     return g;
   },
-  shrub() {
-    const g = new THREE.Group();
-    const c = M(0x6f8a3a);
-    for (let i = 0; i < 3; i++) {
-      const b = new THREE.Mesh(sphere(0.25 + Math.random() * 0.15, 6, 5), c);
-      b.position.set((Math.random() - 0.5) * 0.4, 0.25, (Math.random() - 0.5) * 0.4);
-      g.add(b);
-    }
-    return g;
-  },
-  pine() {
-    const g = new THREE.Group();
-    const trunk = new THREE.Mesh(cylinder(0.12, 0.16, 1.0, 6), M(0x5a3a22));
-    trunk.position.y = 0.5; g.add(trunk);
-    const foliage = M(0x2f5a2a);
-    for (let i = 0; i < 3; i++) {
-      const tier = new THREE.Mesh(cone(1.0 - i * 0.25, 1.2, 7), foliage);
-      tier.position.y = 1.2 + i * 0.7; g.add(tier);
-    }
-    return g;
-  },
   pylon() {
     const g = new THREE.Group();
     const m = new THREE.Mesh(new THREE.BoxGeometry(0.3, 4, 0.3), new THREE.MeshBasicMaterial({ color: 0x00ffd0 }));
@@ -99,30 +63,9 @@ const builders = {
       new THREE.MeshBasicMaterial({ color: Math.random() < 0.5 ? 0x00ffd0 : 0xff2fb0 }));
     m.position.y = r + 0.3; m.rotation.y = Math.random() * Math.PI; return m;
   },
-  deciduous() {
-    const g = new THREE.Group();
-    const trunk = new THREE.Mesh(cylinder(0.14, 0.2, 1.6, 6), M(0x6b4a2a));
-    trunk.position.y = 0.8; g.add(trunk);
-    const leaf = M(0x4d7a35);
-    for (let i = 0; i < 2; i++) {
-      const ball = new THREE.Mesh(sphere(0.9 - i * 0.25, 7, 6), leaf);
-      ball.position.set((Math.random() - 0.5) * 0.5, 1.9 + i * 0.6, (Math.random() - 0.5) * 0.5);
-      g.add(ball);
-    }
-    return g;
-  },
   haybale() {
     const m = new THREE.Mesh(cylinder(0.6, 0.6, 1.1, 10), M(0xd2b04a));
     m.rotation.z = Math.PI / 2; m.position.y = 0.6; return m;
-  },
-  barn() {
-    const g = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.BoxGeometry(5, 3, 7), M(0x9c3a2e));
-    body.position.y = 1.5; g.add(body);
-    const roof = new THREE.Mesh(cylinder(2.6, 2.6, 7.2, 3), M(0x5a3a30));
-    roof.rotation.set(Math.PI / 2, Math.PI, 0); // triangular prism, ridge up
-    roof.position.y = 3.8; g.add(roof);
-    return g;
   },
   fence() {
     const g = new THREE.Group();
@@ -137,65 +80,8 @@ const builders = {
     }
     return g;
   },
-  building() {
-    const h = 6 + Math.random() * 9;
-    const tint = 0.75 + Math.random() * 0.25;
-    const m = new THREE.Mesh(
-      new THREE.BoxGeometry(4 + Math.random() * 4, h, 4 + Math.random() * 4),
-      M(new THREE.Color(0.45 * tint, 0.47 * tint, 0.5 * tint))
-    );
-    m.position.y = h / 2; return m;
-  },
-  streetlamp() {
-    const g = new THREE.Group();
-    const metal = M(0x4a4f55);
-    const pole = new THREE.Mesh(cylinder(0.06, 0.08, 4.5, 6), metal);
-    pole.position.y = 2.25; g.add(pole);
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.07, 0.07), metal);
-    arm.position.set(0.45, 4.4, 0); g.add(arm);
-    const lamp = new THREE.Mesh(sphere(0.14, 6, 5), new THREE.MeshBasicMaterial({ color: 0xffe9b0 }));
-    lamp.position.set(0.85, 4.35, 0); g.add(lamp);
-    return g;
-  },
-  reeds() {
-    const g = new THREE.Group();
-    const c = M(0x5f7a3f);
-    const n = 5 + Math.floor(Math.random() * 4);
-    for (let i = 0; i < n; i++) {
-      const blade = new THREE.Mesh(cone(0.05, 1.2 + Math.random() * 0.6, 4), c);
-      blade.position.set((Math.random() - 0.5) * 0.5, 0.7, (Math.random() - 0.5) * 0.5);
-      g.add(blade);
-    }
-    return g;
-  },
 
   // ---- coastal ----
-  palm() {
-    const g = new THREE.Group();
-    const lean = (Math.random() - 0.5) * 0.3;
-    const trunk = new THREE.Mesh(cylinder(0.14, 0.24, 5.5, 6), M(0x9c7b52));
-    trunk.position.y = 2.75; trunk.rotation.z = lean; g.add(trunk);
-    const frond = M(0x3f7a3a);
-    for (let i = 0; i < 7; i++) {
-      const f = new THREE.Mesh(cone(0.42, 2.6, 4), frond);
-      const a = (i / 7) * Math.PI * 2;
-      f.position.set(Math.sin(lean) * 5.5 + Math.cos(a) * 1.0, 5.4, Math.sin(a) * 1.0);
-      f.rotation.set(Math.PI / 2.3, 0, -a);
-      g.add(f);
-    }
-    return g;
-  },
-  dunegrass() {
-    const g = new THREE.Group();
-    const c = M(0xa8b070);
-    for (let i = 0; i < 7; i++) {
-      const b = new THREE.Mesh(cone(0.04, 0.7 + Math.random() * 0.5, 3), c);
-      b.position.set((Math.random() - 0.5) * 0.7, 0.4, (Math.random() - 0.5) * 0.7);
-      b.rotation.z = (Math.random() - 0.5) * 0.7;
-      g.add(b);
-    }
-    return g;
-  },
   driftwood() {
     const g = new THREE.Group();
     const w = M(0xb8ad98);
@@ -208,11 +94,6 @@ const builders = {
   },
 
   // ---- cold ----
-  snowdrift() {
-    const r = 0.7 + Math.random() * 1.1;
-    const m = new THREE.Mesh(sphere(r, 7, 5), M(0xf2f6fa));
-    m.scale.y = 0.42; m.position.y = r * 0.2; return m;
-  },
   icespike() {
     const g = new THREE.Group();
     const ice = M(0xbfe4f0, { transparent: true, opacity: 0.85 });
@@ -225,74 +106,8 @@ const builders = {
     }
     return g;
   },
-  deadtree() {
-    const g = new THREE.Group();
-    const w = M(0x6a5a4a);
-    const trunk = new THREE.Mesh(cylinder(0.1, 0.22, 3.4, 5), w);
-    trunk.position.y = 1.7; g.add(trunk);
-    for (let i = 0; i < 4; i++) {
-      const b = new THREE.Mesh(cylinder(0.04, 0.07, 1.3, 4), w);
-      const a = Math.random() * Math.PI * 2;
-      b.position.set(Math.cos(a) * 0.45, 2.2 + Math.random() * 0.9, Math.sin(a) * 0.45);
-      b.rotation.set(0, -a, 0.9 + Math.random() * 0.3);
-      g.add(b);
-    }
-    return g;
-  },
-  boulder() {
-    const r = 0.9 + Math.random() * 1.4;
-    const m = new THREE.Mesh(dodeca(r, 0), M(0x8a857c));
-    m.rotation.set(Math.random(), Math.random(), Math.random());
-    m.position.y = r * 0.55; return m;
-  },
 
   // ---- tropical ----
-  jungletree() {
-    const g = new THREE.Group();
-    const h = 5 + Math.random() * 4;
-    const trunk = new THREE.Mesh(cylinder(0.16, 0.3, h, 6), M(0x5a4630));
-    trunk.position.y = h / 2; g.add(trunk);
-    const leaf = M(0x2f6b2a);
-    for (let i = 0; i < 3; i++) {
-      const c = new THREE.Mesh(sphere(1.5 - i * 0.3, 7, 5), leaf);
-      c.scale.y = 0.6;
-      c.position.set((Math.random() - 0.5) * 1.2, h + i * 0.7, (Math.random() - 0.5) * 1.2);
-      g.add(c);
-    }
-    return g;
-  },
-  fern() {
-    const g = new THREE.Group();
-    const c = M(0x3f8a3a);
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      const f = new THREE.Mesh(cone(0.24, 1.5, 3), c);
-      f.position.set(Math.cos(a) * 0.35, 0.7, Math.sin(a) * 0.35);
-      f.rotation.set(0.65, -a, 0);
-      g.add(f);
-    }
-    return g;
-  },
-  acacia() {
-    const g = new THREE.Group();
-    const trunk = new THREE.Mesh(cylinder(0.16, 0.3, 3.2, 6), M(0x6b5334));
-    trunk.position.y = 1.6; g.add(trunk);
-    // the flat-topped umbrella crown
-    const crown = new THREE.Mesh(cylinder(2.6, 1.4, 0.7, 8), M(0x6b8a3a));
-    crown.position.y = 3.6; g.add(crown);
-    return g;
-  },
-  grasstuft() {
-    const g = new THREE.Group();
-    const c = M(0xc4b06a);
-    for (let i = 0; i < 9; i++) {
-      const b = new THREE.Mesh(cone(0.05, 0.9 + Math.random() * 0.7, 3), c);
-      b.position.set((Math.random() - 0.5) * 0.8, 0.5, (Math.random() - 0.5) * 0.8);
-      b.rotation.z = (Math.random() - 0.5) * 0.5;
-      g.add(b);
-    }
-    return g;
-  },
   termitemound() {
     const h = 1.6 + Math.random() * 1.4;
     const m = new THREE.Mesh(cone(0.55, h, 6), M(0xa06a42));
@@ -300,12 +115,6 @@ const builders = {
   },
 
   // ---- volcanic ----
-  lavarock() {
-    const r = 0.4 + Math.random() * 0.7;
-    const m = new THREE.Mesh(dodeca(r, 0), M(0x2b2422));
-    m.rotation.set(Math.random(), Math.random(), Math.random());
-    m.position.y = r * 0.5; return m;
-  },
   steamvent() {
     const g = new THREE.Group();
     const vent = new THREE.Mesh(cylinder(0.5, 0.75, 0.6, 7), M(0x3a302e));
@@ -320,55 +129,6 @@ const builders = {
   },
 
   // ---- moor / farm ----
-  heather() {
-    const g = new THREE.Group();
-    const c = M(0x8a6a9c);
-    for (let i = 0; i < 4; i++) {
-      const b = new THREE.Mesh(sphere(0.22 + Math.random() * 0.14, 5, 4), c);
-      b.position.set((Math.random() - 0.5) * 0.6, 0.2, (Math.random() - 0.5) * 0.6);
-      b.scale.y = 0.7; g.add(b);
-    }
-    return g;
-  },
-  stonewall() {
-    const g = new THREE.Group();
-    const s = M(0x8f8b80);
-    for (let i = 0; i < 8; i++) {
-      const w = 0.34 + Math.random() * 0.16;
-      const b = new THREE.Mesh(new THREE.BoxGeometry(w, 0.28, 0.42), s);
-      b.position.set((i % 4) * 0.46 - 0.7, 0.14 + Math.floor(i / 4) * 0.3, 0);
-      b.rotation.y = (Math.random() - 0.5) * 0.2;
-      g.add(b);
-    }
-    return g;
-  },
-  vinerow() {
-    const g = new THREE.Group();
-    const post = M(0x7a6244);
-    const leaf = M(0x4f7a35);
-    for (let i = 0; i < 4; i++) {
-      const p = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.5, 0.09), post);
-      p.position.set(i * 1.5 - 2.2, 0.75, 0); g.add(p);
-      const bush = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.85, 0.55), leaf);
-      bush.position.set(i * 1.5 - 1.5, 1.15, 0); g.add(bush);
-    }
-    return g;
-  },
-  cypress() {
-    const g = new THREE.Group();
-    const h = 4.5 + Math.random() * 2.5;
-    const body = new THREE.Mesh(cone(0.65, h, 7), M(0x2f4a2a));
-    body.position.y = h / 2; g.add(body);
-    return g;
-  },
-  villa() {
-    const g = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.BoxGeometry(7, 4, 5), M(0xd8c8a0));
-    body.position.y = 2; g.add(body);
-    const roof = new THREE.Mesh(cone(5.2, 1.8, 4), M(0xa05a3a));
-    roof.position.y = 4.9; roof.rotation.y = Math.PI / 4; g.add(roof);
-    return g;
-  },
 
   // ---- built-up ----
   container() {
@@ -392,21 +152,6 @@ const builders = {
     }
     return g;
   },
-  house() {
-    const g = new THREE.Group();
-    const w = 5 + Math.random() * 2;
-    const body = new THREE.Mesh(new THREE.BoxGeometry(w, 3, w * 0.8), M(0xcfc4b2));
-    body.position.y = 1.5; g.add(body);
-    const roof = new THREE.Mesh(cone(w * 0.78, 1.9, 4), M(0x7a4a3a));
-    roof.position.y = 3.9; roof.rotation.y = Math.PI / 4; g.add(roof);
-    const door = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.5, 0.1), M(0x5a3a2a));
-    door.position.set(0, 0.75, w * 0.41); g.add(door);
-    return g;
-  },
-  hedge() {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.2, 0.8), M(0x3f6b34));
-    m.position.y = 0.6; return m;
-  },
   mailbox() {
     const g = new THREE.Group();
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.1, 0.08), M(0x6a5a4a));
@@ -417,39 +162,8 @@ const builders = {
   },
 
   // ---- canyon ----
-  redrock() {
-    const h = 1.4 + Math.random() * 2.6;
-    const m = new THREE.Mesh(cylinder(0.7 + Math.random() * 0.5, 1.0 + Math.random() * 0.6, h, 6), M(0xa8552f));
-    m.position.y = h / 2; m.rotation.y = Math.random() * 3; return m;
-  },
-  mesa() {
-    const g = new THREE.Group();
-    const h = 12 + Math.random() * 14;
-    const base = new THREE.Mesh(cylinder(9, 12, h, 7), M(0x9c4a2a));
-    base.position.y = h / 2; g.add(base);
-    const cap = new THREE.Mesh(cylinder(9.4, 9.4, 1.6, 7), M(0xb06a42));
-    cap.position.y = h + 0.8; g.add(cap);
-    return g;
-  },
 
   // ---- swamp ----
-  cypresstree() {
-    const g = new THREE.Group();
-    const h = 4.5 + Math.random() * 3;
-    const trunk = new THREE.Mesh(cylinder(0.22, 0.75, h, 7), M(0x5f4f3a));
-    trunk.position.y = h / 2; g.add(trunk);
-    const canopy = new THREE.Mesh(sphere(1.7, 7, 5), M(0x4a6b40));
-    canopy.scale.y = 0.55; canopy.position.y = h + 0.5; g.add(canopy);
-    // hanging moss
-    const moss = M(0x8a9c70, { transparent: true, opacity: 0.8 });
-    for (let i = 0; i < 3; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const m = new THREE.Mesh(cone(0.18, 1.4, 4), moss);
-      m.position.set(Math.cos(a) * 1.2, h - 0.2, Math.sin(a) * 1.2);
-      g.add(m);
-    }
-    return g;
-  },
   lilypad() {
     const g = new THREE.Group();
     const c = M(0x4a7a44);
@@ -556,18 +270,6 @@ const builders = {
   },
 
   // ---- big timber ----
-  redwood() {
-    const g = new THREE.Group();
-    const h = 22 + Math.random() * 14;
-    const trunk = new THREE.Mesh(cylinder(0.9, 1.8, h, 8), M(0x7a4530));
-    trunk.position.y = h / 2; g.add(trunk);
-    const leaf = M(0x2a4a28);
-    for (let i = 0; i < 3; i++) {
-      const c = new THREE.Mesh(cone(4.2 - i * 0.9, 7, 7), leaf);
-      c.position.y = h * 0.62 + i * 5; g.add(c);
-    }
-    return g;
-  },
   bamboo() {
     const g = new THREE.Group();
     const cane = M(0x9cb04a);
@@ -583,56 +285,8 @@ const builders = {
     }
     return g;
   },
-  mangrove() {
-    const g = new THREE.Group();
-    const wood = M(0x5a4a38);
-    const h = 3.4 + Math.random() * 1.8;
-    const trunk = new THREE.Mesh(cylinder(0.18, 0.26, h, 6), wood);
-    trunk.position.y = 1.2 + h / 2; g.add(trunk);
-    for (let i = 0; i < 6; i++) {           // the stilt roots
-      const a = (i / 6) * Math.PI * 2;
-      const r = new THREE.Mesh(cylinder(0.07, 0.11, 2.2, 4), wood);
-      r.position.set(Math.cos(a) * 0.75, 0.9, Math.sin(a) * 0.75);
-      r.rotation.set(Math.cos(a) * 0.5, 0, -Math.sin(a) * 0.5);
-      g.add(r);
-    }
-    const canopy = new THREE.Mesh(sphere(1.6, 7, 5), M(0x3f6b3a));
-    canopy.scale.y = 0.6; canopy.position.y = 1.2 + h; g.add(canopy);
-    return g;
-  },
-  fruittree() {
-    const g = new THREE.Group();
-    const trunk = new THREE.Mesh(cylinder(0.15, 0.22, 1.5, 6), M(0x6b5334));
-    trunk.position.y = 0.75; g.add(trunk);
-    const canopy = new THREE.Mesh(sphere(1.3, 8, 6), M(0x4f8a3a));
-    canopy.scale.y = 0.8; canopy.position.y = 2.2; g.add(canopy);
-    const fruit = M(0xd0483a);
-    for (let i = 0; i < 5; i++) {
-      const f = new THREE.Mesh(sphere(0.12, 5, 4), fruit);
-      const a = Math.random() * Math.PI * 2;
-      f.position.set(Math.cos(a) * 1.0, 2.0 + Math.random() * 0.7, Math.sin(a) * 1.0);
-      g.add(f);
-    }
-    return g;
-  },
 
   // ---- arid ----
-  hoodoo() {
-    const g = new THREE.Group();
-    const h = 3 + Math.random() * 5;
-    const bands = [0xa8794a, 0xc09060, 0x8a5c36];
-    let y = 0;
-    for (let i = 0; i < 4; i++) {
-      const seg = h / 4;
-      const r = 0.5 + (i === 2 ? 0.35 : 0) + Math.random() * 0.2;
-      const b = new THREE.Mesh(cylinder(r * 0.85, r, seg, 7), M(bands[i % 3]));
-      b.position.y = y + seg / 2; g.add(b);
-      y += seg;
-    }
-    const cap = new THREE.Mesh(cylinder(1.0, 0.8, 0.5, 7), M(0x6f4a2e));
-    cap.position.y = h + 0.25; g.add(cap);
-    return g;
-  },
   saltcrust() {
     const g = new THREE.Group();
     const s = M(0xf4f2ea);
@@ -655,38 +309,8 @@ const builders = {
     }
     return g;
   },
-  sanddune() {
-    const r = 2.5 + Math.random() * 3.5;
-    const m = new THREE.Mesh(sphere(r, 8, 5), M(0xe0c68e));
-    m.scale.set(1.5, 0.32, 1); m.rotation.y = Math.random() * 3;
-    m.position.y = -r * 0.05; return m;
-  },
-  karsttower() {
-    const g = new THREE.Group();
-    const h = 18 + Math.random() * 22;
-    const rock = M(0x8a9c78);
-    const body = new THREE.Mesh(cylinder(2.6, 5.5, h, 7), rock);
-    body.position.y = h / 2; g.add(body);
-    const cap = new THREE.Mesh(sphere(2.8, 7, 5), M(0x4d6a3c));
-    cap.scale.y = 0.5; cap.position.y = h; g.add(cap);
-    return g;
-  },
 
   // ---- plains & farm ----
-  wheat() {
-    const g = new THREE.Group();
-    const c = M(0xd8c268);
-    for (let i = 0; i < 11; i++) {
-      const h = 0.9 + Math.random() * 0.5;
-      const stalk = new THREE.Mesh(cylinder(0.02, 0.03, h, 3), c);
-      stalk.position.set((Math.random() - 0.5) * 1.1, h / 2, (Math.random() - 0.5) * 1.1);
-      stalk.rotation.z = (Math.random() - 0.5) * 0.25;
-      g.add(stalk);
-      const ear = new THREE.Mesh(cone(0.06, 0.28, 4), M(0xc0a848));
-      ear.position.set(stalk.position.x, h + 0.1, stalk.position.z); g.add(ear);
-    }
-    return g;
-  },
   grainsilo() {
     const g = new THREE.Group();
     const h = 9 + Math.random() * 4;
@@ -759,23 +383,6 @@ const builders = {
   },
 
   // ---- old town / harbour ----
-  timberhouse() {
-    const g = new THREE.Group();
-    const w = 4.5 + Math.random() * 2;
-    const h = 5 + Math.random() * 2;
-    const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, w * 0.8), M(0xe4dcc8));
-    body.position.y = h / 2; g.add(body);
-    const beam = M(0x5a4030);
-    for (let i = 0; i < 3; i++) {           // exposed timber framing
-      const b = new THREE.Mesh(new THREE.BoxGeometry(w * 1.01, 0.22, 0.12), beam);
-      b.position.set(0, 1.4 + i * 1.6, w * 0.4); g.add(b);
-    }
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.2, h, 0.12), beam);
-    post.position.set(0, h / 2, w * 0.4); g.add(post);
-    const roof = new THREE.Mesh(cone(w * 0.8, 2.2, 4), M(0x8a4a3a));
-    roof.position.y = h + 1.1; roof.rotation.y = Math.PI / 4; g.add(roof);
-    return g;
-  },
   well() {
     const g = new THREE.Group();
     const stone = M(0x9a958a);
@@ -788,14 +395,6 @@ const builders = {
     }
     const roof = new THREE.Mesh(cone(1.3, 0.8, 4), M(0x7a4a3a));
     roof.position.y = 3.1; roof.rotation.y = Math.PI / 4; g.add(roof);
-    return g;
-  },
-  lantern() {
-    const g = new THREE.Group();
-    const post = new THREE.Mesh(cylinder(0.06, 0.08, 2.8, 6), M(0x3a3a3a));
-    post.position.y = 1.4; g.add(post);
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.42, 0.32), new THREE.MeshBasicMaterial({ color: 0xffdd99 }));
-    glass.position.y = 3.0; g.add(glass);
     return g;
   },
   bollard() {
@@ -928,93 +527,17 @@ const builders = {
     const w = h * 0.62;
     const frame = new THREE.Mesh(new THREE.BoxGeometry(w + 0.16, h + 0.16, 0.16), M(0x0a0a0e));
     frame.position.y = h / 2; g.add(frame);
-    // A near-black, highly reflective face: the sky and world show up in it.
+    // A near-black, polished face.
     const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
-      new THREE.MeshStandardMaterial({ color: 0x05050a, roughness: 0.06, metalness: 1.0 }));
+      M(0x0b0d16, { shine: 0.5, size: 3 }));
     face.position.set(0, h / 2, 0.09); g.add(face);
     g.rotation.y = Math.random() * Math.PI * 2;
     return g;
   },
 
   // ---- seasonal woodland ----
-  autumntree() {
-    const g = new THREE.Group();
-    const trunk = new THREE.Mesh(cylinder(0.16, 0.24, 1.9, 6), M(0x5f4530));
-    trunk.position.y = 0.95; g.add(trunk);
-    const cols = [0xc4621f, 0xd89a28, 0xa8341f, 0xc48a2a];
-    for (let i = 0; i < 3; i++) {
-      const ball = new THREE.Mesh(sphere(1.15 - i * 0.22, 7, 5),
-        M(cols[Math.floor(Math.random() * cols.length)]));
-      ball.position.set((Math.random() - 0.5) * 0.8, 2.3 + i * 0.55, (Math.random() - 0.5) * 0.8);
-      g.add(ball);
-    }
-    return g;
-  },
-  fallenleaves() {
-    const g = new THREE.Group();
-    const cols = [0xc4621f, 0xd89a28, 0x8a4a1f];
-    for (let i = 0; i < 9; i++) {
-      const l = new THREE.Mesh(circle(0.16 + Math.random() * 0.12, 5),
-        M(cols[Math.floor(Math.random() * cols.length)]));
-      l.rotation.set(-Math.PI / 2, 0, Math.random() * 3);
-      l.position.set((Math.random() - 0.5) * 2.4, 0.03, (Math.random() - 0.5) * 2.4);
-      g.add(l);
-    }
-    return g;
-  },
-  snowpine() {
-    const g = new THREE.Group();
-    const trunk = new THREE.Mesh(cylinder(0.12, 0.18, 1.1, 6), M(0x4a3a2a));
-    trunk.position.y = 0.55; g.add(trunk);
-    const needle = M(0x2a4a30);
-    const snow = M(0xf0f6fa);
-    for (let i = 0; i < 3; i++) {
-      const tier = new THREE.Mesh(cone(1.1 - i * 0.26, 1.3, 7), needle);
-      tier.position.y = 1.3 + i * 0.8; g.add(tier);
-      const cap = new THREE.Mesh(cone(1.0 - i * 0.26, 0.45, 7), snow);
-      cap.position.y = 1.75 + i * 0.8; g.add(cap);   // snow sitting on each tier
-    }
-    return g;
-  },
-  cherrytree() {
-    const g = new THREE.Group();
-    const trunk = new THREE.Mesh(cylinder(0.13, 0.2, 1.7, 6), M(0x5a4438));
-    trunk.position.y = 0.85; g.add(trunk);
-    const blossom = M(0xf2c2d4);
-    for (let i = 0; i < 4; i++) {
-      const b = new THREE.Mesh(sphere(0.85 + Math.random() * 0.3, 7, 5), blossom);
-      b.scale.y = 0.75;
-      const a = (i / 4) * Math.PI * 2;
-      b.position.set(Math.cos(a) * 0.55, 2.1 + Math.random() * 0.5, Math.sin(a) * 0.55);
-      g.add(b);
-    }
-    return g;
-  },
-  olivetree() {
-    const g = new THREE.Group();
-    const trunk = new THREE.Mesh(cylinder(0.2, 0.38, 1.4, 6), M(0x7a6a52));
-    trunk.position.y = 0.7; trunk.rotation.z = (Math.random() - 0.5) * 0.25; g.add(trunk);
-    const leaf = M(0x8a9c70);
-    for (let i = 0; i < 3; i++) {
-      const c = new THREE.Mesh(sphere(0.95, 7, 5), leaf);
-      c.scale.y = 0.7;
-      c.position.set((Math.random() - 0.5) * 1.1, 1.9 + Math.random() * 0.4, (Math.random() - 0.5) * 1.1);
-      g.add(c);
-    }
-    return g;
-  },
 
   // ---- field crops ----
-  lavenderrow() {
-    const g = new THREE.Group();
-    const c = M(0x8a7ac4);
-    for (let i = 0; i < 6; i++) {
-      const b = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.5, 0.5), c);
-      b.position.set(i * 0.75 - 1.9, 0.25, 0);
-      g.add(b);
-    }
-    return g;
-  },
   sunflower() {
     const g = new THREE.Group();
     const stem = M(0x4a7a30);
@@ -1062,21 +585,6 @@ const builders = {
   },
 
   // ---- works & machinery ----
-  gravelpile() {
-    const r = 1.2 + Math.random() * 1.6;
-    const m = new THREE.Mesh(cone(r, r * 1.1, 8), M(0x9a958a));
-    m.position.y = r * 0.55; return m;
-  },
-  quarryface() {
-    const g = new THREE.Group();
-    const rock = M(0xa8a396);
-    for (let i = 0; i < 4; i++) {
-      const h = 3 + i * 2.2;
-      const step = new THREE.Mesh(new THREE.BoxGeometry(12 - i * 1.5, h, 3), rock);
-      step.position.set(0, h / 2, i * 2.6); g.add(step);
-    }
-    return g;
-  },
   excavator() {
     const g = new THREE.Group();
     const yellow = M(0xd8a82a);
@@ -1142,16 +650,6 @@ const builders = {
   },
 
   // ---- fjord ----
-  fjordcliff() {
-    const g = new THREE.Group();
-    const h = 26 + Math.random() * 24;
-    const rock = M(0x6a6f6a);
-    const face = new THREE.Mesh(new THREE.BoxGeometry(16, h, 9), rock);
-    face.position.y = h / 2; face.rotation.y = (Math.random() - 0.5) * 0.4; g.add(face);
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(15, 1.2, 8), M(0x4f6b3c));
-    cap.position.y = h; cap.rotation.y = face.rotation.y; g.add(cap);
-    return g;
-  },
   waterfall() {
     const g = new THREE.Group();
     const h = 14 + Math.random() * 14;
@@ -1160,16 +658,6 @@ const builders = {
     fall.position.y = h / 2; g.add(fall);
     const pool = new THREE.Mesh(circle(2.2, 12), water);
     pool.rotation.x = -Math.PI / 2; pool.position.y = 0.06; g.add(pool);
-    return g;
-  },
-  boathouse() {
-    const g = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.BoxGeometry(3.6, 2.4, 4.4), M(0xa8422f));
-    body.position.y = 1.2; g.add(body);
-    const roof = new THREE.Mesh(cylinder(2.3, 2.3, 4.6, 3), M(0x5a4a3a));
-    roof.rotation.set(Math.PI / 2, Math.PI, 0); roof.position.y = 3.0; g.add(roof);
-    const jetty = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.14, 3.4), M(0x8a7050));
-    jetty.position.set(0, 0.5, 3.8); g.add(jetty);
     return g;
   },
 
@@ -1364,40 +852,13 @@ function labelBoard(text) {
 }
 
 const landmarkProps = {
-  town() {
-    const g = new THREE.Group();
-    for (let i = 0; i < 3; i++) {
-      const house = new THREE.Group();
-      const w = 3 + Math.random() * 2;
-      const body = new THREE.Mesh(new THREE.BoxGeometry(w, 2.6, w), M(0xcbb8a0));
-      body.position.y = 1.3; house.add(body);
-      const roof = new THREE.Mesh(cone(w * 0.85, 1.6, 4), M(0x8a4a3a));
-      roof.position.y = 3.4; roof.rotation.y = Math.PI / 4; house.add(roof);
-      house.position.set((i - 1) * (w + 2), 0, (Math.random() - 0.5) * 6);
-      g.add(house);
-    }
-    return g;
-  },
-  peak() {
-    const m = new THREE.Mesh(cone(28, 45, 7), M(0x8a8a92));
-    m.position.y = 22.5; return m;
-  },
+  town: cottageRow,
+  peak: summit,
   water() {
-    const m = new THREE.Mesh(circle(30, 24), M(0x3a6f9c));
+    const m = new THREE.Mesh(circle(30, 24), M(0x2f9a96, { kind: 'water' }));
     m.rotation.x = -Math.PI / 2; m.position.y = 0.05; return m;
   },
-  church() {
-    const g = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.BoxGeometry(4, 4, 7), M(0xd8d2c4));
-    body.position.y = 2; g.add(body);
-    const steeple = new THREE.Mesh(cone(1.4, 4, 6), M(0x5a4a3a));
-    steeple.position.set(0, 6, 2.4); g.add(steeple);
-    const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.1, 0.12), M(0xf2e8c8));
-    crossV.position.set(0, 8.5, 2.4); g.add(crossV);
-    const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.12, 0.12), M(0xf2e8c8));
-    crossH.position.set(0, 8.7, 2.4); g.add(crossH);
-    return g;
-  },
+  church: chapel,
   bridge() {
     // Portal frame over the road at the landmark itself (not off-side).
     const g = new THREE.Group();
@@ -1445,63 +906,101 @@ export function buildLandmarks(profile, ground = null) {
   return root;
 }
 
-export function buildArtifacts(profile, ground = null) {
-  const root = new THREE.Group();
-  const total = profile.totalLength;
-  let count = 0;
-  const STEP = 4;
+// ---- standing things beside the road ----
+// How far from the road's edge each kind stands, for those that need a place of
+// their own. Everything else spreads out by its size.
+const NEAR = {
+  building: [7.4, 7.6], timberhouse: [6.5, 8.5], house: [9, 20], suburban: [9, 20], villa: [22, 60], barn: [18, 50], boathouse: [16, 40],
+  streetlamp: [1.6, 1.8], lantern: [1.8, 2.6], bollard: [1.4, 1.6], runwaylight: [1.2, 1.4], seapost: [1.4, 1.4],
+  fence: [2.4, 4], hedge: [2.6, 7], stonewall: [2.2, 6], mailbox: [1.6, 2], ironfence: [2.6, 5], vinerow: [4, 60], lavenderrow: [3.4, 45], wheat: [2, 32], sunflower: [2, 34], cornstalk: [2, 34], factory: [16, 50], container: [5, 18],
+  sailboat: [60, 420], fjordcliff: [45, 120], karsttower: [35, 160], mesa: [60, 240], windturbine: [40, 200], quarryface: [22, 60],
+};
+// These stand in line with the road, their front towards it.
+const FACING = new Set(['building', 'timberhouse', 'house', 'villa', 'boathouse', 'streetlamp', 'fence', 'hedge', 'stonewall', 'ironfence', 'vinerow', 'lavenderrow', 'seapost', 'factory', 'container', 'headstone', 'quarryface', 'torii']);
+const TREES = new Set(['deciduous', 'autumntree', 'cherrytree', 'olivetree', 'fruittree', 'jungletree', 'acacia', 'mangrove', 'cypresstree', 'palm', 'pine', 'snowpine', 'redwood', 'cypress', 'bamboo']);
+const FIELD = new Set(['wheat', 'sunflower', 'cornstalk', 'lavenderrow', 'vinerow']); // sown close, right up to the road
+const VARIANTS = 4, STRETCH = 40, ROAD_HALF = 2.6;
+const _box = new THREE.Box3(), _up = new THREE.Vector3(0, 1, 0);
 
-  // Scale densities so long routes scatter props evenly to the end instead of
-  // exhausting the MAX_ARTIFACTS budget in the first kilometres.
-  let expected = 0;
-  for (const seg of profile.segments) {
-    const b = BIOMES[seg.biome] || BIOMES.mojave;
-    expected += (seg.length / 100) * 2 * b.artifacts.reduce((t, a) => t + a.density, 0);
-  }
-  const scale = Math.min(1, MAX_ARTIFACTS / Math.max(1, expected));
+// Four versions of each kind, built the first time it is needed.
+function library() {
+  const made = new Map(), sizes = new Map();
+  return {
+    parts(name) {
+      if (made.has(name)) return made.get(name);
+      const parts = bake(builders[name.split('#')[0]]()); made.set(name, parts); return parts;
+    },
+    size(name) { // how tall, and how far it spreads from its middle
+      if (!sizes.has(name)) { _box.makeEmpty(); for (const { geometry } of this.parts(name)) { geometry.computeBoundingBox(); _box.union(geometry.boundingBox); } sizes.set(name, { tall: Math.max(0.3, _box.max.y), wide: Math.max(_box.max.x, -_box.min.x, _box.max.z, -_box.min.z) }); }
+      return sizes.get(name);
+    },
+  };
+}
 
-  for (let s = 6; s < total && count < MAX_ARTIFACTS; s += STEP) {
-    const st = profileAt(profile, s);
-    const biome = BIOMES[st.biomeId] || BIOMES.mojave;
-    const lateralX = -Math.sin(st.heading);
-    const lateralZ = Math.cos(st.heading);
-    for (const a of biome.artifacts) {
-      const pPerWindow = a.density * scale * (STEP / 100);
+function matrixAt(x, y, z, turn, scale) { return new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(_up, turn), new THREE.Vector3(scale, scale, scale)); }
+
+// Things for one stretch of road. sea: { level, side } from the ground, where there is water.
+function standing(profile, ground, lib, more) {
+  return (index, rnd) => {
+    const out = [], from = Math.max(6, index * STRETCH), to = Math.min(profile.totalLength, (index + 1) * STRETCH);
+    const st0 = profileAt(profile, (from + to) / 2), biome = BIOMES[st0.biomeId] || BIOMES.mojave;
+    const list = ground?.sea && biome.water ? [...biome.artifacts, { type: 'sailboat', density: 0.25 }, { type: 'seapost', every: 5 }] : biome.artifacts;
+    list.forEach((a, kind) => {
+      if (!builders[a.type]) return;
+      // thick here, thin there: things in nature stand in groups
+      const crowd = a.every ? 1 : (TREES.has(a.type) ? 3 : FIELD.has(a.type) ? 7 : 2.4) * (1 + 0.85 * Math.sin(from * 0.021 + kind * 2.1) * Math.sin(from * 0.0083 + kind * 1.3));
       for (const side of [1, -1]) {
-        if (Math.random() >= pPerWindow || count >= MAX_ARTIFACTS) continue;
-        const build = builders[a.type];
-        if (!build) continue;
-        const obj = build();
-        obj.rotation.y = Math.random() * Math.PI * 2;
-        obj.scale.setScalar(0.8 + Math.random() * 0.7);
-
-        // Spread by size: a headstone or a fern scattered 90 m out is an
-        // invisible speck, while a mesa needs the distance to read. Measuring
-        // the built prop means new artifact types place themselves sensibly
-        // without a per-type tuning table.
-        let unit = _heightByType.get(a.type);
-        if (unit === undefined) {
-          obj.updateMatrixWorld(true);
-          _box.setFromObject(obj);
-          unit = Math.max(0.3, (_box.max.y - _box.min.y) / (obj.scale.y || 1));
-          _heightByType.set(a.type, unit);
+        const spots = [];
+        if (a.every) for (let s = Math.ceil(from / a.every) * a.every; s < to; s += a.every) spots.push(s);
+        else { let n = a.density * (STRETCH / 100) * crowd * more; n = Math.floor(n) + (rnd() < n % 1 ? 1 : 0); for (let i = 0; i < n; i++) spots.push(from + rnd() * (to - from)); }
+        for (const s of spots) {
+          const name = `${a.type}#${Math.floor(rnd() * VARIANTS)}`, wet = a.type === 'sailboat', facing = FACING.has(a.type), scale = a.every || NEAR[a.type] ? (wet ? 1 + rnd() : 1) : (TREES.has(a.type) ? 1.35 : 0.85) + rnd() * 0.75;
+          if ((wet || a.type === 'seapost') && side !== ground.sea.side) continue;
+          const st = profileAt(profile, s), lx = -Math.sin(st.heading), lz = Math.cos(st.heading), near = NEAR[a.type], size = lib.size(name), tall = size.tall * scale, room = size.wide * scale * (TREES.has(a.type) ? 0.5 : 1) + 0.7;
+          const off = ROAD_HALF + (near ? near[0] + rnd() * (near[1] - near[0]) : Math.max(room, Math.min(1.6 + tall * 0.4, 9)) + Math.pow(rnd(), 1.7) * Math.min(130, 8 + tall * 13)), x = st.x + lx * off * side, z = st.z + lz * off * side;
+          if (ground && ground.roadDistance(x, z) < Math.min(off - 0.6, near ? near[0] + 1 : 6)) continue; // the course comes past here again
+          // Stand on the lowest ground under it, so nothing hovers on a slope.
+          const r = Math.min(3, tall / 3);
+          let y = off < ROAD_HALF + 3 ? st.y - 0.05 : ground ? Math.min(...[[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].map(([p, q]) => ground.heightAt(x + p, z + q) ?? st.y)) : st.y;
+          if (ground?.sea) { if (wet) { if (y > ground.sea.level - 1.5) continue; y = ground.sea.level - 0.25; } else if (y < ground.sea.level + 0.15) continue; }
+          out.push({ model: name, matrix: matrixAt(x, y, z, facing ? Math.atan2(side * Math.sin(st.heading), -side * Math.cos(st.heading)) : rnd() * Math.PI * 2, scale) });
         }
-        const height = unit * obj.scale.y;
-        const maxOffset = Math.min(85, 8 + height * 9);
-        const offset = 7 + Math.pow(Math.random(), 1.5) * maxOffset;
-
-        const x = st.x + lateralX * offset * side, z = st.z + lateralZ * offset * side;
-        if (ground && ground.roadDistance(x, z) < 6) continue; // the course comes past here again
-        // Stand on the lowest ground under it, so nothing hovers on a slope.
-        const r = Math.min(3, height / 3);
-        const y = ground ? Math.min(...[[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].map(([a, b]) => ground.heightAt(x + a, z + b) ?? st.y)) : st.y;
-        obj.position.set(x, y, z);
-        obj.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-        root.add(obj);
-        count++;
       }
-    }
-  }
-  // ~3800 prop meshes is a draw-call problem, not a triangle problem.
-  return mergeProps(root);
+    });
+    return out;
+  };
+}
+
+const spotsAlong = (profile, step) => Array.from({ length: Math.max(1, Math.ceil(profile.totalLength / step)) }, (_, i) => profileAt(profile, (i + 0.5) * step));
+
+// Returns { update(position) }. reach: metres; more: how thick the world is.
+export function buildArtifacts(scene, profile, ground = null, { reach = 700, cover = 60, more = 1.4, shadow = true } = {}) {
+  const lib = library();
+  const big = new Scatter(scene, { spots: spotsAlong(profile, STRETCH), reach, shadow, fill: standing(profile, ground, lib, more), model: (n) => lib.parts(n) });
+
+  // Tufts, flowers, pebbles and leaves, close by only.
+  const STEP = 8, kinds = new Map(), models = new Map();
+  const kindOf = (id) => {
+    if (!kinds.has(id)) { const b = BIOMES[id] || BIOMES.mojave, c = groundCover(b.cover, b.ground); if (c) c.models.forEach((m, i) => models.set(`${id}#${i}`, m)); kinds.set(id, c); }
+    return kinds.get(id);
+  };
+  const small = cover && new Scatter(scene, {
+    spots: spotsAlong(profile, STEP), reach: cover, model: (n) => models.get(n)(),
+    fill(index, rnd) {
+      const id = profileAt(profile, (index + 0.5) * STEP).biomeId, k = kindOf(id), out = [];
+      if (!k) return out;
+      const all = k.odds.reduce((a, b) => a + b, 0);
+      for (let i = 0; i < k.n * 2; i++) {
+        const side = i % 2 ? 1 : -1, o = 0.12 + Math.pow(rnd(), 1.8) * 13, st = profileAt(profile, (index + rnd()) * STEP), off = (ROAD_HALF + o) * side;
+        const x = st.x - Math.sin(st.heading) * off, z = st.z + Math.cos(st.heading) * off;
+        if (ground && ground.roadDistance(x, z) < ROAD_HALF) continue;
+        const y = Math.max(o < 1.3 ? st.y + 0.04 - o * 0.14 : -Infinity, ground?.heightAt(x, z) ?? st.y - 0.2);
+        if (ground?.sea && y < ground.sea.level) continue;
+        let r = rnd() * all, m = 0; while ((r -= k.odds[m]) > 0) m++;
+        out.push({ model: `${id}#${m}`, matrix: matrixAt(x, y - 0.02, z, rnd() * 6.283, 0.75 + rnd() * 0.7) });
+      }
+      return out;
+    },
+  });
+  return { update(p) { big.update(p); if (small) small.update(p); } };
 }

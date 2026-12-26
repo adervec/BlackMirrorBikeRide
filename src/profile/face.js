@@ -4,7 +4,7 @@
 
 // Labels stay English here; garageScreen translates them where rendered.
 // i18n-keys: Oval | Round | Square | Long | Gaunt | Flat | Angled | Raised | Bushy | Button | Straight | Aquiline | Broad
-// i18n-keys: Neutral | Smile | Smirk | Frown | Grimace | Clean Shaven | Stubble | Moustache | Goatee | Full Beard
+// i18n-keys: Neutral | Smile | Smirk | Frown | Grimace | Clean Shaven | Stubble | Moustache | Handlebar Moustache | Goatee | Full Beard
 // i18n-keys: Bald | Short | Mohawk | Top Knot | Afro
 export const FACE_SHAPES = {
   oval:   { label: 'Oval',   w: 1.0,  h: 1.0 },
@@ -40,6 +40,7 @@ export const FACIAL_HAIR = {
   none:     { label: 'Clean Shaven' },
   stubble:  { label: 'Stubble' },
   mustache: { label: 'Moustache' },
+  handlebar: { label: 'Handlebar Moustache' },
   goatee:   { label: 'Goatee' },
   beard:    { label: 'Full Beard' }
 };

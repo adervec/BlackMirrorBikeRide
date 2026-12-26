@@ -1,5 +1,5 @@
-// Skyboxes range from the mundane to the existentially bizarre. The scene reads
-// `top`/`bottom` to build a gradient dome, sun lighting params, an optional
+// Skyboxes range from the mundane to the existentially bizarre. world/sky.js paints
+// bands from `top` through `bottom` to `low` (worked out when absent); the scene reads sun lighting params, an optional
 // `special` animator id, a `weather` (rain / snow / thick fog) and `lamp` (a
 // headlight on the bike for night rides) — all handled in world/scene.js.
 
@@ -9,50 +9,50 @@ import { t } from '../i18n.js';
 export const SKYBOXES = {
   'clear-day': {
     label: 'Clear Day',
-    top: 0x3a7bd5, bottom: 0xbfe3ff,
-    sun: 0xfff4e0, sunIntensity: 1.1, ambient: 0x8899aa, ambientIntensity: 0.55,
-    sunPos: [0.5, 0.8, 0.2]
+    top: 0x2389a0, bottom: 0x93cfc0, low: 0xf6e2ac,
+    sun: 0xfff0cc, sunIntensity: 1.15, ambient: 0x8899aa, ambientIntensity: 0.55,
+    sunPos: [0.6, 0.62, 0.45]
   },
   'golden-hour': {
     label: 'Golden Hour',
-    top: 0x2a3a66, bottom: 0xffb56b,
-    sun: 0xffd9a0, sunIntensity: 1.9, ambient: 0x8a7a6a, ambientIntensity: 1.0,
-    sunPos: [-0.7, 0.25, 0.4]
+    top: 0x2f8a92, bottom: 0xb2cfa8, low: 0xfcd587,
+    sun: 0xffdc98, sunIntensity: 1.35, ambient: 0x8a7a6a, ambientIntensity: 0.8,
+    sunPos: [-0.7, 0.36, 0.45]
   },
   'overcast': {
     label: 'Overcast',
-    top: 0x9aa3ad, bottom: 0xc8ced3,
-    sun: 0xdfe4e8, sunIntensity: 0.6, ambient: 0xaab0b6, ambientIntensity: 0.75,
-    sunPos: [0.2, 0.9, 0.1]
+    top: 0x7f98a0, bottom: 0xc3ccc0, low: 0xe8dfc6,
+    sun: 0xf2ead6, sunIntensity: 0.8, ambient: 0xaab0b6, ambientIntensity: 0.75,
+    sunPos: [0.4, 0.8, 0.3]
   },
   'rainy-dusk': {
     label: 'Rainy Dusk',
-    top: 0x1e2633, bottom: 0x5a6675,
-    sun: 0x9aa6b8, sunIntensity: 0.45, ambient: 0x4a5566, ambientIntensity: 0.7,
-    sunPos: [0.3, 0.6, 0.2], weather: 'rain'
+    top: 0x2a3f55, bottom: 0x6f8288, low: 0xb09a8a,
+    sun: 0x9aa6b8, sunIntensity: 0.6, ambient: 0x4a5566, ambientIntensity: 0.7,
+    sunPos: [0.4, 0.6, 0.3], weather: 'rain'
   },
   'snowfall': {
     label: 'Snowfall',
-    top: 0x7f8a99, bottom: 0xdfe6ee,
-    sun: 0xe8eef6, sunIntensity: 0.55, ambient: 0xb8c2cf, ambientIntensity: 0.8,
-    sunPos: [0.2, 0.8, 0.1], weather: 'snow'
+    top: 0x7d95a6, bottom: 0xcbd7d8, low: 0xeee6d8,
+    sun: 0xe8eef6, sunIntensity: 0.75, ambient: 0xb8c2cf, ambientIntensity: 0.8,
+    sunPos: [0.4, 0.7, 0.3], weather: 'snow'
   },
   'pea-souper': {
     label: 'Pea-Souper',
-    top: 0x8a8f95, bottom: 0xb9bec4,
+    top: 0x98a19a, bottom: 0xc4c5b2, low: 0xd8d2b8,
     sun: 0xd0d4d8, sunIntensity: 0.5, ambient: 0xa0a6ad, ambientIntensity: 0.8,
     sunPos: [0.2, 0.9, 0.1], weather: 'fog'
   },
   'night-ride': {
     label: 'Night Ride',
-    top: 0x030409, bottom: 0x0b1020,
-    sun: 0x6a80c0, sunIntensity: 0.4, ambient: 0x5a6c98, ambientIntensity: 0.25,
+    top: 0x07142c, bottom: 0x16375a, low: 0x24506a,
+    sun: 0x6a80c0, sunIntensity: 0.5, ambient: 0x5a6c98, ambientIntensity: 0.25,
     sunPos: [0.3, 0.7, -0.5], special: 'stars', lamp: true
   },
   'starfield': {
     label: 'Starfield',
-    top: 0x05060f, bottom: 0x0c1230,
-    sun: 0x9fb6ff, sunIntensity: 0.4, ambient: 0x20283f, ambientIntensity: 0.45,
+    top: 0x0a1030, bottom: 0x232a66, low: 0x4a3f7a,
+    sun: 0x9fb6ff, sunIntensity: 0.55, ambient: 0x20283f, ambientIntensity: 0.45,
     sunPos: [0.3, 0.7, -0.5], special: 'stars'
   },
   'vaporwave': {

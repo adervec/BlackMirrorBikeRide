@@ -149,7 +149,9 @@ src/
   profile/                 rider.js (biometrics→aero) · garage.js (bike build) · customize.js
   routes/                  virtualRoute.js · gpx.js · geo.js · biomes.js · skyboxes.js · bundled.js
   cloud/                   config.js (OAuth gate) · sync.js (Drive REST) · merge.js (pure merge)
-  world/                   scene.js · avatar.js · artifacts.js · textures.js · cameras.js · minimap.js
+  world/                   scene.js (road, light, loop) · sky.js · terrain.js · paint.js (the painted look: brush, ink, grade)
+                           scenery.js (models) · artifacts.js (what stands where) · scatter.js (draws thousands of them cheaply)
+                           avatar.js · textures.js · quality.js · cameras.js · minimap.js
   game/                    session.js (game loop) · hud.js · hudConfig.js · units.js
   ui/                      router + one module per screen
 ```
@@ -215,7 +217,7 @@ live in `public/routes/` and are fetched & merged into every device on app load
 ## Spec coverage
 
 ✅ BLE power (Cycling Power/FTMS) + optional heart rate · ✅ biometric profile affecting
-performance · ✅ bike garage · ✅ avatar + bike customization · ✅ 3D low-poly world +
+performance · ✅ bike garage · ✅ avatar + bike customization · ✅ 3D painted world +
 top-down map icon · ✅ virtual routes (material/incline/length segments) · ✅ skyboxes
 (normal → existentially bizarre) · ✅ **58 biomes / 114 roadside artifact types**,
 from Mojave/redwood/fjord/rice-terraces to the outright bizarre (Void, Flesh,
@@ -236,10 +238,10 @@ device via the repo (`public/routes/`).
 - **Players vs riders are separate**: a *player* is the real human (weight/height → physics);
   *riders* are avatars (have many, each with its own look and visual body, optionally **snapped**
   to a player's proportions). Physics always uses the player; riders/clothing/decals never affect speed.
-- **OG-Xbox-tier graphics**: real-time shadows, PBR materials, ACES tone mapping, full-res.
-  Model smoothness is one knob — `DETAIL` in `src/world/poly.js` scales the tessellation of
-  every curved primitive in the world, the props and the avatar at once (segment counts of
-  4 or fewer are left alone: those are deliberate shapes like pitched roofs, not low detail).
+- **Painted worlds**, after French travel posters of the 1890s: `paint.js` gives every surface brush strokes
+  and banded light, then draws ink outlines from the depth of the finished picture. Scenery is instanced and
+  streams in ahead of the rider. The four detail levels are in `src/world/quality.js`; `DETAIL` in
+  `src/world/poly.js` sets how round curved shapes are.
 - **Detailed avatar face** (Fallout-3 energy): face shape, eyes/iris, brows, nose, mouth, facial
   hair, hair — all customizable.
 - **Vehicles**: bicycle / trike / quad / unicycle / tandem; a **parts shop** spanning real →

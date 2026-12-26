@@ -1,8 +1,7 @@
-// Graphics quality presets. These drive renderer resolution, shadow fidelity,
-// image-based lighting (IBL) and bloom post-processing across the ride world and
-// the garage preview. "high" is the sensible default: crisp, lit and bloomed, yet
-// comfortably 60fps on a modern discrete GPU. "balanced" drops post-processing and
-// resolution for integrated graphics; "ultra" pushes shadow + bloom fidelity.
+// Graphics quality presets for the painted world and the garage: how sharp the
+// picture is, how carefully it is brushed (world/paint.js), how far shadows and
+// scenery reach. Whatever is chosen, a ride that runs slowly lowers its own
+// sharpness (world/scene.js).
 //
 // Quality is read when a renderer is built (entering a ride or the garage), so a
 // change in Settings takes effect the next time you open one of those screens.
@@ -10,47 +9,13 @@
 import { t } from '../i18n.js';
 
 // i18n-keys: Low (phone) | Balanced (integrated GPU) | High (desktop default) | Ultra (discrete GPU)
+//   brush: directions tried per dab (0 = none)   samples: edge smoothing
+//   reach / cover: metres of scenery and of grass  more: how thick it stands
 export const QUALITY_PRESETS = {
-  low: {
-    label: 'Low, for phones',
-    pixelRatioCap: 1,
-    shadowMapSize: 1024,
-    env: false,
-    anisotropy: 2,
-    bloom: false,
-    antialias: false,
-    shadows: false,
-  },
-  balanced: {
-    label: 'Medium, for laptops',
-    pixelRatioCap: 1.5,
-    shadowMapSize: 2048,
-    env: true,
-    anisotropy: 4,
-    bloom: false,
-  },
-  high: {
-    label: 'High, for desktops',
-    pixelRatioCap: 2,
-    shadowMapSize: 3072,
-    env: true,
-    anisotropy: 8,
-    bloom: true,
-    bloomStrength: 0.45,
-    bloomRadius: 0.4,
-    bloomThreshold: 0.75,
-  },
-  ultra: {
-    label: 'Highest, for a strong graphics card',
-    pixelRatioCap: 2,
-    shadowMapSize: 4096,
-    env: true,
-    anisotropy: 16,
-    bloom: true,
-    bloomStrength: 0.7,
-    bloomRadius: 0.5,
-    bloomThreshold: 0.62,
-  },
+  low: { label: 'Low, for phones', pixelRatioCap: 1.25, shadows: false, shadowMapSize: 1024, shadowReach: 30, anisotropy: 2, samples: 2, brush: 0, reach: 380, cover: 28, more: 0.9, sky: 0.5 },
+  balanced: { label: 'Medium, for laptops', pixelRatioCap: 1.25, shadows: true, shadowMapSize: 2048, shadowReach: 45, anisotropy: 4, samples: 4, brush: 4, reach: 600, cover: 45, more: 1.2, sky: 1 },
+  high: { label: 'High, for desktops', pixelRatioCap: 2, shadows: true, shadowMapSize: 4096, shadowReach: 70, anisotropy: 8, samples: 4, brush: 8, reach: 850, cover: 70, more: 1.5, sky: 1 },
+  ultra: { label: 'Highest, for a strong graphics card', pixelRatioCap: 2, shadows: true, shadowMapSize: 4096, shadowReach: 90, anisotropy: 16, samples: 8, brush: 8, reach: 1100, cover: 95, more: 2, sky: 1.5 },
 };
 
 // iPadOS reports a Mac UA; the touch-points check catches it.

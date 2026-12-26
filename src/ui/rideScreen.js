@@ -462,6 +462,7 @@ export function renderRide(ctx) {
 
     if (mode === 'ride' && (!sensors.powerSource || ctx.params.practice)) {
       sensors.startSimulator('manual');
+      if (innerWidth < 700) devices?.fold(); // on a phone the open box covers the rider
       flashBanner(workout ? t('Simulator on. It follows the workout.') : t('Practice, without a bike. Change the watts with the up and down keys.'), 6000);
     } else if (mode === 'ride') {
       say('start', workout ? t('{workout} on {route}.', { workout: workout.name, route: route.name }) : t('{route}, {dist}.', { route: route.name, dist: formatString('distance', session.lapLen, s.settings.units) }), 5000);

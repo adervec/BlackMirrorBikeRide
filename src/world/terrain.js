@@ -15,9 +15,13 @@ const smooth = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a
 // Rolling ground, -1 to 1.
 const roll = (x, z) => (Math.sin(x * 0.011 + z * 0.006) + Math.cos(z * 0.013 - x * 0.004) + 0.6 * Math.sin(x * 0.027 - z * 0.022)) / 2.6;
 
-// rollAt(point) scales the hills (0 keeps a biome flat)
-export function buildGround(points, rollAt = () => 1) {
+// rollAt(point) scales the hills (0 keeps a biome flat); wet(point) says where the
+// sea or a lake lies beside the road. All water is one level, just under the
+// lowest point of the course, so a road high up gets a cliff.
+export function buildGround(points, rollAt = () => 1, wet = null) {
   const P = points, buckets = new Map();
+  const turned = P[P.length - 1].heading - P[0].heading; // the water goes on the outside of a loop
+  const sea = wet && P.some(wet) ? { level: P.reduce((a, p) => Math.min(a, p.y), Infinity) - 2.2, side: turned > 0 ? -1 : 1 } : null;
   P.forEach((p, i) => {
     const k = key(Math.floor(p.x / CELL), Math.floor(p.z / CELL));
     const b = buckets.get(k); if (b) b.push(i); else buckets.set(k, [i]);
@@ -83,8 +87,11 @@ export function buildGround(points, rollAt = () => 1) {
     const r = Math.min(dist[c[0]], dist[c[1]], dist[c[2]], dist[c[3]]) < 90 ? road(x, z) : null;
     if (r && r.flat < Infinity) return r.flat - UNDER;
     const d = r ? r.d : mix(dist), far = mix(base);
-    const y = r ? r.y + (far - r.y) * smooth(24, 60, d) : far;
-    return y - UNDER + roll(x, z) * Math.min(14, Math.max(0, d - 10) * 0.045) * rollAt(P[r ? r.n : near[c[(u > 0.5 ? 1 : 0) + (v > 0.5 ? 2 : 0)]]]);
+    const y = r ? r.y + (far - r.y) * smooth(24, 60, d) : far, p = P[r ? r.n : near[c[(u > 0.5 ? 1 : 0) + (v > 0.5 ? 2 : 0)]]];
+    const land = y - UNDER + roll(x, z) * Math.min(38, Math.max(0, d - 10) * 0.045 + Math.max(0, d - 120) * 0.07) * rollAt(p);
+    if (!sea) return land;
+    if (wet(p) && ((z - p.z) * Math.cos(p.heading) - (x - p.x) * Math.sin(p.heading)) * sea.side > 0) return Math.min(land, land + (Math.max(sea.level - 5, p.y - (d - 12) * 0.8) - land) * smooth(FLAT, 26, d));
+    return Math.max(land, sea.level + 0.8);
   }
 
   // ---- mesh
@@ -118,5 +125,5 @@ export function buildGround(points, rollAt = () => 1) {
       t.index.push(q, q + n + 1, q + 1, q + 1, q + n + 1, q + n + 2);
     }
   }
-  return { tiles: [...tiles.values()], heightAt, roadDistance: (x, z) => road(x, z)?.d ?? 64, roll };
+  return { tiles: [...tiles.values()], sea, heightAt, roadDistance: (x, z) => road(x, z)?.d ?? 64, roll };
 }

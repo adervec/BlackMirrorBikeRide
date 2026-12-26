@@ -85,7 +85,7 @@ const flat = buildProfile({ ...route, segments: [route.segments[0]] });
 assert(groupsFor(flat.points).length === 1, 'single-surface route makes a single group');
 
 // ---- textures: cached, wrapping, and drawn for every surface id ----
-const { surfaceTexture, groundTexture } = await import('../src/world/textures.js');
+const { surfaceTexture, gridTexture } = await import('../src/world/textures.js');
 const { SURFACES } = await import('../src/physics/surfaces.js');
 
 const a = surfaceTexture('asphalt');
@@ -96,7 +96,7 @@ assert(a.image.width === 256 && a.image.height === 256, 'texture is 256x256');
 assert(surfaceTexture('cobbles') !== a, 'different surfaces get different textures');
 assert(surfaceTexture('nonsense-surface') === surfaceTexture('asphalt'), 'unknown surface falls back to asphalt');
 assert(Object.keys(SURFACES).every((id) => surfaceTexture(id)?.isTexture), 'every defined surface draws a texture');
-assert(groundTexture()?.isTexture && groundTexture() === groundTexture(), 'ground texture built and cached');
+assert(gridTexture()?.isTexture && gridTexture() === gridTexture(), 'grid texture built and cached');
 
 console.log(`\n${fails === 0 ? '✅ ALL TEXTURE CHECKS PASSED' : '❌ ' + fails + ' CHECK(S) FAILED'}`);
 process.exit(fails === 0 ? 0 : 1);

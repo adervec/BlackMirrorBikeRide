@@ -46,6 +46,14 @@ for (const f of readdirSync('public/routes').filter((x) => x !== 'index.json')) 
   }
   assert(g.tiles.every((t) => t.positions.every(Number.isFinite)), '. ' + f + ' has only real heights');
 }
+// A coast: water on one side only, always below the road, dry land on the other.
+{
+  const pts = buildProfile({ segments: [{ surface: 'asphalt', gradient: 0.03, length: 900, biome: 'coastal', turn: 40 }] }).points, g = buildGround(pts, () => 1, () => true), p = pts[120];
+  const y = (off) => g.heightAt(p.x - Math.sin(p.heading) * off, p.z + Math.cos(p.heading) * off);
+  assert(g.sea && pts.every((q) => q.y > g.sea.level + 1.5), 'the sea lies below the whole road');
+  assert(y(120 * g.sea.side) < g.sea.level && y(-120 * g.sea.side) > g.sea.level, 'water on the outer side, land on the other');
+  assert(Math.abs(y(6 * g.sea.side) - p.y) < 0.6, 'the shore starts beyond the roadside');
+}
 assert(worst < 0.06, `the ground never covers the road (closest ${worst.toFixed(2)} m, ${worstAt})`);
 assert(gaps === 0, `there is ground under all ${checked} places checked (${gaps} without)`);
 assert(loose === 0, `the road never floats more than 1.2 m above it (${loose} do)`);

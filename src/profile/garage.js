@@ -5,13 +5,15 @@
 
 // Wheel layout is in avatar-local space: +x is forward, z is lateral.
 // Vehicle types and riding positions are translated where rendered; frame / wheel / tyre names are catalogue names.
-// i18n-keys: Unicycle | Bicycle | Tricycle | Quad Bike | Tandem | Hoods | Drops | Aero Bars | Upright
+// i18n-keys: Unicycle | Bicycle | Tricycle | Quad Bike | Tandem | 1890s Safety Bicycle | Penny-Farthing | Hoods | Drops | Aero Bars | Upright
 export const VEHICLE_TYPES = {
   unicycle: { label: 'Unicycle', extraMass: -2.5, wheels: [{ x: 0.0, z: 0 }] },
   bike:     { label: 'Bicycle',  extraMass: 0,    wheels: [{ x: 0.6, z: 0 }, { x: -0.6, z: 0 }] },
   trike:    { label: 'Tricycle', extraMass: 3.0,  wheels: [{ x: 0.62, z: 0 }, { x: -0.55, z: 0.4 }, { x: -0.55, z: -0.4 }] },
   quad:     { label: 'Quad Bike',extraMass: 6.5,  wheels: [{ x: 0.62, z: 0.38 }, { x: 0.62, z: -0.38 }, { x: -0.6, z: 0.4 }, { x: -0.6, z: -0.4 }] },
-  tandem:   { label: 'Tandem',   extraMass: 4.0,  wheels: [{ x: 0.9, z: 0 }, { x: -0.9, z: 0 }] }
+  tandem:   { label: 'Tandem',   extraMass: 4.0,  wheels: [{ x: 0.9, z: 0 }, { x: -0.9, z: 0 }] },
+  safety:   { label: '1890s Safety Bicycle', extraMass: 5.0, wheels: [{ x: 0.52, z: 0 }, { x: -0.52, z: 0 }] },
+  penny:    { label: 'Penny-Farthing', extraMass: 8.0, wheels: [{ x: 0.12, z: 0, r: 0.68 }, { x: -0.72, z: 0, r: 0.21 }] }
 };
 
 export const FRAMES = {

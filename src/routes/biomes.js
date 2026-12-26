@@ -1,6 +1,8 @@
 // Biomes describe the look of the ground level and what artifacts scatter along
 // the roadside. The renderer (world/scene.js, world/artifacts.js) consumes
-// these. Artifact `density` is roughly items per 100 m per side.
+// these. Artifact `density` is roughly items per 100 m per side; `every` instead
+// stands one every so many metres, in a row. The looks shared by several biomes
+// (what grows by the road, the far horizon, paving, water) are listed at the end.
 
 export const BIOMES = {
   mojave: {
@@ -84,7 +86,7 @@ export const BIOMES = {
     fogDensity: 0.0024,
     defaultSurface: 'smooth-asphalt',
     artifacts: [
-      { type: 'building',   density: 2.2 },
+      { type: 'building', every: 11.6 },
       { type: 'streetlamp', density: 1.0 },
       { type: 'roadsign',   density: 0.3 },
       { type: 'bollard',    density: 0.6 }
@@ -226,7 +228,7 @@ export const BIOMES = {
     artifacts: [
       { type: 'hedge',      density: 2.0 },
       { type: 'deciduous',  density: 1.2 },
-      { type: 'house',      density: 1.0 },
+      { type: 'house',      every: 17 },
       { type: 'streetlamp', density: 0.8 },
       { type: 'mailbox',    density: 0.5 }
     ]
@@ -379,7 +381,7 @@ export const BIOMES = {
     fogDensity: 0.0026,
     defaultSurface: 'cobbles',
     artifacts: [
-      { type: 'timberhouse', density: 1.6 },
+      { type: 'timberhouse', every: 8.6 },
       { type: 'lantern',     density: 1.0 },
       { type: 'stonewall',   density: 0.8 },
       { type: 'well',        density: 0.2 }
@@ -813,6 +815,30 @@ export const BIOMES = {
     artifacts: []
   }
 };
+
+// cover: what grows or lies beside the road (world/scenery.js)
+// far:   what stands on the horizon (world/sky.js); hills unless listed
+// kerb:  a raised pavement beside the road
+// water: the sea or a lake lies on the outer side of the road
+const LOOKS = {
+  cover: {
+    grass: 'alpine farmland lakeside vineyard suburban orchard windfarm sunflower cornfield terraces airfield fjord satellite moorland swamp mangrove',
+    ferns: 'forest jungle redwood bamboo karst mushroom',
+    dry: 'savanna prairie olivegrove lavender ruins badlands graveyard',
+    sand: 'mojave coastal oasis dunes canyon',
+    stones: 'volcanic quarry geothermal saltflat bonefield industrial harbour',
+    leaves: 'autumnforest', petals: 'sakura temple', snow: 'tundra glacier snowforest',
+  },
+  far: {
+    peaks: 'alpine tundra glacier fjord karst snowforest volcanic geothermal temple',
+    mesas: 'mojave canyon badlands ruins',
+    city: 'urban industrial oldtown servers',
+    none: 'neongrid saltflat void mirrorfield staticfield chessboard',
+  },
+};
+for (const [look, kinds] of Object.entries(LOOKS)) for (const [kind, ids] of Object.entries(kinds)) for (const id of ids.split(' ')) BIOMES[id][look] = kind;
+for (const id of ['urban', 'oldtown', 'suburban', 'harbour', 'industrial']) BIOMES[id].kerb = true;
+for (const id of ['coastal', 'harbour', 'lakeside', 'fjord', 'mangrove']) BIOMES[id].water = true;
 
 export const DEFAULT_BIOME = 'mojave';
 
