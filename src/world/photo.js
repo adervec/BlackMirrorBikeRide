@@ -75,6 +75,19 @@ export function courseMoments(profile, most = profile.sights ? 24 : 14) {
   for (let i = 0; i < most * 2; i++) add(((i + 0.5) / most) * L * (i < most ? 1 : hash(i)), 0);
   return out;
 }
+// Where a famous sight can be seen from the course, with the camera turned so that it stands behind the rider.
+const TALL = { eiffel: 330, arc: 50, pyramid: 22, sacrecoeur: 83, notredame: 69, moulin: 12, obelisk: 23, goldengate: 227, transamerica: 260, coit: 64, palace: 49, ferry: 75, sutro: 298, westertoren: 87, windmill: 27, tokyotower: 333, yagura: 15 };
+export function sightMoments(world, sights = []) {
+  const { profile } = world, out = [];
+  for (const [kind, x, z, y] of sights) {
+    const H = TALL[kind]; if (!H) continue; const want = 40 + H * 1.5, seen = [];
+    for (let pos = 15; pos < profile.totalLength - 15; pos += 20) { const p = profileAt(profile, pos), d = Math.hypot(x - p.x, z - p.z); if (d > 20 + H * 0.5 && d < 150 + H * 3) seen.push({ pos, p, d }); }
+    const open = ({ p, d }) => { const n = Math.ceil(d / 50), at = (i) => ({ x: p.x + ((x - p.x) * i) / n, y: p.y + 2 + ((y + H * 0.55 - p.y - 2) * i) / n, z: p.z + ((z - p.z) * i) / n }); for (let i = 1; i < n; i++) if (world.props.clear(at(i - 1), at(i)) < 1) return false; return true; };
+    const best = seen.sort((a, b) => Math.abs(a.d - want) - Math.abs(b.d - want)).filter((m) => open(m)).slice(0, 2);
+    for (const { pos, p, d } of best) for (const off of [0.28, -0.28]) out.push({ pos, dir: 1, weight: kind === 'goldengate' ? 5 : 2.5, free: { yaw: Math.atan2(z - p.z, x - p.x) - p.heading + Math.PI + off, up: 1, away: 6.5, lift: Math.min(1, (H / d) * 1.6), tilt: 0, fov: 58 } });
+  }
+  return out;
+}
 // Along a ride: the moments the rider marked, then the ones worth remembering.
 export function rideMoments(act, samples, profile, most = 12) {
   const out = [], T = samples[samples.length - 1]?.t || 1, add = (i, weight, marked) => {
@@ -102,7 +115,7 @@ const encode = (canvas, q) => { const u = canvas.toDataURL('image/webp', q); ret
 // Returns [{ img: data URL, sig, pos, dir, shot, side }], best first. alive() false stops it.
 export async function bestPictures(world, moments, { n = 4, angles = 3, past = [], key = '', size = [640, 360], quality = 0.72, alive = () => true, rest = () => new Promise((r) => setTimeout(r)) } = {}) {
   const tried = [], like = SHOTS[[...key].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % SHOTS.length];
-  for (const [i, m] of moments.entries()) for (let a = 0; a < angles; a++) {
+  for (const [i, m] of moments.entries()) for (let a = 0; a < (m.free ? 1 : angles); a++) {
     await rest(); if (!alive()) return [];
     const shot = SHOTS[(i * 2 + a * 3) % SHOTS.length], side = hash(i * 7 + a) < 0.5 ? -1 : 1, moment = { ...m, shot, side, legs: hash(i + a * 11) * 6.28 };
     const { canvas, info } = still(world, moment, 256, 144), px = toSmall(canvas), sig = signature(px), worth = score(info, looks(px), m.weight || 0);

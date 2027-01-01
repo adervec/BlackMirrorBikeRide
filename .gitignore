@@ -16,3 +16,6 @@ RESUME CLAUDE*.ps1
 
 # translation work files (node ../CoworkSyncHub/i18n.mjs todo .)
 public/locales/_todo/
+
+# Python leftovers
+__pycache__/

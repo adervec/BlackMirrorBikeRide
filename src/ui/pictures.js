@@ -8,7 +8,7 @@ import { resolveSkybox } from '../routes/skyboxes.js';
 import { outline } from '../routes/course.js';
 import { buildProfile } from '../routes/virtualRoute.js';
 import { loadCity, pathProfile } from '../routes/city.js';
-import { bestPictures, courseMoments, rideMoments, pictureUrl } from '../world/photo.js';
+import { bestPictures, courseMoments, sightMoments, rideMoments, pictureUrl } from '../world/photo.js';
 import { t } from '../i18n.js';
 
 const BASE = import.meta.env?.BASE_URL || '/';
@@ -58,7 +58,7 @@ async function inWorld(route, { quality = null, plain = false, samples = null },
     return await use(world);
   } finally { world.dispose(); host.remove(); }
 }
-export const drawCourse = (route, { past = [], ...how } = {}) => inWorld(route, how, (world) => bestPictures(world, courseMoments(world.profile), { past, key: route.id }));
+export const drawCourse = (route, { past = [], ...how } = {}) => inWorld(route, how, (world) => bestPictures(world, [...courseMoments(world.profile), ...sightMoments(world, world.city && !world.city.made ? world.city.raw.sights : [])], { past, key: route.id }));
 
 // One picture after another, only while the screen is still open and nothing is being touched.
 // next() gives a job (a function to run) or null when all is done.

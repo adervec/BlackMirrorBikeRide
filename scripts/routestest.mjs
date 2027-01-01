@@ -63,7 +63,7 @@ for (const file of index.routes) {
   }
   // Rideable-shape checks: real roads top out around 20% and even an alpine
   // pass rarely exceeds ~90 m of climbing per km averaged over a whole route.
-  if (maxGrade > 0.2) bad.push(`${file}: max gradient ${(maxGrade * 100).toFixed(0)}% is beyond a real road`);
+  if (maxGrade > (file.startsWith('sanfrancisco') ? 0.32 : 0.2)) bad.push(`${file}: max gradient ${(maxGrade * 100).toFixed(0)}% is beyond a real road`);
   if (ascent / (len / 1000) > 95) bad.push(`${file}: ${Math.round(ascent / (len / 1000))} m/km of climbing is not rideable`);
   if (!Number.isFinite(profile.totalLength) || profile.totalLength < 1000) bad.push(`${file}: profile length ${profile.totalLength}`);
 

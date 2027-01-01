@@ -1,0 +1,53 @@
+// What the houses of each city look like: four kinds of wall, each a window drawn many
+// times over, with the colours the wall may have. The shapes are real; these are made up.
+// w, h: one window's share of the wall in metres. draw(x, w, h, n, row): n is chance, row 0 to 3 from the top.
+// shops: may have shops at street level. tank: may carry a water tank. Kind 2 is always glass.
+const LIT = '#e8c878';
+const pane = (x, w, h, a, b, c, d, colour) => { x.fillStyle = colour; x.fillRect(w * a, h * b, w * c, h * d); };
+const glass = { w: 1.7, h: 3.9, shops: true, wall: ['#8fb8c0', '#7da4b4', '#9cc4bc', '#6f93a8', '#a8c0c4', '#c0a878'], draw(x, w, h, n) { pane(x, w, h, 0.07, 0.05, 0.86, 0.72, ['#5f8898', '#6f9aa6', '#54798c', '#80aab0'][n % 4]); x.fillStyle = 'rgba(255,255,240,.28)'; if (n % 3 === 0) { x.beginPath(); x.moveTo(w * 0.1, h * 0.7); x.lineTo(w * 0.7, h * 0.08); x.lineTo(w * 0.9, h * 0.08); x.lineTo(w * 0.3, h * 0.75); x.fill(); } } };
+// An iron balcony across the foot of a window.
+const balcony = (x, w, h, from, wide, y = 0.72) => { x.strokeStyle = '#3a3440'; x.lineWidth = 3; x.beginPath(); x.moveTo(w * from, h * y); x.lineTo(w * (from + wide), h * y); x.moveTo(w * from, h * 0.95); x.lineTo(w * (from + wide), h * 0.95); x.stroke(); x.lineWidth = 1.6; x.beginPath(); for (let k = 0; k <= 9; k++) { const u = w * (from + (wide * k) / 9); x.moveTo(u, h * y); x.lineTo(u, h * 0.95); } x.stroke(); };
+
+export const STYLES = {
+  newyork: {
+    0: { w: 3.1, h: 3.5, shops: true, tank: true, wall: ['#c9694f', '#b9573f', '#d08a5c', '#a84c3c', '#c98f6a', '#d8a878'], draw(x, w, h, n) { x.fillStyle = '#f7ecd8'; x.fillRect(w * 0.24, h * 0.16, w * 0.52, h * 0.64); x.fillStyle = n % 5 === 0 ? LIT : n % 3 ? '#41556b' : '#5a7382'; x.fillRect(w * 0.29, h * 0.21, w * 0.42, h * 0.54); x.fillStyle = '#f7ecd8'; x.fillRect(w * 0.29, h * 0.46, w * 0.42, h * 0.035); if (n % 4 === 1) { x.fillStyle = 'rgba(247,236,216,.75)'; x.fillRect(w * 0.29, h * 0.21, w * 0.42, h * 0.2); } x.fillStyle = 'rgba(80,40,40,.35)'; x.fillRect(w * 0.22, h * 0.8, w * 0.56, h * 0.05); } },
+    1: { w: 3.3, h: 3.8, shops: true, tank: true, wall: ['#e2cfa6', '#d8c4a0', '#ead9b8', '#cdbb9c', '#e6c998'], draw(x, w, h, n) { x.fillStyle = 'rgba(120,95,80,.4)'; x.fillRect(w * 0.26, h * 0.12, w * 0.5, h * 0.7); x.fillStyle = n % 6 === 0 ? LIT : n % 2 ? '#4a6070' : '#5d7886'; x.fillRect(w * 0.3, h * 0.16, w * 0.42, h * 0.62); x.fillStyle = 'rgba(255,248,230,.8)'; x.fillRect(w * 0.49, h * 0.16, w * 0.035, h * 0.62); x.fillRect(0, h * 0.94, w, h * 0.06); } },
+    2: glass,
+    3: { w: 2.3, h: 3.4, wall: ['#9c6248', '#8a5644', '#b07a58', '#a05a44', '#c79a74', '#7f5a4c'], draw(x, w, h, n) { x.fillStyle = '#e8d2ac'; x.fillRect(w * 0.2, h * 0.1, w * 0.6, h * 0.09); x.fillStyle = n % 5 === 0 ? LIT : '#3f5262'; x.fillRect(w * 0.27, h * 0.2, w * 0.46, h * 0.6); x.fillStyle = '#e8d2ac'; x.fillRect(w * 0.27, h * 0.48, w * 0.46, h * 0.03); x.fillRect(w * 0.2, h * 0.8, w * 0.6, h * 0.06); } },
+    roofs: ['#8a7f7c', '#a08c7a', '#6f7a80', '#b09a80'], steep: '#7a5a50'
+  },
+  paris: {
+    0: { w: 2.5, h: 3.3, shops: true, wall: ['#ecdcb6', '#e6d3a8', '#f0e2c2', '#e0cca4', '#ead6b4'], draw(x, w, h, n, row) { pane(x, w, h, 0.2, 0.06, 0.6, 0.88, 'rgba(150,120,90,.35)'); pane(x, w, h, 0.27, 0.12, 0.46, 0.82, '#f8f0dc'); pane(x, w, h, 0.31, 0.16, 0.38, 0.76, n % 6 === 0 ? LIT : n % 2 ? '#4c6272' : '#5f7c88'); pane(x, w, h, 0.485, 0.14, 0.03, 0.8, '#f8f0dc'); pane(x, w, h, 0.31, 0.38, 0.38, 0.025, '#f8f0dc'); if (row === 1) balcony(x, w, h, 0, 1); else balcony(x, w, h, 0.24, 0.52, 0.78); pane(x, w, h, 0, 0.965, 1, 0.035, 'rgba(140,110,80,.5)'); } },
+    1: { w: 2.7, h: 3.1, shops: true, wall: ['#f0e6d0', '#e4d6bc', '#ecd8c0', '#d8cdb8', '#f2dfc4', '#e0d0c4'], draw(x, w, h, n) { const s = ['#8fa8a4', '#b8b4a4', '#a8b8c0', '#c4b494'][n % 4]; pane(x, w, h, 0.12, 0.18, 0.2, 0.62, s); pane(x, w, h, 0.68, 0.18, 0.2, 0.62, s); pane(x, w, h, 0.33, 0.18, 0.34, 0.62, n % 6 === 0 ? LIT : '#4e6472'); pane(x, w, h, 0.485, 0.18, 0.03, 0.62, '#f4ead4'); for (let k = 0; k < 6; k++) { pane(x, w, h, 0.13, 0.22 + k * 0.095, 0.18, 0.018, 'rgba(60,70,70,.3)'); pane(x, w, h, 0.69, 0.22 + k * 0.095, 0.18, 0.018, 'rgba(60,70,70,.3)'); } } },
+    2: glass,
+    3: { w: 4.2, h: 6.2, wall: ['#e8cf98', '#e2c890', '#ecd8a8'], draw(x, w, h, n) { x.fillStyle = 'rgba(140,105,70,.4)'; x.beginPath(); x.arc(w * 0.5, h * 0.34, w * 0.27, Math.PI, 0); x.rect(w * 0.23, h * 0.34, w * 0.54, h * 0.52); x.fill(); x.fillStyle = n % 7 === 0 ? LIT : '#52697a'; x.beginPath(); x.arc(w * 0.5, h * 0.36, w * 0.2, Math.PI, 0); x.rect(w * 0.3, h * 0.36, w * 0.4, h * 0.46); x.fill(); pane(x, w, h, 0.485, 0.24, 0.03, 0.58, '#f6e8c4'); pane(x, w, h, 0.02, 0, 0.1, 0.94, 'rgba(255,246,220,.55)'); pane(x, w, h, 0.12, 0, 0.025, 0.94, 'rgba(130,95,70,.35)'); pane(x, w, h, 0, 0.93, 1, 0.07, 'rgba(255,246,220,.7)'); } },
+    roofs: ['#8d9aa6', '#9aa4ac', '#a8a49c', '#7f8c9a'], steep: '#66788c', windows: '#f2e6cc'
+  },
+  sanfrancisco: {
+    0: { w: 3.6, h: 3.4, wall: ['#f0a890', '#98c8d0', '#f8dc90', '#b0d098', '#e0b0d0', '#f8ecd4', '#80b4c4', '#f0a070', '#b8dccc'], draw(x, w, h, n) { pane(x, w, h, 0.1, 0.02, 0.8, 0.94, 'rgba(255,250,236,.45)'); pane(x, w, h, 0.14, 0.06, 0.72, 0.08, '#fffaf0'); pane(x, w, h, 0.14, 0.74, 0.72, 0.05, '#fffaf0'); for (const [a, c] of [[0.17, 0.14], [0.36, 0.28], [0.69, 0.14]]) { pane(x, w, h, a - 0.02, 0.16, c + 0.04, 0.56, '#fffaf0'); pane(x, w, h, a, 0.19, c, 0.5, n % 5 === 0 ? LIT : '#50687a'); pane(x, w, h, a, 0.42, c, 0.025, '#fffaf0'); } for (let k = 0; k < 6; k++) pane(x, w, h, 0.17 + k * 0.115, 0.81, 0.07, 0.1, 'rgba(120,80,80,.22)'); } },
+    1: { w: 3, h: 3.2, shops: true, wall: ['#f2e6d0', '#ecd4b8', '#e6c8b0', '#dce0d4', '#f0dcc0', '#e0d0c0'], draw(x, w, h, n) { pane(x, w, h, 0.2, 0.2, 0.6, 0.52, '#fbf4e4'); pane(x, w, h, 0.24, 0.24, 0.52, 0.44, n % 5 === 0 ? LIT : n % 2 ? '#4e6878' : '#6a8894'); pane(x, w, h, 0.485, 0.24, 0.03, 0.44, '#fbf4e4'); pane(x, w, h, 0.18, 0.74, 0.64, 0.04, 'rgba(130,90,70,.35)'); } },
+    2: glass,
+    3: { w: 3.2, h: 3.9, shops: true, wall: ['#c8785c', '#d8b088', '#b86a52', '#e0c8a0', '#c89478'], draw(x, w, h, n) { pane(x, w, h, 0.14, 0.14, 0.72, 0.6, 'rgba(70,40,40,.3)'); pane(x, w, h, 0.18, 0.18, 0.64, 0.54, n % 6 === 0 ? LIT : '#50687a'); for (const a of [0.38, 0.6]) pane(x, w, h, a, 0.18, 0.025, 0.54, '#f2e4cc'); pane(x, w, h, 0.18, 0.4, 0.64, 0.02, '#f2e4cc'); pane(x, w, h, 0, 0.92, 1, 0.05, 'rgba(255,240,214,.5)'); } },
+    roofs: ['#a8a09a', '#b8a894', '#8f9498', '#c0b4a4'], steep: '#8a7468', windows: '#f6ecd8'
+  },
+  amsterdam: {
+    0: { w: 1.9, h: 3.2, shops: true, wall: ['#9c6a58', '#7c564c', '#b08468', '#6c5450', '#a07c68', '#c09c7c', '#8a6658'], draw(x, w, h, n) { pane(x, w, h, 0.18, 0.1, 0.64, 0.06, '#e8d0a8'); pane(x, w, h, 0.2, 0.16, 0.6, 0.7, '#fbf4e2'); pane(x, w, h, 0.26, 0.2, 0.48, 0.62, n % 5 === 0 ? LIT : n % 2 ? '#3e5464' : '#547080'); pane(x, w, h, 0.26, 0.42, 0.48, 0.035, '#fbf4e2'); pane(x, w, h, 0.485, 0.2, 0.035, 0.62, '#fbf4e2'); pane(x, w, h, 0.17, 0.86, 0.66, 0.045, '#e8d0a8'); } },
+    1: { w: 1.9, h: 3.2, shops: true, wall: ['#4a4a50', '#e8dcc0', '#5a4038', '#4c5c50', '#d8c4a4', '#3e4654'], draw(x, w, h, n) { const s = ['#4f7a5c', '#a84438', '#3c5a78'][n % 3]; pane(x, w, h, 0.04, 0.16, 0.14, 0.68, s); pane(x, w, h, 0.82, 0.16, 0.14, 0.68, s); pane(x, w, h, 0.2, 0.14, 0.6, 0.72, '#fbf4e2'); pane(x, w, h, 0.26, 0.19, 0.48, 0.62, n % 5 === 0 ? LIT : '#465e6e'); pane(x, w, h, 0.26, 0.42, 0.48, 0.035, '#fbf4e2'); pane(x, w, h, 0.485, 0.19, 0.035, 0.62, '#fbf4e2'); } },
+    2: glass,
+    3: { w: 3.6, h: 5, wall: ['#c08a6c', '#b87860', '#d8c09c', '#a86c58'], draw(x, w, h, n) { x.fillStyle = '#efe0c0'; x.beginPath(); x.arc(w * 0.5, h * 0.3, w * 0.25, Math.PI, 0); x.rect(w * 0.25, h * 0.3, w * 0.5, h * 0.54); x.fill(); x.fillStyle = n % 6 === 0 ? LIT : '#46606e'; x.beginPath(); x.arc(w * 0.5, h * 0.31, w * 0.19, Math.PI, 0); x.rect(w * 0.31, h * 0.31, w * 0.38, h * 0.48); x.fill(); pane(x, w, h, 0.485, 0.2, 0.03, 0.6, '#efe0c0'); pane(x, w, h, 0, 0.9, 1, 0.06, '#efe0c0'); } },
+    roofs: ['#8a6a5c', '#7c6e6a', '#9a7460', '#6f6c70'], steep: '#a86c54', windows: '#f4ead2', ridge: '#8a6456'
+  },
+  tokyo: {
+    0: { w: 3.6, h: 3, shops: true, wall: ['#ece4d4', '#dcd4c4', '#e4d8d0', '#d0d4d0', '#e8dcc4', '#c8b8a8'], draw(x, w, h, n) { pane(x, w, h, 0.06, 0.1, 0.88, 0.52, 'rgba(70,70,90,.4)'); pane(x, w, h, 0.12, 0.14, 0.36, 0.48, n % 11 === 0 ? LIT : n % 2 ? '#5a7888' : '#7c98a0'); pane(x, w, h, 0.52, 0.14, 0.36, 0.48, n % 3 ? '#48646f' : '#8fa8a8'); pane(x, w, h, 0.02, 0.6, 0.96, 0.3, '#f6f0e4'); for (let k = 0; k < 11; k++) pane(x, w, h, 0.05 + k * 0.085, 0.63, 0.018, 0.24, 'rgba(120,110,120,.3)'); if (n % 3 === 0) { const c = ['#d8705c', '#f4ead8', '#6f9cb0'][n % 3 ? 1 : (n >> 2) % 3]; pane(x, w, h, 0.2, 0.44, 0.12, 0.2, c); pane(x, w, h, 0.34, 0.44, 0.1, 0.17, '#f4ead8'); } } },
+    1: { w: 2.6, h: 3.5, shops: true, wall: ['#d8d4cc', '#c4ccd0', '#e0d4c0', '#b8b4b4', '#d4c0ac', '#e8e4d8'], draw(x, w, h, n) { pane(x, w, h, 0, 0.16, 1, 0.54, 'rgba(90,90,110,.35)'); pane(x, w, h, 0.03, 0.2, 0.45, 0.46, n % 9 === 0 ? LIT : n % 2 ? '#56788a' : '#7f9ca4'); pane(x, w, h, 0.52, 0.2, 0.45, 0.46, n % 3 ? '#6a90a0' : '#4c6878'); pane(x, w, h, 0, 0.86, 1, 0.05, 'rgba(80,70,80,.25)'); } },
+    2: glass,
+    3: { w: 2.8, h: 4, shops: true, wall: ['#b4563e', '#c06a4c', '#a84c3c'], draw(x, w, h, n) { pane(x, w, h, 0.2, 0.1, 0.6, 0.1, '#f4e8d0'); pane(x, w, h, 0.22, 0.2, 0.56, 0.56, '#f4e8d0'); pane(x, w, h, 0.29, 0.25, 0.42, 0.48, n % 5 === 0 ? LIT : '#465e6e'); pane(x, w, h, 0, 0.88, 1, 0.06, '#f4e8d0'); } },
+    roofs: ['#a4a4a4', '#b4aca0', '#8f989c', '#9ab0a0'], steep: '#5c6c70', windows: '#ece4d4', signs: ['珈琲', '寿司', '自転車', '本と雑誌', '酒場', 'カラオケ', '薬局', 'ラーメン']
+  }
+};
+// Upright shop signs, eight side by side.
+export function drawSigns(x, W, H, words) {
+  const w = W / words.length, tint = [['#c8402c', '#fff4dc'], ['#f6ecd0', '#b8342c'], ['#2c6c88', '#fff4dc'], ['#f0c040', '#3a2c40'], ['#3a3448', '#ffd070'], ['#d8587c', '#fff4dc'], ['#3c8468', '#fff4dc'], ['#f08838', '#3a2430']];
+  words.forEach((t, i) => { const [a, b] = tint[i % tint.length], n = [...t].length, s = Math.min(w * 0.74, (H * 0.9) / n); x.fillStyle = a; x.fillRect(i * w, 0, w, H); x.strokeStyle = b; x.lineWidth = 4; x.strokeRect(i * w + 5, 5, w - 10, H - 10); x.fillStyle = b; x.font = `bold ${s}px sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; [...t].forEach((c, k) => x.fillText(c === 'ー' ? '｜' : c, (i + 0.5) * w, H / 2 + (k - (n - 1) / 2) * s * 1.02)); });
+}
+export const styleOf = (raw) => STYLES[raw.style] || STYLES.newyork;

@@ -30,7 +30,7 @@ export function paintCity(g, f, city, { plain = false, ridden = null } = {}) {
     if (!plain) { g.lineJoin = 'round'; g.lineWidth = Math.min(14, 90 * f.scale + 3); fill(S.land, '#7cc0b4'); g.strokeStyle = '#7cc0b4'; g.stroke(); } fill(S.land, C.land, C.edge); // shallows, then the land
     if (!plain) { const D = city.raw.dem; g.save(); g.clip(); g.imageSmoothingEnabled = true; g.drawImage(S.relief, X(D.x), Y(D.z), S.relief.width * (D.step / 2) * f.scale, S.relief.height * (D.step / 2) * f.scale); g.restore(); }
   }
-  fill(S.green, C.green); fill(S.water, C.water, C.edge);
+  fill(S.green, C.green); fill(S.water, C.water, city.raw.cut ? C.water : C.edge);
   if (C.built && f.scale > 0.06) { const edge = f.scale > 0.4 ? C.edge : null; fill(S.built.filter((b) => b.tall < 60), C.built, edge); fill(S.built.filter((b) => b.tall >= 60), C.tall, edge); }
   g.lineCap = 'round'; g.lineJoin = 'round'; g.setLineDash([]);
   const line = (list, colour, width) => { g.beginPath(); for (const e of list) if (seen(e)) trace(e.p); g.strokeStyle = colour; g.lineWidth = width; g.stroke(); };

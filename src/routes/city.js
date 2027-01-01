@@ -9,6 +9,10 @@ import { t } from '../i18n.js';
 
 export const CITIES = {
   newyork: { name: 'New York', v: 1, skybox: 'golden-hour' },
+  paris: { name: 'Paris', v: 1, skybox: 'clear-day', start: { x: -1910, z: -900 } },
+  sanfrancisco: { name: 'San Francisco', v: 1, skybox: 'golden-hour', start: { x: 1880, z: 30 } },
+  amsterdam: { name: 'Amsterdam', v: 1, skybox: 'clear-day', start: { x: -700, z: -400 } },
+  tokyo: { name: 'Tokyo', v: 1, skybox: 'clear-day', start: { x: 150, z: -100 } },
   mirror: { name: 'Mirror Island', v: 1, skybox: 'golden-hour', made: true, start: { x: 40, z: 900 } } // invented: scripts/make-island.mjs
 };
 export const freeId = (city) => 'city~' + city;
@@ -125,7 +129,7 @@ export class Roam {
     const body = this._body(e, d, from == null ? a0 : Math.max(0, Math.min(E.len - c - 1, from)), E.len - b0);
     this.legs.push({ e, d, to: d > 0 ? E.b : E.a });
     if (last && from == null && a0) { // round the corner
-      const a = P[P.length - 1], b = body[0], A = [a.x, a.z, a.y]; for (let i = 1; i < 8; i++) { const f = i / 8, [x, z, y] = mix(mix(A, node, f), mix(node, b, f), f); this._add(x, z, y, E, null, d); }
+      const a = P[P.length - 1], b = body[0], A = [a.x, a.z, a.y]; for (let i = 1; i < 8; i++) { const f = i / 8, [x, z, low] = mix(mix(A, node, f), mix(node, b, f), f), y = this.city.made ? low : f < 0.5 ? a.y + (node[2] - a.y) * 2 * f : node[2] + (b[2] - node[2]) * (2 * f - 1); this._add(x, z, y, E, null, d); } // real crossroads can be on a hilltop: stay on the streets, not under them
     }
     for (const [x, z, y, at] of body) this._add(x, z, y, E, at, d);
     this.legs[this.legs.length - 1].end = P.length - 1; // the last point before the next corner
@@ -206,7 +210,7 @@ export class Roam {
     const all = []; for (let i = K.at; i < P.length && P[i].s < pos; i++) all.push(P[i]); all.push(end); all.forEach((p, i) => { all[i] = [p.x, p.z, p.y, p.s]; });
     const out = K.out.length ? [...K.out] : [all[0]], base = K.at;
     for (let i = 1, from = 0; i < all.length; i++) {
-      const a = all[from], b = all[i + 1]; if (b && b[3] - a[3] < 400 && !leap(all[i], b) && !leap(all[i - 1], all[i])) { let off = 0; for (let k = from + 1; k <= i; k++) { const q = mix(a, b, (all[k][3] - a[3]) / (b[3] - a[3] || 1)); off = Math.max(off, gap(q, all[k]), Math.abs(q[2] - all[k][2])); } if (off < 0.25) continue; }
+      const a = all[from], b = all[i + 1]; if (b && b[3] - a[3] < 400 && !leap(all[i], b) && !leap(all[i - 1], all[i])) { let off = 0; for (let k = from + 1; k <= i; k++) { const q = mix(a, b, (all[k][3] - a[3]) / (b[3] - a[3] || 1)); off = Math.max(off, gap(q, all[k]), Math.abs(q[2] - all[k][2]) * 4); } if (off < 0.25) continue; }
       out.push(all[i]); from = i; if (i < all.length - 2) { K.out = [...out]; K.at = base + i; }
     }
     return pack(out);

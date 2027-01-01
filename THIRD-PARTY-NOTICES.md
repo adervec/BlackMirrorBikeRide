@@ -7,7 +7,11 @@ Black Mirror Bike Ride is MIT-licensed (see `LICENSE`). It ships the third-party
 | three.js | 0.169.0 | MIT | https://github.com/mrdoob/three.js |
 | MakeHuman base mesh, shape targets, skeleton and weights (reduced to `public/body.bin`) | 1.x | CC0 1.0 (public domain); none of MakeHuman's own program code is used | https://github.com/makehumancommunity/makehuman |
 | New York streets, buildings, parks and water (`public/cities/newyork.json`, and the two New York courses in `public/routes/`) | December 2026 | Open Database Licence 1.0 (ODbL): © OpenStreetMap contributors | https://www.openstreetmap.org/copyright |
-| New York heights (in the same files) | 3DEP | Public domain, US Geological Survey | https://www.usgs.gov/3d-elevation-program |
+| New York and San Francisco heights (in the same files) | 3DEP | Public domain, US Geological Survey | https://www.usgs.gov/3d-elevation-program |
+| Paris, San Francisco, Amsterdam and Tokyo streets, buildings, parks and water (`public/cities/`, and their courses in `public/routes/`) | December 2026 | Open Database Licence 1.0 (ODbL): © OpenStreetMap contributors | https://www.openstreetmap.org/copyright |
+| Paris ground and building heights | RGE ALTI, BD TOPO | Licence Ouverte 2.0 (Etalab): © IGN | https://geoservices.ign.fr |
+| Amsterdam ground | AHN, through Terrain Tiles (Mapzen, AWS Open Data) | CC0 1.0; attribution to Terrain Tiles | https://registry.opendata.aws/terrain-tiles/ |
+| Tokyo ground | DEM5A, DEM10B elevation tiles | GSI terms of use, attribution: Geospatial Information Authority of Japan (the heights were processed) | https://maps.gsi.go.jp/development/ichiran.html |
 
 The people are made from `public/body.bin`, which `scripts/make-body.py` makes from MakeHuman's CC0 data.
 

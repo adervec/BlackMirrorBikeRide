@@ -601,8 +601,10 @@ summary { min-height: 44px; display: list-item; align-content: center; cursor: p
 .doorway.on { opacity: 1; transition-duration: .3s; }
 @media (prefers-reduced-motion: reduce) { .doorway { background: #26304a; } }
 /* ---- cities: the page to start from, and the junction panel on a free ride ---- */
-.city-card { display: flex; align-items: stretch; gap: 1rem; width: 100%; padding: .6rem; margin-bottom: 1rem; text-align: start; font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
-.city-card .pic { flex: 0 1 300px; }
+.city-card { display: flex; align-items: stretch; gap: 1rem; width: 100%; padding: .6rem; text-align: start; font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
+.city-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: .75rem; margin-bottom: 1rem; }
+@media (max-width: 760px) { .city-cards { grid-template-columns: 1fr 1fr; } }
+.city-card .pic { flex: 0 1 200px; }
 .city-text { display: flex; flex-direction: column; justify-content: center; gap: .3rem; flex: 1 1 180px; }
 .city-text strong { font-size: 1.3rem; }
 .city-page { display: grid; grid-template-columns: minmax(280px, 460px) 1fr; gap: 1.2rem; align-items: start; }
@@ -610,7 +612,7 @@ summary { min-height: 44px; display: list-item; align-content: center; cursor: p
 .city-map.wide { aspect-ratio: 6 / 5; }
 .city-page .field { margin-top: 14px; }
 .city-page .course-card { font: inherit; color: inherit; text-align: start; cursor: pointer; }
-@media (max-width: 760px) { .city-page { grid-template-columns: 1fr; } .city-map { aspect-ratio: auto; height: 56dvh; } .city-map.wide { aspect-ratio: 6 / 5; height: auto; } .city-card { flex-direction: column; } .city-card .pic, .city-text { flex: none; } }
+@media (max-width: 760px) { .city-page { grid-template-columns: 1fr; } .city-map { aspect-ratio: auto; height: 56dvh; } .city-map.wide { aspect-ratio: 6 / 5; height: auto; } .city-card { flex-direction: column; } .city-card .pic, .city-text { flex: none; } .city-card { padding: .5rem; gap: .5rem; } .city-text strong { font-size: 1.1rem; } .city-text { font-size: .85rem; } }
 .junction { background: rgba(10,13,20,.78); color: #f3f6fc; border: 1px solid rgba(120,140,180,.3); border-radius: 10px; padding: .5rem; display: grid; gap: .4rem; }
 .junction-top { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
 .junction-head { flex: 1 1 130px; font-weight: 700; font-size: .9rem; }

@@ -22,7 +22,7 @@ const M = (color, more = {}) => new PaintMaterial({ color, size: 1.6, ...more })
 const lit = (color) => new THREE.MeshBasicMaterial({ color });
 const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 // Collects parts, then joins those of one material into one mesh.
-function kit() {
+export function kit() {
   const g = new THREE.Group(), add = (geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); g.add(m); return m; };
   return { add, done() { const out = new THREE.Group(); for (const { geometry, material } of bake(g)) { const m = new THREE.Mesh(geometry, material); m.castShadow = m.receiveShadow = true; out.add(m); } return out; } };
 }

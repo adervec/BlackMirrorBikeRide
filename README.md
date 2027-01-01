@@ -57,23 +57,27 @@ single glyph by `node tools/make-icons.mjs` — no image files to hand-edit.
 
 ## Plans, levels and badges
 
-`src/game/plan.js` makes a training plan (aim, weekdays, length, weeks), reads from the rides which days were done, and checks what the AI coach's `plan` channel may change. `src/game/progress.js` works out the level, a badge for each finished course and weeks in a row, all from the saved rides, so nothing extra is stored. Levels open ornaments for the bike (`TRIMS` in `src/profile/garage.js`), which have no weight and no drag. `src/game/guide.js` holds what the coach says about New York's landmarks. Tests: `scripts/plantest.mjs`, `scripts/progresstest.mjs`.
+`src/game/plan.js` makes a training plan (aim, weekdays, length, weeks), reads from the rides which days were done, and checks what the AI coach's `plan` channel may change. `src/game/progress.js` works out the level, a badge for each finished course and weeks in a row, all from the saved rides, so nothing extra is stored. Levels open ornaments for the bike (`TRIMS` in `src/profile/garage.js`), which have no weight and no drag. `src/game/guide.js` holds what the coach says about the landmarks. Tests: `scripts/plantest.mjs`, `scripts/progresstest.mjs`.
 
 ## Company on the road
 
 Now and then an animal or a contraption keeps the rider company: 28 kinds, each with its own worlds and a real easy, cruising and top speed. `src/game/company.js` decides who comes, when, how fast and for how long (no screen, tested by `scripts/companytest.mjs`); `src/world/creatures.js` draws them from a few moving parts, feet and wheels in step with the ground. Meetings are kept with the ride as `met: [{ id, t, side }]`, so replays and pictures show them again. To add one, add a row to `COMPANY` and a figure of the same name to `MAKE`.
 
-## New York, and free ride
+## Real cities, and free ride
 
-Central Park and Midtown as they are: 130 km of real streets and park drives, real hills, and 12,000 buildings at
-their real footprint and height. The walls and windows are made up. Set out from anywhere and choose a street at each
-junction, by tapping, with **← / →**, or by voice; or be led to a landmark, or be surprised. There are two set courses
+New York, Paris, San Francisco, Amsterdam and Tokyo as they are: 130 to 320 km of real streets in each, real hills, and
+12,000 to 27,000 buildings on their real footprint, at their real height where it is known (most heights in Tokyo are estimates). The walls and windows are made up. Set out from anywhere and choose a street at each
+junction, by tapping, with **← / →**, or by voice; or be led to a landmark, or be surprised. Each city has set courses
 as well, and a free ride can be saved as a course.
 
-- `scripts/make-city.py` makes a city file from OpenStreetMap and USGS heights; `scripts/make-city-course.mjs` lays
+- `scripts/places.py` lists the real places, `scripts/fetch-place.py <place> <folder>` downloads their open data, and
+  `scripts/make-city.py <place> <folder>` makes the city file, with what is particular to each city in `scripts/cities.py`
+  (needs numpy, Pillow and shapely; New York's file is kept as it is, because saved rides refer to its streets); `scripts/make-city-course.mjs` lays
   courses through it. `src/routes/city.js` holds the streets and the choice of turns, `src/world/cityWorld.js` builds
   the 3D city around the rider in 256 m squares.
-- Streets and buildings © OpenStreetMap contributors (ODbL); heights from the US Geological Survey (public domain).
+- `src/world/cityStyle.js` gives each city its walls, roofs and signs; `src/world/landmarks.js` draws the famous sights.
+- Streets and buildings © OpenStreetMap contributors (ODbL). Heights: USGS, IGN, AHN and the Geospatial Information
+  Authority of Japan; see `THIRD-PARTY-NOTICES.md`.
 
 ### Mirror Island
 

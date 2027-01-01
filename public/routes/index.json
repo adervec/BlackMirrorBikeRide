@@ -40,6 +40,15 @@
     "mirror-seaside.json",
     "mirror-country.json",
     "mirror-climb.json",
-    "mirror-tour.json"
+    "mirror-tour.json",
+    "paris-champs.json",
+    "paris-montmartre.json",
+    "paris-longchamp.json",
+    "sanfrancisco-gate.json",
+    "sanfrancisco-hills.json",
+    "sanfrancisco-twin-peaks.json",
+    "amsterdam-canals.json",
+    "tokyo-palace.json",
+    "tokyo-ginza.json"
   ]
 }

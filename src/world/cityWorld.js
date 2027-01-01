@@ -11,23 +11,18 @@ import { clearance, library, matrixAt, standingNear } from './artifacts.js';
 import { Scatter, seeded } from './scatter.js';
 import { groundCover } from './scenery.js';
 import { BIOMES } from '../routes/biomes.js';
+import { drawSigns, styleOf } from './cityStyle.js';
+import { buildSights } from './landmarks.js';
 
-const TILE = 256, PAVE = 4.4, BRICK = 0, STONE = 1, GLASS = 2, BROWN = 3;
+const TILE = 256, BRICK = 0, STONE = 1, GLASS = 2, BROWN = 3;
 const tileOf = (x, z) => Math.floor(x / TILE) + ',' + Math.floor(z / TILE);
 const chance = (n) => { const x = Math.sin(n * 12.9898 + 4.1) * 43758.5453; return x - Math.floor(x); };
 const inside = (p, x, z) => { let hit = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const [a, b] = p[i], [c, d] = p[j]; if ((b > z) !== (d > z) && x < ((c - a) * (z - b)) / (d - b) + a) hit = !hit; } return hit; };
 const box = (p) => ({ p, x0: Math.min(...p.map((q) => q[0])), x1: Math.max(...p.map((q) => q[0])), z0: Math.min(...p.map((q) => q[1])), z1: Math.max(...p.map((q) => q[1])) });
 const holds = (b, x, z) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && inside(b.p, x, z);
 
-// Walls: four windows by four, so no two neighbours match. Colours multiply the wall's own.
-const FACADE = {
-  [BRICK]: { w: 3.1, h: 3.5, wall: ['#c9694f', '#b9573f', '#d08a5c', '#a84c3c', '#c98f6a', '#d8a878'], draw(x, w, h, n) { x.fillStyle = '#f7ecd8'; x.fillRect(w * 0.24, h * 0.16, w * 0.52, h * 0.64); x.fillStyle = n % 5 === 0 ? '#e8c878' : n % 3 ? '#41556b' : '#5a7382'; x.fillRect(w * 0.29, h * 0.21, w * 0.42, h * 0.54); x.fillStyle = '#f7ecd8'; x.fillRect(w * 0.29, h * 0.46, w * 0.42, h * 0.035); if (n % 4 === 1) { x.fillStyle = 'rgba(247,236,216,.75)'; x.fillRect(w * 0.29, h * 0.21, w * 0.42, h * 0.2); } x.fillStyle = 'rgba(80,40,40,.35)'; x.fillRect(w * 0.22, h * 0.8, w * 0.56, h * 0.05); } },
-  [STONE]: { w: 3.3, h: 3.8, wall: ['#e2cfa6', '#d8c4a0', '#ead9b8', '#cdbb9c', '#e6c998'], draw(x, w, h, n) { x.fillStyle = 'rgba(120,95,80,.4)'; x.fillRect(w * 0.26, h * 0.12, w * 0.5, h * 0.7); x.fillStyle = n % 6 === 0 ? '#e8c878' : n % 2 ? '#4a6070' : '#5d7886'; x.fillRect(w * 0.3, h * 0.16, w * 0.42, h * 0.62); x.fillStyle = 'rgba(255,248,230,.8)'; x.fillRect(w * 0.49, h * 0.16, w * 0.035, h * 0.62); x.fillRect(0, h * 0.94, w, h * 0.06); } },
-  [GLASS]: { w: 1.7, h: 3.9, wall: ['#8fb8c0', '#7da4b4', '#9cc4bc', '#6f93a8', '#a8c0c4', '#c0a878'], draw(x, w, h, n) { x.fillStyle = ['#5f8898', '#6f9aa6', '#54798c', '#80aab0'][n % 4]; x.fillRect(w * 0.07, h * 0.05, w * 0.86, h * 0.72); x.fillStyle = 'rgba(255,255,240,.28)'; if (n % 3 === 0) { x.beginPath(); x.moveTo(w * 0.1, h * 0.7); x.lineTo(w * 0.7, h * 0.08); x.lineTo(w * 0.9, h * 0.08); x.lineTo(w * 0.3, h * 0.75); x.fill(); } } },
-  [BROWN]: { w: 2.3, h: 3.4, wall: ['#9c6248', '#8a5644', '#b07a58', '#a05a44', '#c79a74', '#7f5a4c'], draw(x, w, h, n) { x.fillStyle = '#e8d2ac'; x.fillRect(w * 0.2, h * 0.1, w * 0.6, h * 0.09); x.fillStyle = n % 5 === 0 ? '#e8c878' : '#3f5262'; x.fillRect(w * 0.27, h * 0.2, w * 0.46, h * 0.6); x.fillStyle = '#e8d2ac'; x.fillRect(w * 0.27, h * 0.48, w * 0.46, h * 0.03); x.fillRect(w * 0.2, h * 0.8, w * 0.6, h * 0.06); } },
-};
 const repeat = (map) => { if (map) map.wrapS = map.wrapT = THREE.RepeatWrapping; return map; };
-const windows = (kind) => repeat(canvasTexture(512, 512, (x) => { x.fillStyle = '#fff'; x.fillRect(0, 0, 512, 512); for (let i = 0; i < 16; i++) { x.save(); x.translate((i % 4) * 128, (i >> 2) * 128); FACADE[kind].draw(x, 128, 128, Math.floor(chance(i + kind * 31) * 60)); x.restore(); } }));
+const windows = (style, kind) => repeat(canvasTexture(512, 512, (x) => { x.fillStyle = '#fff'; x.fillRect(0, 0, 512, 512); for (let i = 0; i < 16; i++) { x.save(); x.translate((i % 4) * 128, (i >> 2) * 128); style[kind].draw(x, 128, 128, Math.floor(chance(i + kind * 31) * 60), i >> 2); x.restore(); } }));
 const shops = () => repeat(canvasTexture(1024, 256, (x) => {
   const awn = [['#b8402b', '#f4e6c4'], ['#2f7a72', '#f4e6c4'], ['#26304a', '#e0b040'], ['#d99a3a', '#f4e6c4']];
   for (let i = 0; i < 4; i++) {
@@ -48,11 +43,11 @@ class Faces {
   }
 }
 const rgb = (c, k = 1) => { const q = new THREE.Color(c); return [q.r * k, q.g * k, q.b * k]; };
-const PALETTE = Object.fromEntries(Object.entries(FACADE).map(([k, f]) => [k, f.wall.map((c) => rgb(c))]));
-const ROOFS = ['#8a7f7c', '#a08c7a', '#6f7a80', '#b09a80'].map((c) => rgb(c)), COPPER = rgb('#5fa08c'), SLATE = rgb('#7a5a50');
+const COPPER = rgb('#5fa08c');
 
 export function buildCity(scene, city, q) {
   const raw = city.raw, group = new THREE.Group(); scene.add(group);
+  const PAVE = raw.pave || 4.4, FACADE = styleOf(raw), PALETTE = [0, 1, 2, 3].map((k) => FACADE[k].wall.map((c) => rgb(c))), ROOFS = FACADE.roofs.map((c) => rgb(c)), SLATE = rgb(FACADE.steep), FRAME = rgb(FACADE.windows || '#f2e6cc'), DARK = rgb('#4c6272'), RIDGE = FACADE.ridge && rgb(FACADE.ridge), POT = rgb('#c07050');
   // ---- samples of every street, for the ground and for what may stand where
   const road = [], near = new Map(), cell = (x, z) => Math.floor(x / 32) * 4096 + Math.floor(z / 32);
   const rows = city.edges.map((e) => {
@@ -69,9 +64,9 @@ export function buildCity(scene, city, q) {
   // Is this spot on somebody else's roadway (at about this height)?
   const onRoad = (x, z, y, but, spare = 0) => { let hit = false; around(x, z, (p, d) => { if (p.e !== but && d < p.half + spare && Math.abs(p.y - y) < 3) hit = true; }); return hit; };
 
-  const ponds = raw.water.map((w) => ({ ...box(unpack(w.slice(1), 2)), y: w[0] / 10 })), greens = raw.green.map((g) => box(unpack(g, 2))), park = greens[0];
+  const ponds = raw.water.map((w) => ({ ...box(unpack(w.slice(1), 2)), y: w[0] / 10 })), greens = raw.green.map((g) => box(unpack(g, 2))), woods = greens.slice(0, raw.woods ?? 1), wooded = (x, z) => woods.some((g) => holds(g, x, z));
   const isGreen = (x, z) => greens.some((g) => holds(g, x, z)), wetAt = (x, z) => ponds.find((w) => holds(w, x, z));
-  const ground = buildGround(road, () => 0, null, { reach: 420, base: city.dem, wide: 3, lazy: true, dig: (x, z, y, d) => { const w = d > 9 && wetAt(x, z); return w ? Math.min(y, w.y - 1.2) : y; }, fine: (x, z) => ponds.some((w) => x > w.x0 - 32 && x < w.x1 + 32 && z > w.z0 - 32 && z < w.z1 + 32) });
+  const ground = buildGround(road, () => 0, null, { reach: 420, base: city.dem, wide: 3, lazy: true, dig: (x, z, y, d) => { const w = d > 9 && wetAt(x, z); return w ? Math.min(y, w.y - 1.2) : y; }, fine: (x, z) => ponds.some((w) => w.p.length > 4 && x > w.x0 - 32 && x < w.x1 + 32 && z > w.z0 - 32 && z < w.z1 + 32) });
 
   // ---- what each square holds
   const squares = new Map(), square = (k) => { if (!squares.has(k)) { const [i, j] = k.split(',').map(Number); squares.set(k, { k, x: (i + 0.5) * TILE, z: (j + 0.5) * TILE, buildings: [], streets: [], nodes: [], ground: null, meshes: null }); } return squares.get(k); };
@@ -80,9 +75,9 @@ export function buildCity(scene, city, q) {
   city.nodes.forEach((n, i) => square(tileOf(n.at[0], n.at[1])).nodes.push(i));
   for (const t of ground.tiles) square(t.x + ',' + t.z).ground = t;
 
-  const mats = Object.fromEntries([BRICK, STONE, GLASS, BROWN].map((k) => [k, new PaintMaterial({ map: windows(k), vertexColors: true, size: 3.4, amount: k === GLASS ? 0.5 : 0.75, shine: k === GLASS ? 0.12 : 0 })]));
-  const plain = new PaintMaterial({ vertexColors: true, size: 2.6, amount: 0.8 }), shop = new PaintMaterial({ map: shops(), vertexColors: true, size: 2, amount: 0.5 }), street = new PaintMaterial({ vertexColors: true, size: 2.8, amount: 0.7 }), earth = new PaintMaterial({ vertexColors: true, size: 5 });
-  const TAR = rgb('#9d9298'), DRIVE = rgb('#a89a94'), WALK = rgb('#d9cbb0'), KERB = rgb('#b8a894'), LINE = rgb('#f6ecd0'), YELLOW = rgb('#e8b848'), GRASS = [rgb(BIOMES.park.groundLow), rgb(BIOMES.park.ground)], TOWN = [rgb('#a59a8a'), rgb('#c2b49a')], UP = [0, 1, 0];
+  const mats = Object.fromEntries([BRICK, STONE, GLASS, BROWN].map((k) => [k, new PaintMaterial({ map: windows(FACADE, k), vertexColors: true, size: 3.4, amount: k === GLASS ? 0.5 : 0.75, shine: k === GLASS ? 0.12 : 0 })]));
+  const plain = new PaintMaterial({ vertexColors: true, size: 2.6, amount: 0.8 }), shop = new PaintMaterial({ map: shops(), vertexColors: true, size: 2, amount: 0.5 }), street = new PaintMaterial({ vertexColors: true, size: 2.8, amount: 0.7 }), earth = new PaintMaterial({ vertexColors: true, size: 5 }), sign = FACADE.signs && new PaintMaterial({ map: canvasTexture(1024, 420, (x) => drawSigns(x, 1024, 420, FACADE.signs)), vertexColors: true, size: 1, amount: 0.25 });
+  const TAR = rgb('#9d9298'), DRIVE = rgb('#a89a94'), WALK = rgb('#d9cbb0'), KERB = rgb('#b8a894'), LINE = rgb('#f6ecd0'), YELLOW = rgb('#e8b848'), GRASS = [rgb(BIOMES.park.groundLow), rgb(BIOMES.park.ground)], TOWN = raw.style ? [rgb('#a8a294'), rgb('#c9c0ae')] : [rgb('#a59a8a'), rgb('#c2b49a')], UP = [0, 1, 0];
 
   // One wall ring. kinds: the material's faces; lift: how far outside the outline
   function walls(f, p, y0, y1, col, uv = null, out = 0) {
@@ -92,24 +87,54 @@ export function buildCity(scene, city, q) {
       f.quad([ax + ox - ex, y0, az + oz - ez], [ax + ox - ex, y1, az + oz - ez], [bx + ox + ex, y1, bz + oz + ez], [bx + ox + ex, y0, bz + oz + ez], [nx, 0, nz], c, u && [u[0], u[2], u[0], u[3], u[1], u[3], u[1], u[2]]);
     }
   }
+  // A roof with slopes: mansard slates with a flat top, or a ridge along the longer side of a four-cornered house.
+  const lid = (F, p, y, c) => { const flat = p.map(([x, z]) => new THREE.Vector2(x, z)), t = THREE.ShapeUtils.triangulateShape(flat, []); F.plain.tris(p.map(([x, z]) => [x, y, z]), t.flatMap(([a, c, d]) => (THREE.ShapeUtils.area([flat[a], flat[c], flat[d]]) > 0 ? [a, d, c] : [a, c, d])), UP, c); };
+  function steep(p, shape, tall) {
+    const n = p.length, side = (k) => { const a = p[(k + n - 1) % n], b = p[k], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return { a, b, l, nx: (b[1] - a[1]) / l, nz: -(b[0] - a[0]) / l }; }, S = p.map((_, k) => side(k));
+    if (shape === 4 && n === 4) {
+      const k = S[0].l + S[2].l > S[1].l + S[3].l ? 0 : 1, A = S[k], B = S[(k + 2) % 4], half = (S[(k + 1) % 4].l + S[(k + 3) % 4].l) / 4, rise = Math.min(half * 1.05, tall * 0.45, 7), mid = (u, v) => [(u[0] + v[0]) / 2, (u[1] + v[1]) / 2], r0 = mid(A.a, B.b), r1 = mid(A.b, B.a);
+      return { rise, draw(F, _, y) { const at = (q, h) => [q[0], y + h, q[1]], len = Math.hypot(half, rise) || 1; for (const [s, u, v] of [[A, r0, r1], [B, r1, r0]]) F.plain.quad(at(s.a, 0), at(u, rise), at(v, rise), at(s.b, 0), [(s.nx * rise) / len, half / len, (s.nz * rise) / len], SLATE); for (const [s, r] of [[S[(k + 1) % 4], r1], [S[(k + 3) % 4], r0]]) F.plain.tris([at(s.a, 0), at(r, rise), at(s.b, 0)], [0, 1, 2], [s.nx, 0, s.nz], RIDGE || FRAME); } };
+    }
+    const inset = Math.min(1.5, Math.min(...S.map((s) => s.l)) * 0.4), q = p.map((c, k) => { const a = S[k], b = S[(k + 1) % n], m = Math.max(0.35, 1 + a.nx * b.nx + a.nz * b.nz); return [c[0] - ((a.nx + b.nx) * inset) / m, c[1] - ((a.nz + b.nz) * inset) / m]; });
+    if (inset < 0.5 || tall < 8 || Math.sign(THREE.ShapeUtils.area(p.map(([x, z]) => ({ x, y: z })))) !== Math.sign(THREE.ShapeUtils.area(q.map(([x, z]) => ({ x, y: z }))))) return null;
+    const rise = Math.min(3.6, tall * 0.25), len = Math.hypot(inset, rise);
+    return { rise, draw(F, _, y, i) {
+      S.forEach((s, k) => {
+        const u = q[(k + n - 1) % n], v = q[k]; F.plain.quad([s.a[0], y, s.a[1]], [u[0], y + rise, u[1]], [v[0], y + rise, v[1]], [s.b[0], y, s.b[1]], [(s.nx * rise) / len, inset / len, (s.nz * rise) / len], SLATE);
+        const m = Math.floor(s.l / 3.2); if (s.l > 5 && rise > 2.4) for (let j = 0; j < m; j++) { // dormers
+          const f = (j + 0.5) / m, tx = -s.nz, tz = s.nx, P = (o, h, a) => [s.a[0] + (s.b[0] - s.a[0]) * f + tx * o * -1 + s.nx * a, y + h, s.a[1] + (s.b[1] - s.a[1]) * f + tz * o * -1 + s.nz * a];
+          F.plain.quad(P(0.75, 0.35, -0.12), P(0.75, 2.3, -0.12), P(-0.75, 2.3, -0.12), P(-0.75, 0.35, -0.12), [s.nx, 0, s.nz], FRAME); F.plain.quad(P(0.5, 0.5, -0.08), P(0.5, 2.05, -0.08), P(-0.5, 2.05, -0.08), P(-0.5, 0.5, -0.08), [s.nx, 0, s.nz], DARK);
+          F.plain.quad(P(0.85, 2.3, -0.02), P(0.85, 2.3, -1.3), P(-0.85, 2.3, -1.3), P(-0.85, 2.3, -0.02), UP, ROOFS[0]);
+        }
+      });
+      lid(F, q, y + rise, ROOFS[Math.floor(chance(i + 7) * ROOFS.length)]);
+      const c = q[Math.floor(chance(i + 9) * n)], e = q[(Math.floor(chance(i + 9) * n) + Math.floor(n / 2)) % n], w = 0.5; // chimney stacks with their row of pots
+      for (const f of [0.12, 0.5]) { const x = c[0] + (e[0] - c[0]) * f, z = c[1] + (e[1] - c[1]) * f; walls(F.plain, [[x - w, z - 1.1], [x + w, z - 1.1], [x + w, z + 1.1], [x - w, z + 1.1]], y + rise - 0.5, y + rise + 1.9, FRAME); walls(F.plain, [[x - 0.25, z - 0.9], [x + 0.25, z - 0.9], [x + 0.25, z + 0.9], [x - 0.25, z + 0.9]], y + rise + 1.9, y + rise + 2.5, POT); }
+    } };
+  }
   function building(i, F, tanks) {
     const b = raw.buildings[i], p = unpack(b.slice(4), 2), kind = b[3] % 4, shape = b[3] >> 2, base = b[0] / 10, low = base + b[1] / 10, top = base + b[2] / 10, style = FACADE[kind], r = chance(i), col = PALETTE[kind][Math.floor(r * PALETTE[kind].length)].map((v) => v * (0.9 + chance(i + 0.5) * 0.2));
     let area = 0, cx = 0, cz = 0; p.forEach(([x, z], k) => { const [a, c] = p[(k + 1) % p.length]; area += x * c - a * z; cx += x / p.length; cz += z / p.length; }); area = Math.abs(area) / 2;
-    const rise = shape ? Math.min((top - low) * 0.4, Math.sqrt(area) * (shape === 1 ? 0.6 : 0.5)) : 0, eave = top - rise, floors = Math.max(1, Math.round((eave - low) / style.h)), shift = Math.floor(r * 4) / 4;
+    const inner = shape > 2 ? steep(p, shape, top - low) : null, rise = inner ? inner.rise : shape > 2 ? 0 : shape ? Math.min((top - low) * 0.4, Math.sqrt(area) * (shape === 1 ? 0.6 : 0.5)) : 0, eave = top - rise, floors = Math.max(1, Math.round((eave - low) / style.h)), shift = Math.floor(r * 4) / 4;
     // shops face the wide streets
-    const front = []; if (b[1] === 0 && kind !== BROWN && eave - low > 7) p.forEach(([x, z], k) => { const [a, c] = p[(k + p.length - 1) % p.length], len = Math.hypot(x - a, z - c), mx = (x + a) / 2, mz = (z + c) / 2; if (len < 6) return; const nx = (z - c) / len, nz = -(x - a) / len; around(mx, mz, (s, d) => { if (!front.includes(k) && city.edges[s.e].wide >= 12 && !city.edges[s.e].park && d < s.half + 16 && ((s.x - mx) * nx + (s.z - mz) * nz) / d > 0.7) front.push(k); }); });
+    const front = []; if (b[1] === 0 && (style.shops || F.sign) && eave - low > 7) p.forEach(([x, z], k) => { const [a, c] = p[(k + p.length - 1) % p.length], len = Math.hypot(x - a, z - c), mx = (x + a) / 2, mz = (z + c) / 2; if (len < 6) return; const nx = (z - c) / len, nz = -(x - a) / len; around(mx, mz, (s, d) => { if (!front.includes(k) && city.edges[s.e].wide >= (FACADE.signs || raw.pave < 3 ? 6.5 : 12) && !city.edges[s.e].park && d < s.half + 16 && ((s.x - mx) * nx + (s.z - mz) * nz) / d > 0.7) front.push(k); }); });
     if (!b[1]) walls(F.plain, p, base - 5, base, col.map((v) => v * 0.7));
     walls(F[kind], p, low, eave, col, (len) => { const n = Math.round(len / style.w); return n ? [shift, shift + n / 4, 0, floors / 4] : [0, 0, 0, 0]; });
     for (const k of front) { const e = [p[(k + p.length - 1) % p.length], p[k]], len = Math.hypot(e[1][0] - e[0][0], e[1][1] - e[0][1]), n = Math.max(1, Math.round(len / 6)); const [ax, az] = e[0], [bx, bz] = e[1], nx = (bz - az) / len, nz = -(bx - ax) / len, o = 0.16, y = Math.max(...e.map(([x, z]) => ground.heightAt(x, z) ?? base)); F.shop.quad([ax + nx * o, base - 0.5, az + nz * o], [ax + nx * o, y + 4.3, az + nz * o], [bx + nx * o, y + 4.3, bz + nz * o], [bx + nx * o, base - 0.5, bz + nz * o], [nx, 0, nz], [1, 1, 1], [shift, 0, shift, 1, shift + n / 4, 1, shift + n / 4, 0]); }
-    if (kind !== GLASS && !shape && area > 40 && eave - low > 6) { const c = col.map((v) => Math.min(1, v * 1.16)); walls(F.plain, p, eave - 0.9, eave + 0.7, c, null, 0.45); }
+    if (F.sign && low === base && eave - low > 9 && eave - low < 70) for (const k of front) for (let m = Math.max(1, Math.floor(Math.hypot(p[k][0] - p[(k + p.length - 1) % p.length][0], p[k][1] - p[(k + p.length - 1) % p.length][1]) / 15)), q = 0; q < m; q++) { // signs stand out from the wall, one above the other
+      const [ax, az] = p[(k + p.length - 1) % p.length], [bx, bz] = p[k], len = Math.hypot(bx - ax, bz - az), nx = (bz - az) / len, nz = -(bx - ax) / len, f = (q + (chance(i + k + q) < 0.5 ? 0.06 : 0.94)) / m, x = ax + (bx - ax) * f, z = az + (bz - az) * f;
+      for (let y = low + 5, j = 0; y + 3.6 < Math.min(eave, low + 26) && j < 4; y += 4.1, j++) { if (chance(i * 3 + j + k + q * 11) < 0.25) continue; const u = Math.floor(chance(i * 7 + j * 5 + k + q * 3) * 8) / 8, a = [x + nx * 0.15, y, z + nz * 0.15], b = [x + nx * 1.25, y, z + nz * 1.25], up = (q) => [q[0], y + 3.6, q[2]], n = [(bx - ax) / len, 0, (bz - az) / len]; F.sign.quad(a, up(a), up(b), b, [-n[0], 0, -n[2]], [1, 1, 1], [u + 0.125, 0, u + 0.125, 1, u, 1, u, 0]); F.sign.quad(b, up(b), up(a), a, n, [1, 1, 1], [u + 0.125, 0, u + 0.125, 1, u, 1, u, 0]); }
+    }
+    if (kind !== GLASS && (!shape || inner) && area > 40 && eave - low > 6) { const c = col.map((v) => Math.min(1, v * 1.16)); walls(F.plain, p, eave - 0.9, eave + (inner ? 0.05 : 0.7), c, null, 0.45); }
     const roof = ROOFS[Math.floor(chance(i + 7) * ROOFS.length)];
-    if (shape) for (let s = 0, n = shape === 1 ? 1 : 5; s < n; s++) { // a point, or a dome in rings
+    if (inner) inner.draw(F, p, eave, i);
+    else if (shape && shape < 3) for (let s = 0, n = shape === 1 ? 1 : 5; s < n; s++) { // a point, or a dome in rings
       const at = (t) => (shape === 1 ? [1 - t, t] : [Math.cos((t * Math.PI) / 2), Math.sin((t * Math.PI) / 2)]), [w0, h0] = at(s / n), [w1, h1] = at((s + 1) / n), tint = shape === 2 || r < 0.5 ? COPPER : SLATE;
       p.forEach(([x, z], k) => { const [a, c] = p[(k + p.length - 1) % p.length], len = Math.hypot(x - a, z - c) || 1, nx = (z - c) / len, nz = -(x - a) / len, P = (X, Z, w, h) => [cx + (X - cx) * w, eave + rise * h, cz + (Z - cz) * w]; F.plain.quad(P(a, c, w0, h0), P(a, c, w1, h1), P(x, z, w1, h1), P(x, z, w0, h0), [nx * 0.75, 0.66, nz * 0.75], tint); });
     }
-    else { const flat = p.map(([x, z]) => new THREE.Vector2(x, z)), t = THREE.ShapeUtils.triangulateShape(flat, []); F.plain.tris(p.map(([x, z]) => [x, eave, z]), t.flatMap(([a, c, d]) => (THREE.ShapeUtils.area([flat[a], flat[c], flat[d]]) > 0 ? [a, d, c] : [a, c, d])), UP, roof); }
+    else lid(F, p, eave, roof);
     // the city's wooden water tanks
-    if (!shape && kind !== GLASS && kind !== BROWN && eave - low > 24 && eave - low < 110 && area > 220 && chance(i + 3) < 0.45 && inside(p, cx, cz)) tanks.push(matrixAt(cx, eave, cz, r * 6, 0.9 + r * 0.5));
+    if (!shape && style.tank && eave - low > 24 && eave - low < 110 && area > 220 && chance(i + 3) < 0.45 && inside(p, cx, cz)) tanks.push(matrixAt(cx, eave, cz, r * 6, 0.9 + r * 0.5));
   }
 
   function streetPart(e, i, F) {
@@ -139,7 +164,7 @@ export function buildCity(scene, city, q) {
   // Zebra stripes across each arm of a junction.
   function crossing(n, F) {
     const N = city.nodes[n], wide = Math.max(...N.out.map((o) => city.edges[o.e].wide)); // a round patch joins the arms
-    const c = [N.at[0], N.at[2] + 0.012, N.at[1]], r = wide / 2, all = N.out.every((o) => city.edges[o.e].park), pts = [c]; for (let i = 0; i <= 16; i++) pts.push([c[0] + Math.cos((i / 16) * 6.283) * r, c[1], c[2] - Math.sin((i / 16) * 6.283) * r]);
+    const c = [N.at[0], N.at[2] + 0.012, N.at[1]], r = wide / 2, all = N.out.every((o) => city.edges[o.e].park), pts = [c]; for (let i = 0; i <= 16; i++) { const x = c[0] + Math.cos((i / 16) * 6.283) * r, z = c[2] - Math.sin((i / 16) * 6.283) * r; let y = c[1], d = Infinity; around(x, z, (p, q) => { if (q < d && N.out.some((o) => o.e === p.e)) { d = q; y = p.y + 0.012 + p.gradient * ((x - p.x) * Math.cos(p.heading) + (z - p.z) * Math.sin(p.heading)); } }); pts.push([x, y, z]); } // as the streets slope
     F.street.tris(pts, Array.from({ length: 16 }, (_, i) => [0, i + 1, i + 2]).flat(), UP, all ? DRIVE : TAR);
     if (N.out.length < 3) return;
     for (const o of N.out) {
@@ -152,12 +177,12 @@ export function buildCity(scene, city, q) {
 
   // In small steps, so a square is never a stutter: stops whenever its share of the frame is used up.
   function* make(sq) {
-    const F = { [BRICK]: new Faces(true), [STONE]: new Faces(true), [GLASS]: new Faces(true), [BROWN]: new Faces(true), shop: new Faces(true), plain: new Faces(), street: new Faces(), earth: new Faces() }, tanks = [], meshes = [];
+    const F = { [BRICK]: new Faces(true), [STONE]: new Faces(true), [GLASS]: new Faces(true), [BROWN]: new Faces(true), shop: new Faces(true), plain: new Faces(), street: new Faces(), earth: new Faces(), ...(sign ? { sign: new Faces(true) } : {}) }, tanks = [], meshes = [];
     const attempt = (f) => { try { f(); } catch (e) { console.warn('Left out of the city:', e.message); } };
     for (const i of sq.buildings) { attempt(() => building(i, F, tanks)); yield; }
     for (const [e, i] of sq.streets) { attempt(() => streetPart(e, i, F)); yield; }
     for (const n of sq.nodes) { attempt(() => crossing(n, F)); yield; }
-    for (const [k, m] of [...Object.entries(mats), ['shop', shop], ['plain', plain], ['street', street], ['earth', earth]]) { const x = F[k].mesh(m, k !== 'street' && k !== 'earth'); if (x) meshes.push(x); yield; }
+    for (const [k, m] of [...Object.entries(mats), ['shop', shop], ['plain', plain], ['street', street], ['earth', earth], ...(sign ? [['sign', sign]] : [])]) { const x = F[k].mesh(m, k !== 'street' && k !== 'earth'); if (x) meshes.push(x); yield; }
     const t = sq.ground && { positions: [], points: [], index: [] }; if (t) for (const c of sq.ground.cells) { ground.add(t, c); yield; }
     if (t) attempt(() => {
       const n = t.positions.length / 3, col = new Float32Array(n * 3), g = new THREE.BufferGeometry();
@@ -172,9 +197,27 @@ export function buildCity(scene, city, q) {
   // ---- always there: the skyline beyond the squares, a little slimmer so it hides inside the real thing
   const lib = library(), F = new Faces();
   raw.buildings.forEach((b, i) => { if (b[2] < 800) return; const p = unpack(b.slice(4), 2), cx = p.reduce((m, q) => m + q[0], 0) / p.length, cz = p.reduce((m, q) => m + q[1], 0) / p.length, s = p.map(([x, z]) => [cx + (x - cx) * 0.9, cz + (z - cz) * 0.9]), kind = b[3] % 4, col = PALETTE[kind][Math.floor(chance(i) * PALETTE[kind].length)].map((v) => v * 0.8); walls(F, s, b[0] / 10 + b[1] / 10, (b[0] + b[2]) / 10 - 2, col); });
+  for (const [wide, rail, ...d] of raw.decks || []) { // roads and railways overhead
+    const pts = unpack(d, 3), half = wide / 20, c = rgb(rail ? '#b8a890' : '#c8c4b8'), low = c.map((v) => v * 0.72); let since = 20;
+    const row = pts.map((q, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], h = Math.atan2(b[1] - a[1], b[0] - a[0]); return { q, l: (o, y) => [q[0] - Math.sin(h) * o, q[2] + y, q[1] + Math.cos(h) * o], n: [-Math.sin(h), 0, Math.cos(h)], h }; });
+    row.forEach((r, i) => {
+      if (!i) return; const a = row[i - 1], neg = r.n.map((v) => -v); F.quad(a.l(half, 0), r.l(half, 0), r.l(-half, 0), a.l(-half, 0), UP, rail ? low : TAR); F.quad(a.l(-half, -1.5), r.l(-half, -1.5), r.l(half, -1.5), a.l(half, -1.5), [0, -1, 0], low);
+      for (const s of [1, -1]) { const o = half * s, n = s > 0 ? r.n : neg, Q = [a.l(o, -1.5), a.l(o, 1), r.l(o, 1), r.l(o, -1.5)]; if (s > 0) Q.reverse(); F.quad(...Q, n, c); const I = [a.l(o * 0.98, 0), a.l(o * 0.98, 1), r.l(o * 0.98, 1), r.l(o * 0.98, 0)]; if (s < 0) I.reverse(); F.quad(...I, n.map((v) => -v), c); }
+      since += Math.hypot(r.q[0] - a.q[0], r.q[1] - a.q[1]); if (since < 32 || onRoad(r.q[0], r.q[1], city.dem(r.q[0], r.q[1]), -1, 1.5)) return; since = 0; // a pillar, where no street is in the way
+      const [x, , z] = r.l(0, 0), g = city.dem(x, z) - 2, w = 0.9, P = [[x - w, z - w], [x + w, z - w], [x + w, z + w], [x - w, z + w]]; walls(F, P, g, r.q[2] - 1.5, low);
+    });
+  }
   const skyline = F.mesh(plain, false); if (skyline) group.add(skyline);
   const water = new PaintMaterial({ color: 0x3f9fa8, kind: 'water' });
-  for (const w of ponds) { const g = new THREE.ShapeGeometry(new THREE.Shape(w.p.map(([x, z]) => new THREE.Vector2(x, -z)))); g.rotateX(-Math.PI / 2); const m = new THREE.Mesh(g, water); m.position.y = w.y; group.add(m); }
+  const sheet = { p: [], n: [], i: [] }; for (const w of ponds) { const g = new THREE.ShapeGeometry(new THREE.Shape(w.p.map(([x, z]) => new THREE.Vector2(x, -z)))), q = g.getAttribute('position'), k = sheet.p.length / 3; for (let i = 0; i < q.count; i++) { sheet.p.push(q.getX(i), w.y, -q.getY(i)); sheet.n.push(0, 1, 0); } for (const i of g.index.array) sheet.i.push(k + i); }
+  if (sheet.i.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(sheet.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(sheet.n, 3)); g.setIndex(sheet.i); group.add(new THREE.Mesh(g, water)); }
+  if (raw.style) { // the land beyond the streets, coarse and a little low, so that far hills are there
+    const D = raw.dem, n = 3, W = Math.floor((D.w - 1) / n), H = Math.floor((D.h - 1) / n), pos = [], col = [], index = [], dry = (x, z) => !wetAt(x, z), step = D.step * n;
+    for (let j = 0; j <= H; j++) for (let i = 0; i <= W; i++) { const x = D.x + i * step, z = D.z + j * step; let y = Infinity; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) y = Math.min(y, city.dem(x + (a * step) / 2, z + (b * step) / 2)); pos.push(x, y - 6, z); const c = (isGreen(x, z) ? GRASS : TOWN)[1]; col.push(...c.map((v) => v * 0.92)); }
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const k = j * (W + 1) + i, x = D.x + i * step, z = D.z + j * step; if (dry(x, z) && dry(x + step, z) && dry(x, z + step) && dry(x + step, z + step) && dry(x + step / 2, z + step / 2)) index.push(k, k + W + 1, k + 1, k + 1, k + W + 1, k + W + 2); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(index); g.computeVertexNormals(); group.add(new THREE.Mesh(g, earth));
+  }
+  const sights = buildSights(raw.sights || []); group.add(sights.group);
 
   // ---- trees, lamps and grass
   const CELL = 48, spots = [], seen = new Set(), trees = new Map(); for (const [x, z] of unpack(raw.trees, 2)) { const k = Math.floor(x / CELL) + ',' + Math.floor(z / CELL); trees.has(k) ? trees.get(k).push([x, z]) : trees.set(k, [[x, z]]); }
@@ -184,7 +227,7 @@ export function buildCity(scene, city, q) {
     const s = spots[i], out = [], tree = (x, z, scale) => { const name = `deciduous#${Math.floor(rnd() * 4)}`, y = ground.heightAt(x, z), size = lib.size(name); if (y != null) out.push({ model: name, matrix: matrixAt(x, y - 0.1, z, rnd() * 6.28, scale), x, y, z, tall: size.tall * scale, thick: size.thin * scale, tree: true }); };
     for (const [x, z] of trees.get(s.k) || []) if (open(x, z, 1.2)) tree(x, z, 1.1 + rnd() * 0.8);
     const glade = Math.sin(s.x * 0.0093 + 1) + Math.sin(s.z * 0.0071 + s.x * 0.004); // lawns between the woods
-    if (holds(park, s.x, s.z)) for (let k = 0; k < (glade > 0.7 ? 1 : glade > -0.2 ? 4 : 8) * q.more; k++) { const x = s.x + (rnd() - 0.5) * CELL, z = s.z + (rnd() - 0.5) * CELL; if (open(x, z, 3.5) && holds(park, x, z) && !wetAt(x, z)) tree(x, z, 1.3 + rnd() * 1.1); }
+    if (wooded(s.x, s.z)) for (let k = 0; k < (glade > 0.7 ? 1 : glade > -0.2 ? 4 : 8) * q.more; k++) { const x = s.x + (rnd() - 0.5) * CELL, z = s.z + (rnd() - 0.5) * CELL; if (open(x, z, 3.5) && wooded(x, z) && !wetAt(x, z)) tree(x, z, 1.3 + rnd() * 1.1); }
     around(s.x, s.z, (p) => { const E = city.edges[p.e]; if (Math.floor(p.x / CELL) + ',' + Math.floor(p.z / CELL) !== s.k || p.at < 14 || p.at > E.len - 14 || p.built) return; const n = Math.round(p.at / (E.len / Math.max(1, Math.round(E.len / 5)))), sd = n % 14 === 3 ? 1 : n % 14 === 10 ? -1 : 0, plant = !E.park && E.wide < 13 && (n % 4 === 1) && chance(p.e * 7 + n) < 0.55; if (!sd && !plant) return;
       const side = sd || (n % 8 < 4 ? 1 : -1), o = side * (p.half + (E.park ? 1.6 : 0.9)), x = p.x - Math.sin(p.turn) * o, z = p.z + Math.cos(p.turn) * o; if (onRoad(x, z, p.y, p.e, 1)) return;
       if (sd) { const name = 'streetlamp#0', size = lib.size(name); out.push({ model: name, matrix: matrixAt(x, p.y + (E.park ? -0.1 : 0.2), z, Math.atan2(side * Math.sin(p.turn), -side * Math.cos(p.turn)), 1), x, y: p.y, z, tall: size.tall, thick: 0.2 }); } else { const before = out.length; tree(x, z, 0.9 + rnd() * 0.4); if (out.length > before) out[before].matrix.elements[13] = p.y + 0.15; } });
@@ -220,6 +263,7 @@ export function buildCity(scene, city, q) {
   const city3d = {
     group, ground, tiles: [], reach,
     update(p) {
+      sights.update();
       const far = (s) => Math.hypot(s.x - p.x, s.z - p.z), leap = !this.at || Math.hypot(p.x - this.at.x, p.z - this.at.z) > 60, until = performance.now() + (leap ? 1200 : 3); this.at = { x: p.x, z: p.z }; // the first moments may take their time
       for (;;) {
         if (!busy) { const want = all.filter((s) => !s.meshes && far(s) < reach).sort((a, b) => far(a) - far(b))[0]; if (!want) break; busy = { s: want, job: make(want) }; }

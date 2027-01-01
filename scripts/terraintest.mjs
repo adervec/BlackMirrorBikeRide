@@ -3,6 +3,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { buildProfile } from '../src/routes/virtualRoute.js';
 import { buildGround } from '../src/world/terrain.js';
+import { decode } from '../src/routes/city.js';
 let fails = 0;
 const assert = (cond, msg) => { if (!cond || !msg.startsWith('.')) console.log(`${cond ? 'PASS' : 'FAIL'}  ${msg}`); if (!cond) fails++; };
 
@@ -23,7 +24,8 @@ function surface(ground) {
 
 let worst = -Infinity, worstAt = '', slowest = 0, slowestAt = '', gaps = 0, loose = 0, checked = 0, cracks = 0;
 for (const f of readdirSync('public/routes').filter((x) => x !== 'index.json')) {
-  const pts = buildProfile(JSON.parse(readFileSync('public/routes/' + f))).points;
+  const route = JSON.parse(readFileSync('public/routes/' + f)); if (route.city && route.city !== 'newyork') continue; // drawn with its whole city or island around it
+  const pts = buildProfile(route).points;
   const t0 = performance.now(), g = buildGround(pts), ms = performance.now() - t0;
   if (ms > slowest) { slowest = ms; slowestAt = f; }
   const at = surface(g);
@@ -45,6 +47,14 @@ for (const f of readdirSync('public/routes').filter((x) => x !== 'index.json')) 
     if (seen.has(k) && Math.abs(seen.get(k) - y) > 1e-6) cracks++; else seen.set(k, y);
   }
   assert(g.tiles.every((t) => t.positions.every(Number.isFinite)), '. ' + f + ' has only real heights');
+}
+// The steepest city, laid as cityWorld.js lays it: 2 km of it round Russian Hill.
+{
+  const city = decode(JSON.parse(readFileSync('public/cities/sanfrancisco.json'))), road = [];
+  for (const e of city.edges) { const n = Math.max(1, Math.round(e.len / 5)); let k = 1; for (let i = 0; i <= n; i++) { const at = (e.len * i) / n; while (k < e.pts.length - 1 && e.s[k] < at) k++; const a = e.pts[k - 1], b = e.pts[k], f = (at - e.s[k - 1]) / (e.s[k] - e.s[k - 1] || 1), p = { x: a[0] + (b[0] - a[0]) * f, z: a[1] + (b[1] - a[1]) * f, y: a[2] + (b[2] - a[2]) * f, heading: Math.atan2(b[1] - a[1], b[0] - a[0]), gradient: (b[2] - a[2]) / (e.s[k] - e.s[k - 1] || 1), flat: e.wide / 2 + 11, half: e.wide / 2, e: e.id, at, built: e.air[k] && e.air[k - 1] ? 'bridge' : undefined }; if (Math.hypot(p.x, p.z + 300) < 1000) road.push(p); } }
+  const at = surface(buildGround(road, () => 0, null, { reach: 60, base: city.dem, wide: 3 })); let over = 0, n = 0, most = 0;
+  for (const p of road) if (!p.built && Math.hypot(p.x, p.z + 300) < 900) for (const side of [-2.6, 0, 2.6]) { const y = at(p.x - Math.sin(p.heading) * side, p.z + Math.cos(p.heading) * side); if (y == null) continue; n++; if (y - p.y > 0.06) over++; most = Math.max(most, y - p.y); }
+  assert(n > 5000 && over / n < 0.002, `in San Francisco the ground covers the street at ${over} of ${n} places (at most ${most.toFixed(2)} m)`);
 }
 // A coast: water on one side only, always below the road, dry land on the other.
 {

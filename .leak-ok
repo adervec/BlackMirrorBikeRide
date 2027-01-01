@@ -1,0 +1,2 @@
+# Paths the leak check may ignore, each with the reason (house standard 26).
+scripts/cities.py   # where famous public landmarks and bridges stand (Eiffel Tower, Golden Gate Bridge), typed in by hand; nobody's rides

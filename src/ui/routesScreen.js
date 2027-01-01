@@ -171,7 +171,7 @@ export function renderRoutes(ctx) {
   if (s.routes.some((r) => !r.bundled)) fillCoursePictures(() => { if (ctx.router.current === 'routes' && !document.querySelector('dialog[open]')) renderList(); });
 
   return screen(t('Choose a route'), ctx, [
-    ...cityCards(ctx),
+    div({ class: 'city-cards' }, cityCards(ctx)),
     s.routes.length ? div({ class: 'field' }, [search, div({ class: 'row' }, [filterBtn, sortBtn, viewBtn]), count]) : null,
     s.routes.length ? list : div({ class: 'empty' }, t('No routes yet. Build one below.')),
     div({ class: 'row' }, [

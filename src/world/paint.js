@@ -67,11 +67,11 @@ export class PaintMaterial extends THREE.MeshToonMaterial {
 
   copy(m) {
     super.copy(m);
-    for (const k of ['flatShading', 'size', 'amount', 'stretch', 'local', 'sway', 'shine', 'kind', 'sketch', 'far', 'faint', 'flesh']) this[k] = m[k];
+    for (const k of ['flatShading', 'size', 'amount', 'stretch', 'local', 'sway', 'shine', 'kind', 'sketch', 'far', 'faint', 'flesh', 'landmark']) this[k] = m[k];
     return this;
   }
 
-  customProgramCacheKey() { return ['paint', this.local, this.sway > 0, this.shine > 0, this.kind, !!this.sketch, this.faint, this.flesh].join(); }
+  customProgramCacheKey() { return ['paint', this.local, this.sway > 0, this.shine > 0, this.kind, !!this.sketch, this.faint, this.flesh, !!this.landmark].join(); }
 
   onBeforeCompile(sh) {
     Object.assign(sh.uniforms, {
@@ -128,12 +128,14 @@ export class PaintMaterial extends THREE.MeshToonMaterial {
       vec3 getGradientIrradiance(vec3 normal, vec3 lightDirection) { // two soft steps, and blood glowing through between them
         float d = dot(normal, lightDirection) * .5 + .5, lit = .30 + .34 * smoothstep(.34, .52, d) + .36 * smoothstep(.60, .86, d);
         return vec3(lit) + vec3(.16, .015, -.02) * smoothstep(.26, .46, d) * smoothstep(.72, .50, d); }`);
-    else if (this.kind !== 'water') sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', FAR_FOG);
+    else if (this.kind !== 'water') sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', this.landmark ? SIGHT_FOG : FAR_FOG);
     if (this.kind === 'water') sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', THREE.ShaderChunk.fog_fragment.replaceAll('vFogDepth', '(vFogDepth * .42)'));
   }
 }
 
 // Hills in the haze keep a little of their shape until the land runs out.
+// A landmark stands out of the haze for a few kilometres.
+const SIGHT_FOG = THREE.ShaderChunk.fog_fragment.replace('gl_FragColor.rgb = mix(', 'fogFactor = min(fogFactor, mix(.34, 1., smoothstep(900., 7000., vFogDepth)));\n\tgl_FragColor.rgb = mix(');
 const FAR_FOG = THREE.ShaderChunk.fog_fragment.replace('gl_FragColor.rgb = mix(', 'fogFactor = min(fogFactor, mix(.80, 1., smoothstep(600., 1450., vFogDepth)));\n\tgl_FragColor.rgb = mix(');
 
 // Long flat strokes that slide past each other, with pale crests.
