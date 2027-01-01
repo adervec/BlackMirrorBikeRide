@@ -211,8 +211,9 @@ src/
   cloud/                   config.js (OAuth gate) · sync.js (Drive REST) · merge.js (pure merge)
   world/                   scene.js (road, light, loop) · sky.js · terrain.js · structures.js (bridges, tunnels, caves, waterfalls, doorways) · paint.js (the painted look: brush, ink, grade)
                            scenery.js (models) · artifacts.js (what stands where) · scatter.js (draws thousands of them cheaply)
+                           body.js (the human figure, from public/body.bin) · human.js (clothes, grip, pedalling) · head.js (face, hair, hats)
                            avatar.js · textures.js · quality.js · cameras.js · minimap.js
-  game/                    session.js (game loop) · hud.js · hudConfig.js · units.js
+  game/                    session.js (game loop) · hud.js · hudConfig.js (every stat) · screens.js (ride screens and looks) · metrics.js (averages, load, reserve) · units.js
   ui/                      router + one module per screen
 ```
 
@@ -300,10 +301,12 @@ device via the repo (`public/routes/`).
   to a player's proportions). Physics always uses the player; riders/clothing/decals never affect speed.
 - **Painted worlds**, after French travel posters of the 1890s: `paint.js` gives every surface brush strokes
   and banded light, then draws ink outlines from the depth of the finished picture. Scenery is instanced and
-  streams in ahead of the rider. The four detail levels are in `src/world/quality.js`; `DETAIL` in
+  streams in ahead of the rider. The parts that can be set to low, medium or high (shadows, shade in corners, glow, brush and so on) and the four presets are in `src/world/quality.js`; `DETAIL` in
   `src/world/poly.js` sets how round curved shapes are.
-- **Detailed avatar face** (Fallout-3 energy): face shape, eyes/iris, brows, nose, mouth, facial
-  hair, hair — all customizable.
+- **Riders** are real human figures: `scripts/make-body.py` packs MakeHuman's CC0 mesh, shape targets and skeleton into
+  `public/body.bin`; figure, build, height, age and face are mixed from those shapes, and the clothes are cut from the body.
+- **Ride screens**: any number of layouts, each with its stats, places, look and what else is shown; one can come up by
+  itself in a race, a workout, on a climb, a descent or a free ride.
 - **Vehicles**: bicycle / trike / quad / unicycle / tandem; a **parts shop** spanning real →
   Mad Max → sci-fi that snaps together with cheerful Ork logic. Wheels now roll correctly with
   visible tread + a marker knob.
@@ -330,9 +333,6 @@ device via the repo (`public/routes/`).
   **edit-locking** once a route has activities (clone to edit) — protects PBs/replays.
 - The **upcoming end behaviour** (finish 🏁 / teleport ⊚ / U-turn ⟲) is marked on the overhead map.
 - **Custom skyboxes**: create/edit (colours, sun, special FX), import/export, built-ins preserved.
-
-### Known next steps
-- Jersey *pattern* is modeled in data but the avatar currently uses solid colours.
 
 ---
 

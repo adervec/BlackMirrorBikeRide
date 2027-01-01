@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { profileAt } from '../routes/virtualRoute.js';
 import { defaultBike } from '../profile/garage.js';
+import { defaultRider } from '../profile/customize.js';
 import { PaintMaterial } from './paint.js';
 import { buildAvatar } from './avatar.js';
 
@@ -23,6 +24,7 @@ function figure() {
   const limb = (a, b, z, r, color) => { const dx = b[0] - a[0], dy = b[1] - a[1]; add(new THREE.CylinderGeometry(r, r, Math.hypot(dx, dy), 6), color, at((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, z, Math.atan2(dy, dx) - Math.PI / 2)); };
   for (const x of [-0.5, 0.52]) add(new THREE.TorusGeometry(0.32, 0.02, 5, 16), '#22252e', at(x, 0.34));
   for (const [a, b] of [[[-0.06, 0.33], [-0.17, 0.84]], [[-0.17, 0.84], [0.35, 0.88]], [[-0.06, 0.33], [0.38, 0.75]], [[-0.17, 0.8], [-0.5, 0.34]], [[0.37, 0.8], [0.52, 0.34]]]) limb(a, b, 0, 0.022, '#7a4a3a');
+  const real = farPerson(); if (real) { parts.push(real); return mergeGeometries(parts); }
   limb([-0.18, 1.08], [0.18, 1.42], 0, 0.16, '#ffffff');
   for (const s of [-1, 1]) {
     limb([0.16, 1.42], [0.45, 1.04], s * 0.17, 0.045, '#ffffff');
@@ -31,6 +33,17 @@ function figure() {
   }
   add(new THREE.SphereGeometry(0.12, 10, 8), '#d8a07a', at(0.31, 1.66)); add(new THREE.SphereGeometry(0.14, 10, 6, 0, 7, 0, Math.PI / 2), '#ffffff', at(0.3, 1.7));
   return mergeGeometries(parts);
+}
+
+// The same person as up close, with every point within a few centimetres drawn into
+// one: about two thousand triangles, and the same outline.
+function farPerson(step = 0.042) {
+  const rider = defaultRider(), clo = rider.clothing; Object.assign(clo.jersey, { item: 'classic', color: '#ffffff', pattern: 'solid' }); Object.assign(clo.shorts, { item: 'bib', color: '#232734' }); clo.hat.item = 'none'; Object.assign(clo.helmet, { item: 'aero', color: '#ffffff' });
+  const a = buildAvatar({ rider, bike: defaultBike() }); if (!a.man) return null;
+  a.group.updateMatrixWorld(true); const cells = new Map(), tris = [], v = new THREE.Vector3();
+  a.group.traverse((o) => { if (!o.isSkinnedMesh) return; const C = o.geometry.attributes.color, ids = []; for (let i = 0; i < C.count; i++) { o.getVertexPosition(i, v); const k = [v.x, v.y, v.z].map((x) => Math.round(x / step)).join(); let c = cells.get(k); if (!c) cells.set(k, c = { p: new THREE.Vector3(), c: new THREE.Color(0), n: 0 }); c.p.add(v); c.c.r += C.getX(i); c.c.g += C.getY(i); c.c.b += C.getZ(i); c.n++; ids.push(c); } const I = o.geometry.index; for (let i = 0; i < I.count; i += 3) { const t = [0, 1, 2].map((e) => ids[I.getX(i + e)]); if (t[0] !== t[1] && t[1] !== t[2] && t[0] !== t[2]) tris.push(...t); } });
+  drop(a.group); const P = [], K = []; for (const t of tris) { P.push(t.p.x / t.n, t.p.y / t.n, t.p.z / t.n); K.push(t.c.r / t.n, t.c.g / t.n, t.c.b / t.n); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Array(tris.length * 2).fill(0), 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(K, 3)); g.computeVertexNormals(); return g;
 }
 
 export class Peloton {

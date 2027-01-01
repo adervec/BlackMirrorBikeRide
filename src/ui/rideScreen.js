@@ -5,6 +5,8 @@ import { sensors } from '../sensors/sensorManager.js';
 import { WorldScene } from '../world/scene.js';
 import { Minimap, MAP_VIEWS } from '../world/minimap.js';
 import { HUD } from '../game/hud.js';
+import { screenName, wear } from '../game/screens.js';
+import { loadBody } from '../world/body.js';
 import { Session } from '../game/session.js';
 import { CAMERA_MODES, CAMERA_LABELS, viewsFor } from '../world/cameras.js';
 import { hillBar } from './hillBar.js';
@@ -82,7 +84,7 @@ export function renderRide(ctx) {
   const ghostKinds = () => race || free ? [] : (!s.settings.ghost.enabled && !chosen ? [] : [...(chosen ? ['pick'] : []), ...(s.settings.ghost.enabled ? s.settings.ghost.kinds : [])].slice(0, 3));
 
   const sceneContainer = div({ class: 'scene-container' });
-  const hudEl = div({ class: 'hud' });
+  const hudDocks = Object.fromEntries(['tl', 'tc', 'tr', 'bl', 'bc', 'br'].map((d) => [d, div({ class: `hud dock-${d}` })]));
   const minimapCanvas = el('canvas', { class: 'minimap' });
   const camPanel = el('details', { class: 'cam-panel' });
   const ghostReadout = div({ class: 'ghost-readout', style: { display: 'none' } });
@@ -118,7 +120,7 @@ export function renderRide(ctx) {
   }
   minimapCanvas.addEventListener('click', toggleMap);
   minimapCanvas.addEventListener('keydown', (e) => { if (e.key === 'Enter') toggleMap(); });
-  const unit = markUnit(s.settings.units), hills = s.settings.hills === false ? null : hillBar({ units: s.settings.units, unit, marks: () => s.settings.map.marks });
+  const unit = markUnit(s.settings.units), hills = hillBar({ units: s.settings.units, unit, marks: () => s.settings.map.marks });
 
   // Which course this is, large, for the first few seconds.
   const junction = free && mode === 'ride' ? junctionPanel({ session: () => session, city, onLead: (p) => flashBanner(t('On the way to {place}', { place: p.name }), 2500) }) : null;
@@ -129,11 +131,22 @@ export function renderRide(ctx) {
   const topRight = div({ class: 'ride-top-right' }, [
     mapBox,
     courseBar,
+    hudDocks.tr,
     others.root,
     ghostReadout,
     climbReadout,
     devicesHost
   ]);
+
+  // Ride screens: the next one, and a view with nothing on it.
+  const screenBtn = btn('', () => nextScreen(), 'btn ghost screen-btn');
+  function nextScreen(d = 1) { if (!hud?.screen) return; hud.picker.step(hud.screen, d); save(); clean(false); }
+  function clean(on = !root.classList.contains('clean')) { if (root.classList.contains('clean') === on) return; root.classList.toggle('clean', on); flashBanner(on ? t('Press H or tap the picture to bring the numbers back') : t('Numbers back on'), 1800); }
+  function wearScreen(screen) {
+    const first = !root._worn; if (wear(root, screen)) minimap?.resize(); const many = s.settings.screens.length > 1; screenBtn.style.display = many ? '' : 'none'; screenBtn.textContent = t('Screen: {name}', { name: screenName(screen) });
+    if (!first && many) flashBanner(screenName(screen), 1200);
+  }
+  let idle = 0; const awake = () => { root.classList.remove('idle'); clearTimeout(idle); idle = setTimeout(() => root.classList.add('idle'), 4000); };
 
   const doorway = div({ class: 'doorway', 'aria-hidden': 'true' });
   const practiceBadge = div({ class: 'mode-badge practice', style: { display: 'none' } }, t('Practice: not saved'));
@@ -142,10 +155,11 @@ export function renderRide(ctx) {
     doorway,
     div({ class: 'ride-top-left' }, [
       mode !== 'ride' ? div({ class: 'mode-badge ' + mode }, mode === 'preview' ? t('PREVIEW') : t('REPLAY')) : practiceBadge,
-      hudEl
+      hudDocks.tl
     ]),
+    hudDocks.tc,
     topRight,
-    div({ class: 'ride-bottom' }, [camPanel, workoutBar || junction ? div({ class: 'ride-mid' }, [workoutBar?.root, junction?.root, hills?.root].filter(Boolean)) : hills?.root, controlsRegion]),
+    div({ class: 'ride-low' }, [div({ class: 'hud-low' }, [hudDocks.bl, hudDocks.bc, hudDocks.br]), div({ class: 'ride-bottom' }, [div({ class: 'ride-side' }, [screenBtn, camPanel]), workoutBar || junction ? div({ class: 'ride-mid' }, [workoutBar?.root, junction?.root, hills?.root].filter(Boolean)) : hills?.root, controlsRegion])]),
     banner,
     overlay
   ]);
@@ -173,7 +187,8 @@ export function renderRide(ctx) {
     const cur = world ? world.cameraMode() : 'chase';
     camPanel.append(el('summary', {}, t('Camera (C to cycle)')),
       div({ class: 'cam-buttons' }, viewsFor(mode === 'preview').map((m) => { const i = CAMERA_MODES.indexOf(m); // keys 1 to 9, then 0
-        return btn(i < 10 ? t('{n}. {camera}', { n: (i + 1) % 10, camera: t(CAMERA_LABELS[m]) }) : t(CAMERA_LABELS[m]), () => { world.setCameraMode(m); renderCamPanel(); }, 'btn small' + (m === cur ? '' : ' ghost')); })));
+        return btn(i < 10 ? t('{n}. {camera}', { n: (i + 1) % 10, camera: t(CAMERA_LABELS[m]) }) : t(CAMERA_LABELS[m]), () => { world.setCameraMode(m); renderCamPanel(); }, 'btn small' + (m === cur ? '' : ' ghost')); })),
+      btn(t('Hide the numbers'), () => { camPanel.open = false; clean(true); }, 'btn small ghost'));
   }
 
   function renderControls() {
@@ -456,7 +471,7 @@ export function renderRide(ctx) {
       gap.textContent = g.delta >= 0 ? t('{s} s behind', { s: num(g.delta, 1) }) : t('{s} s ahead', { s: num(-g.delta, 1) });
     });
 
-    if (telem.climb && !hills) {
+    if (telem.climb && root.classList.contains('no-hills')) {
       climbReadout.style.display = '';
       climbLabel.textContent = climbText(telem.climb);
       climbTime.textContent = formatTime(telem.climbElapsed);
@@ -575,6 +590,8 @@ export function renderRide(ctx) {
     if (photo) { if (k === 'Escape' && !document.querySelector('dialog[open]')) photo.close(); return; }
     if (k === 'c' || k === 'C') { const m = world.cycleCamera(1); renderCamPanel(); flashBanner(t('Camera: {camera}', { camera: t(CAMERA_LABELS[m]) }), 1200); }
     else if (k === ' ') { e.preventDefault(); session.togglePause(); }
+    else if (k === 'x' || k === 'X') nextScreen();
+    else if (k === 'h' || k === 'H') clean();
     else if (k === 'Escape') leaveRide();
     else if (mode === 'ride' && (k === 'u' || k === 'U')) session.uTurn();
     else if (mode === 'ride' && (k === 'l' || k === 'L')) session.markLap();
@@ -593,13 +610,16 @@ export function renderRide(ctx) {
   };
 
   // ---------- deferred init (needs layout for canvas sizing) ----------
-  requestAnimationFrame(() => {
+  let left = false;
+  requestAnimationFrame(async () => {
+    await loadBody().catch((e) => console.warn(e.message)); if (left) return; // without it the bike rides alone
     world = new WorldScene(sceneContainer);
     minimap = new Minimap(minimapCanvas); minimap.unit = unit; minimap.setOptions(s.settings.map);
     lookAround(sceneContainer, world.rig);
-    hud = new HUD(hudEl);
     const rider = activeRider();
     const player = activePlayer();
+    hud = new HUD(hudDocks, { kg: player.weightKg, age: player.age, ftp: player.ftpW }, wearScreen);
+    sceneContainer.addEventListener('click', () => { if (root.classList.contains('clean')) clean(false); }); for (const e of ['pointermove', 'pointerdown', 'keydown']) window.addEventListener(e, awake, { passive: true }); awake();
     session = new Session({
       route, reverse, player, bike: activeBike(), rider,
       decals: s.decals, skyboxDef: resolveSkybox(route.skybox, s.customSkyboxes),
@@ -662,6 +682,7 @@ export function renderRide(ctx) {
   window.addEventListener('pagehide', onPageHide);
 
   ctx.onCleanup(() => {
+    left = true; clearTimeout(idle); for (const e of ['pointermove', 'pointerdown', 'keydown']) window.removeEventListener(e, awake);
     window.removeEventListener('keydown', keyHandler);
     window.removeEventListener('beforeunload', onBeforeUnload);
     window.removeEventListener('pagehide', onPageHide);

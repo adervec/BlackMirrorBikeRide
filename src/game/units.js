@@ -209,7 +209,7 @@ export function unitSymbol(type, unitId) {
 
 // Format a base value for display. `prefs` is the per-type selection map;
 // `override` lets a single reading pick its own unit id.
-export function format(type, baseValue, prefs, override = null) {
+export function format(type, baseValue, prefs, override = null, decimals = null) {
   if (baseValue === null || baseValue === undefined || Number.isNaN(baseValue)) {
     return { value: '—', symbol: '', unitId: override || prefs?.[type] };
   }
@@ -218,7 +218,7 @@ export function format(type, baseValue, prefs, override = null) {
   if (!def) return { value: String(baseValue), symbol: '', unitId };
   const n = def.fromBase(baseValue);
   return {
-    value: n.toFixed(def.decimals),
+    value: n.toFixed(decimals ?? def.decimals),
     symbol: def.symbol,
     unitId,
     label: def.label

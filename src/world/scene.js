@@ -21,7 +21,7 @@ import { courseType } from '../routes/course.js';
 import { getState } from '../state.js';
 import { resolveQuality } from './quality.js';
 import { applyAnisotropy, maxAnisotropyFor } from './gfx.js';
-import { PaintMaterial, Picture, canvasTexture, paintFar, paintNear, paintTime } from './paint.js';
+import { PaintMaterial, Picture, canvasTexture, paintFar, paintNear, paintSun, paintTime } from './paint.js';
 import { brightness, buildSky } from './sky.js';
 import { surfaceTexture, gridTexture } from './textures.js';
 import { buildGround } from './terrain.js';
@@ -36,7 +36,7 @@ const PAVED = new Set(['smooth-asphalt', 'asphalt', 'chipseal', 'concrete']);
 export class WorldScene {
   constructor(container) {
     this.container = container;
-    this.q = resolveQuality(getState().settings.graphicsQuality);
+    this.q = resolveQuality(getState().settings);
     this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.q.pixelRatioCap));
     this.renderer.setSize(container.clientWidth, container.clientHeight, false);
@@ -135,8 +135,8 @@ export class WorldScene {
   _buildLights(sky) {
     const light = brightness(sky.bottom), dim = Math.min(1, 0.6 + light * 1.2);
     const above = new THREE.Color(sky.bottom); above.multiplyScalar(1 / Math.max(above.r, above.g, above.b, 0.01)).lerp(new THREE.Color(0xffffff), 0.35).multiplyScalar(dim);
-    this.shade = new THREE.HemisphereLight(above, new THREE.Color(0xa07c98).multiplyScalar(dim), 1.05 + (sky.ambientIntensity ?? 0.6) * 1.15); this.scene.add(this.shade);
-    const sun = new THREE.DirectionalLight(sky.sun, (sky.sunIntensity ?? 1.0) * 2.75);
+    this.shade = new THREE.HemisphereLight(above, new THREE.Color(0x8c6a96).multiplyScalar(dim), 0.9 + (sky.ambientIntensity ?? 0.6) * 1.0); this.scene.add(this.shade);
+    const sun = new THREE.DirectionalLight(sky.sun, (sky.sunIntensity ?? 1.0) * 3.1);
     this._sunDir = new THREE.Vector3(...(sky.sunPos || [0.5, 0.8, 0.2])).normalize();
     sun.castShadow = true;
     sun.shadow.mapSize.set(this.q.shadowMapSize, this.q.shadowMapSize);
@@ -149,6 +149,8 @@ export class WorldScene {
     sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05;
     this.scene.add(sun);
     this.scene.add(sun.target);
+    const clear = light > 0.12 && !sky.weather; // bare sunlight: no beams or cloud shadows at night or in rain
+    paintSun.dir.value.copy(this._sunDir); paintSun.colour.value.set(sky.sun).multiplyScalar((sky.sunIntensity ?? 1) * (clear ? 1 : 0.3)); paintSun.haze.value.copy(this.sky.low); this._clear = clear && !['gridSun', 'eye'].includes(sky.special) ? 1 : 0;
     this.sun = sun; this._bright = [sun.intensity, this.shade.intensity];
   }
 
@@ -431,8 +433,8 @@ export class WorldScene {
       const localZ = new THREE.Vector3(0, 0, 1).applyQuaternion(qYaw);
       const qPitch = new THREE.Quaternion().setFromAxisAngle(localZ, Math.atan(st.gradient * Math.cos(telem.yaw || 0)));
       this.avatar.group.quaternion.copy(qPitch.multiply(qYaw));
-      this.avatar.group.visible = !this.forceHideAvatar && this.rig.avatarVisible();
-      this.avatar.update({ speed: telem.speed || 0, cadence: telem.cadence, power: telem.power || 0, dt });
+      this.avatar.group.visible = !this.forceHideAvatar && (this.rig.avatarVisible() || this.rig.shot === 'cockpit'); this.avatar.man?.headless(!this.rig.avatarVisible()); // from the saddle you see your own hands
+      this.avatar.update({ speed: telem.speed || 0, cadence: telem.cadence, power: telem.power || 0, dt, grade: st.gradient * Math.cos(telem.yaw || 0) });
     }
     if (this.lamp && this.avatar) { this.lamp.position.copy(this.avatar.group.position); this.lamp.quaternion.copy(this.avatar.group.quaternion); }
     if (this.trail) { this.trail.visible = this.sketch.value > 0.02; this.trail.children.forEach((m, i) => { m.material.opacity = this.sketch.value * (0.6 - i * 0.07); m.position.y = m.userData.y + Math.sin(paintTime.value * 3 + i * 1.7) * 0.05; m.position.x = m.userData.x - (this.still ? 0 : ((paintTime.value * 0.8 + i * 0.37) % 1) * 0.5) - Math.min(1, (telem.speed || 0) * 0.04); }); }
@@ -443,7 +445,7 @@ export class WorldScene {
       company: this.sense.company?.near > 0.6, bend: telem.bend, hard: telem.hard, sprint: telem.sprint, along: place, room, ground: this.ground.heightAt, clear: this.props.clear, beside: (a, b) => this.company.clear(a, b) }, dt);
 
     if (telem.others) {
-      this.others ||= new Peloton(this.scene, { count: Math.max(1, telem.others.length, telem.field || 0), near: this.q.shadows === false ? 2 : 5, shadows: this.q.shadows !== false });
+      this.others ||= new Peloton(this.scene, { count: Math.max(1, telem.others.length, telem.field || 0), near: this.q.crowd, shadows: this.q.shadows !== false });
       this.others.update(telem.others, this.profile, this.camera, telem.stopped ? 0 : dt);
     }
 
@@ -483,6 +485,7 @@ export class WorldScene {
     const mood = this.mood?.light ?? 1; this.sun.intensity = this._bright[0] * (1 - 0.45 * k) * mood; this.shade.intensity = this._bright[1] * (1 - 0.4 * k) * (0.35 + 0.65 * mood);
     this._eye = dt ? this._eye + (k - this._eye) * Math.min(1, dt / 0.9) : k; // eyes take a moment, going in and coming out
     this.picture.finish.uniforms.eye.value = 1 + 0.55 * Math.max(0, this._eye - k) - 0.3 * Math.max(0, k - this._eye) + 0.12 * k;
+    const open = (1 - k) * Math.min(1, mood); paintSun.k.value = this.q.air ? open : 0; paintSun.clear.value = this._clear * open; paintSun.low.value = st.y; paintSun.haze.value.copy(this.scene.fog.color);
     this.built.update(); if (this.weather) this.weather.visible = !inside;
   }
 
@@ -507,7 +510,7 @@ export class WorldScene {
     if (ms > 250) { p.sum = p.n = 0; return; } // just opened, or the tab was away
     p.sum += ms; if (++p.n < 90) return;
     const slow = p.sum / p.n > 27, full = Math.min(window.devicePixelRatio || 1, this.q.pixelRatioCap), at = this.renderer.getPixelRatio(); p.sum = p.n = 0;
-    if (!slow || at <= full * 0.6) return;
+    if (!slow || !this.q.auto || at <= full * 0.6) return;
     this.renderer.setPixelRatio(Math.max(full * 0.6, at * 0.85)); this.resize();
   }
 

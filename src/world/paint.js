@@ -43,35 +43,42 @@ export const paintTime = { value: 0 };     // shared clock for sway and water; s
 export const paintFar = { value: 900 };    // scattered things grow in at this distance instead of popping up
 export const paintNear = { value: 60 };    // the same for grass, flowers and pebbles
 
+// The sun as every surface and the finished picture see it. k: how much of it gets
+// here (0 indoors, or when switched off); clear: a bare sun in an open sky; low: the
+// height mist lies at; haze: the colour of the air.
+export const paintSun = { dir: { value: new THREE.Vector3(0.5, 0.8, 0.2) }, colour: { value: new THREE.Color(1, 0.94, 0.8) }, haze: { value: new THREE.Color(0.9, 0.85, 0.7) }, k: { value: 0 }, clear: { value: 0 }, low: { value: 0 } };
+
 // Extra options on top of a toon material:
 //   size    metres per brush patch       amount  how far the pigments differ (0 to 1)
 //   stretch [x, y] pulls strokes long    local   strokes stick to the object (for things that move)
 //   sway    how much it bends with height     shine   a hard highlight, for metal and lacquer
 //   far     { value } where it grows in  kind    'road' or 'water'
 //   faint   barely inked, for grass and pebbles
+//   flesh   skin: soft steps of light, warm where it turns into shadow
 //   sketch   { value } shared by a practice rider: 1 = unfinished sketch
 export class PaintMaterial extends THREE.MeshToonMaterial {
   constructor(opts = {}) {
     super();
     this.gradientMap = ramp;
     this.flatShading = false;
-    Object.assign(this, { size: 1.4, amount: 1, stretch: [1, 1], local: false, sway: 0, shine: 0, kind: '', sketch: null, far: paintFar, faint: false });
+    Object.assign(this, { size: 1.4, amount: 1, stretch: [1, 1], local: false, sway: 0, shine: 0, kind: '', sketch: null, far: paintFar, faint: false, flesh: false });
     this.setValues(opts);
   }
 
   copy(m) {
     super.copy(m);
-    for (const k of ['flatShading', 'size', 'amount', 'stretch', 'local', 'sway', 'shine', 'kind', 'sketch', 'far', 'faint']) this[k] = m[k];
+    for (const k of ['flatShading', 'size', 'amount', 'stretch', 'local', 'sway', 'shine', 'kind', 'sketch', 'far', 'faint', 'flesh']) this[k] = m[k];
     return this;
   }
 
-  customProgramCacheKey() { return ['paint', this.local, this.sway > 0, this.shine > 0, this.kind, !!this.sketch, this.faint].join(); }
+  customProgramCacheKey() { return ['paint', this.local, this.sway > 0, this.shine > 0, this.kind, !!this.sketch, this.faint, this.flesh].join(); }
 
   onBeforeCompile(sh) {
     Object.assign(sh.uniforms, {
       uNoise: { value: noiseTexture() }, uTime: paintTime, uFar: this.far,
       uBrush: { value: new THREE.Vector4(this.stretch[0] / this.size / 4, this.stretch[1] / this.size / 4, this.amount, this.shine) },
       uSway: { value: this.sway }, uSketch: this.sketch || { value: 0 },
+      uSun: paintSun.dir, uSunC: paintSun.colour, uSunK: paintSun.k,
     });
     const has = (on, code) => (on ? code : '');
     sh.vertexShader = sh.vertexShader
@@ -91,7 +98,7 @@ export class PaintMaterial extends THREE.MeshToonMaterial {
         vAt = (modelMatrix * at).xyz; vUpN = mat3(modelMatrix) * up;`}`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec3 vAt; varying vec3 vUpN; uniform sampler2D uNoise; uniform vec4 uBrush; uniform float uTime, uSketch;`)
+        varying vec3 vAt; varying vec3 vUpN; uniform sampler2D uNoise; uniform vec4 uBrush; uniform float uTime, uSketch, uSunK; uniform vec3 uSun, uSunC;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 an = abs(vUpN); vec2 q = an.y > .6 * length(vUpN) ? vAt.xz : (an.x > an.z ? vAt.zy : vAt.xy);
         ${this.kind === 'water' ? WATER : this.kind === 'fall' ? FALL : `
@@ -110,12 +117,24 @@ export class PaintMaterial extends THREE.MeshToonMaterial {
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.72, .86, .80), uSketch * .22);`)}`)
       .replace('#include <opaque_fragment>', `
         ${has(this.shine > 0, `outgoingLight += uBrush.w * smoothstep(.90, .93, dot(normalize(normal), normalize(normalize(vViewPosition) + vec3(-.25, .75, .2)))) * vec3(1., .95, .82);`)}
+        { vec3 N_ = normalize(normal), V_ = normalize(vViewPosition), S_ = normalize((viewMatrix * vec4(uSun, 0.)).xyz); float back = max(0., -dot(V_, S_)); // looking into the sun
+          ${this.kind === 'water' ? `vec3 H_ = normalize(V_ + S_ + vec3(w1 - .5, 0., w2 - .5) * .5); outgoingLight += uSunC * uSunK * smoothstep(.972, .985, dot(H_, N_)) * smoothstep(.5, .56, w2) * 1.5;` : `
+          float rim = smoothstep(.55, .9, 1. - abs(dot(N_, V_))) * smoothstep(-.25, .35, dot(N_, S_)); outgoingLight += uSunC * diffuseColor.rgb * uSunK * rim * (.3 + 1.1 * back);
+          ${has(this.sway > 0, 'outgoingLight += uSunC * diffuseColor.rgb * vec3(1.15, 1.1, .5) * uSunK * back * back * 1.3 * smoothstep(.15, -.35, dot(N_, S_));')}`} }
         ${has(this.sketch, 'outgoingLight += uSketch * vec3(.25, .75, .68) * pow(1. - abs(dot(normalize(normal), normalize(vViewPosition))), 2.5) * (.75 + .25 * sin(uTime * 4. + vAt.y * 3.));')}
         #include <opaque_fragment>
         ${has(this.faint, 'gl_FragColor.a = .5;')}`); // the picture reads this as "little ink"
+    if (this.flesh) sh.fragmentShader = sh.fragmentShader.replace('#include <gradientmap_pars_fragment>', `
+      vec3 getGradientIrradiance(vec3 normal, vec3 lightDirection) { // two soft steps, and blood glowing through between them
+        float d = dot(normal, lightDirection) * .5 + .5, lit = .30 + .34 * smoothstep(.34, .52, d) + .36 * smoothstep(.60, .86, d);
+        return vec3(lit) + vec3(.16, .015, -.02) * smoothstep(.26, .46, d) * smoothstep(.72, .50, d); }`);
+    else if (this.kind !== 'water') sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', FAR_FOG);
     if (this.kind === 'water') sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', THREE.ShaderChunk.fog_fragment.replaceAll('vFogDepth', '(vFogDepth * .42)'));
   }
 }
+
+// Hills in the haze keep a little of their shape until the land runs out.
+const FAR_FOG = THREE.ShaderChunk.fog_fragment.replace('gl_FragColor.rgb = mix(', 'fogFactor = min(fogFactor, mix(.80, 1., smoothstep(600., 1450., vFogDepth)));\n\tgl_FragColor.rgb = mix(');
 
 // Long flat strokes that slide past each other, with pale crests.
 const WATER = `
@@ -165,20 +184,49 @@ const brush = (dirs) => `varying vec2 u; uniform sampler2D t; ${DEPTH}
       m /= 12.; s = abs(s / 12. - m * m); float w = 1. / (1. + pow(900. * (s.r + s.g + s.b), 4.)); acc += m * w; wt += w; }
     gl_FragColor = vec4(acc / wt, texture2D(t, u).a); }`;
 
+// What light does between things, worked out from the picture and its depth: shade in
+// corners, haze that glows towards the sun, mist that lies low, clouds passing over.
+// It comes before the brush, which turns the rough of it into dabs.
+const LIGHT = ({ ao, air }) => `varying vec2 u; uniform sampler2D t, uNoise; uniform vec2 lens; uniform mat4 cam; uniform vec3 sun, sunC, haze; uniform float k, clear, low, time; ${DEPTH}
+  vec3 at(vec2 v){ float z = metres(texture2D(tDepth, v).r); return vec3((v * 2. - 1.) * lens, -1.) * z; }
+  void main(){ vec4 src = texture2D(t, u); vec3 c = src.rgb, P = at(u); float z = -P.z;
+    ${ao ? `if (z < 90.) { vec3 a = at(u + vec2(px.x, 0.)) - P, b = P - at(u - vec2(px.x, 0.)), e = at(u + vec2(0., px.y)) - P, f = P - at(u - vec2(0., px.y));
+      vec3 n = normalize(cross(abs(a.z) < abs(b.z) ? a : b, abs(e.z) < abs(f.z) ? e : f)); float turn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) * 6.2832, sum = 0.;
+      for (int i = 0; i < ${ao}; i++) { float s = (float(i) + .5) / ${ao}., wide = mod(float(i), 2.) < .5 ? .45 : 2.2, an = turn + float(i) * 2.39996; vec2 o = vec2(cos(an), sin(an)) * sqrt(s) * wide / (z * lens); o *= min(1., .16 / length(o));
+        vec3 d = at(u + o) - P; float dd = dot(d, d); sum += max(0., dot(d, n) - .012 * z - .03 * wide) / (sqrt(dd) + .02) * smoothstep(wide * 2.2, wide * .6, sqrt(dd)); }
+      float shut = clamp(sum / ${ao}. * 4.5, 0., 1.) * smoothstep(90., 45., z); c *= mix(vec3(1.), vec3(.40, .34, .52), shut); }` : ''}
+    ${air ? `vec3 ray = normalize(mat3(cam) * P), W = (cam * vec4(P, 1.)).xyz; float sky = step(5000., z), into = max(0., dot(ray, sun)), thick = 1. - exp(-z / 420.);
+    ${air > 1 ? `if (sky < .5) { float cl = texture2D(uNoise, W.xz * .00115 + vec2(time * .0011, time * .0004)).r; c *= mix(vec3(1.), vec3(.50, .56, .80), smoothstep(.49, .56, cl) * clear * smoothstep(1100., 400., z)); }
+    float lie = (1. - exp(-max(0., z - 25.) / 260.)) * exp(-max(0., W.y - low) / 9.) * (1. - sky); c = mix(c, haze * 1.04, lie * mix(.6, .25, clear) * k);` : ''}
+    c += sunC * k * (pow(into, 4.) * thick * .26 + pow(into, 28.) * .26) * mix(1., .5, sky);` : ''}
+    gl_FragColor = vec4(max(c, 0.), src.a); }`;
+
+// Glow at a quarter of the size: what is brighter than paper, and the open sky round the
+// sun (kept apart in alpha), blurred; then the sky's part drawn out from the sun in beams.
+const BRIGHT = `varying vec2 u; uniform sampler2D t; uniform vec3 at; ${DEPTH}
+  void main(){ vec3 c = vec3(0.); float s = 0.; for (int i = 0; i < 4; i++) { vec2 v = u + (vec2(mod(float(i), 2.), floor(float(i) / 2.)) - .5) * 2. * px; vec3 q = texture2D(t, v).rgb; c += min(q * smoothstep(.85, 1.5, max(q.r, max(q.g, q.b))), 3.); s += step(.99999, texture2D(tDepth, v).r); }
+    vec2 d = (u - at.xy) * vec2(px.y / px.x, 1.); gl_FragColor = vec4(c / 4., s / 4. * exp(-dot(d, d) * 5.)); }`;
+const BLUR = `varying vec2 u; uniform sampler2D t; uniform vec2 go;
+  void main(){ vec4 c = texture2D(t, u) * .2; for (int i = 1; i < 6; i++) { float w = .16 * exp(-float(i * i) / 9.) * 1.25; c += (texture2D(t, u + go * float(i) * 1.6) + texture2D(t, u - go * float(i) * 1.6)) * w; } gl_FragColor = c; }`;
+const BEAMS = `varying vec2 u; uniform sampler2D t, sky; uniform vec3 at, sunC; uniform float n;
+  void main(){ vec3 c = texture2D(t, u).rgb; float s = 0., w = 1., all = 0.; vec2 v = u, go = (at.xy - u) / n * .9; for (float i = 0.; i < 48.; i++) { if (i >= n) break; v += go; s += texture2D(sky, v).a * w; all += w; w *= 1. - 1.6 / n; }
+    gl_FragColor = vec4(c + sunC * s / all * at.z, 1.); }`;
+
 // Ink follows breaks in depth. A flat surface is a straight line in raw depth, so
 // its second difference is zero: only outlines and creases are left.
-const FINISH = `varying vec2 u; uniform sampler2D t, uNoise; uniform vec3 ink, warm; uniform float far, sat, line, eye; ${DEPTH} ${NOISE}
+const FINISH = `varying vec2 u; uniform sampler2D t, uNoise; uniform vec3 ink, warm; uniform sampler2D tGlow; uniform float far, sat, line, eye, pen, tone, glow; ${DEPTH} ${NOISE}
   float bend(vec2 v, vec2 o, float d){ return texture2D(tDepth, v + o).r + texture2D(tDepth, v - o).r - 2. * d; }
   void main(){ vec2 sc = u / px / line; vec2 v = u + (vec2(vn(sc * .035), vn(sc * .035 + 50.)) - .5) * 1.8 * px * line;
     v = (floor(v / px) + .5) * px; // whole pixels only: depth read between them draws lines on flat ground
-    vec4 src = texture2D(t, u); vec3 c = src.rgb * eye; float d = texture2D(tDepth, v).r, z = metres(d), w = max(1., floor(line * (z < 25. ? 1. : .75) + .5)), h = max(1., floor(w * .7 + .5));
+    vec4 src = texture2D(t, u); vec3 c = (src.rgb + texture2D(tGlow, u).rgb * glow) * eye; float d = texture2D(tDepth, v).r, z = metres(d), w = max(1., floor(line * (z < 25. ? 1. : .75) + .5)), h = max(1., floor(w * .7 + .5));
     float k = max(max(abs(bend(v, vec2(px.x, 0.) * w, d)), abs(bend(v, vec2(0., px.y) * w, d))), .8 * max(abs(bend(v, px * h, d)), abs(bend(v, vec2(px.x, -px.y) * h, d))));
     float gap = k * z * (range.y - range.x) / (range.x * range.y); // as a share of the distance
     float e = max(smoothstep(.012, .05, gap) * (1. - smoothstep(far * .35, far * 1.6, z)), .55 * smoothstep(.0035, .009, gap) * (1. - smoothstep(8., 30., z)));
     float a = min(min(texture2D(t, u + px).a, texture2D(t, u - px).a), min(texture2D(t, u + vec2(px.x, -px.y)).a, texture2D(t, u + vec2(-px.x, px.y)).a));
     if (a > .3) e *= mix(.22, 1., smoothstep(.55, .95, a));
     e *= mix(.6, 1., vn(sc * .05 + 7.));
-    c = mix(c, ink, e * .9) * warm;
+    c = mix(c, ink, min(1., e * pen)) * warm;
+    float lum = dot(c, vec3(.3, .59, .11)); c += tone * (vec3(.035, .012, -.035) * smoothstep(.25, .9, lum) + vec3(-.006, .004, .020) * smoothstep(.28, .0, lum)); // light leans to gold, shade to blue
     c = max(vec3(0.), mix(vec3(dot(c, vec3(.3, .59, .11))), c, sat));
     c = mix(c, .82 + (1. - exp(-(c - .82) * 2.2)) * .18, step(.82, c));
     c = pow(c, vec3(1. / 2.2));
@@ -190,21 +238,28 @@ const FINISH = `varying vec2 u; uniform sampler2D t, uNoise; uniform vec3 ink, w
 export class Picture {
   // look: { ink, warm: [r, g, b], sat, far: metres to which outlines reach }
   constructor(renderer, quality, look = {}) {
-    this.renderer = renderer;
+    this.renderer = renderer; this.q = quality;
     const gl = renderer.extensions;
     const type = gl.has('EXT_color_buffer_float') || gl.has('EXT_color_buffer_half_float') ? THREE.HalfFloatType : THREE.UnsignedByteType;
+    const sheet = () => new THREE.WebGLRenderTarget(4, 4, { type, depthBuffer: false });
     this.view = new THREE.WebGLRenderTarget(4, 4, { type, samples: quality.samples, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) });
     this.px = { value: new THREE.Vector2() }; this.range = { value: new THREE.Vector2(0.1, 6000) };
-    const shared = { tDepth: { value: this.view.depthTexture }, px: this.px, range: this.range };
+    const shared = { tDepth: { value: this.view.depthTexture }, px: this.px, range: this.range }, sun = paintSun, now = (v) => ({ value: v });
     const pass = (fragmentShader, uniforms) => new THREE.ShaderMaterial({ vertexShader: QUAD, fragmentShader, uniforms: { ...shared, ...uniforms }, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
-    if (quality.brush) {
-      this.dabs = new THREE.WebGLRenderTarget(4, 4, { type, depthBuffer: false });
-      this.brush = pass(brush(quality.brush), { t: { value: this.view.texture } });
+    let last = this.view; this.sheets = []; this.small = []; this.passes = [];
+    const then = (fragment, uniforms) => { const m = pass(fragment, { t: now(last.texture), ...uniforms }); last = sheet(); this.sheets.push(last); this.passes.push([m, last]); return m; };
+    if (quality.ao || quality.air) this.light = then(LIGHT(quality), { uNoise: now(noiseTexture()), lens: now(new THREE.Vector2()), cam: now(new THREE.Matrix4()), sun: sun.dir, sunC: sun.colour, haze: sun.haze, k: sun.k, clear: sun.clear, low: sun.low, time: paintTime });
+    if (quality.brush) then(brush(quality.brush), {});
+    const painted = last;
+    if (quality.glow) {
+      const [a, b, c] = this.small = [sheet(), sheet(), sheet()], at = this.sunAt = now(new THREE.Vector3()); this.go = [now(new THREE.Vector2()), now(new THREE.Vector2())];
+      this.passes.push([pass(BRIGHT, { t: now(painted.texture), at }), a], [pass(BLUR, { t: now(a.texture), go: this.go[0] }), b], [pass(BLUR, { t: now(b.texture), go: this.go[1] }), c]);
+      if (quality.glow > 1) this.passes.push([pass(BEAMS, { t: now(c.texture), sky: now(c.texture), at, sunC: sun.colour, n: now(quality.glow > 2 ? 40 : 22) }), a]);
     }
     this.finish = pass(FINISH, {
-      t: { value: (this.dabs || this.view).texture }, uNoise: { value: noiseTexture() },
-      ink: { value: new THREE.Color(look.ink ?? 0x1c2b45) }, warm: { value: new THREE.Vector3(...(look.warm || [1.03, 1, 0.95])) },
-      far: { value: look.far ?? 110 }, sat: { value: look.sat ?? 1.13 }, line: { value: 1 }, eye: { value: 1 },
+      t: now(painted.texture), uNoise: now(noiseTexture()), tGlow: now(!quality.glow ? noiseTexture() : this.small[quality.glow > 1 ? 0 : 2].texture), glow: now(quality.glow ? 0.55 : 0),
+      ink: now(new THREE.Color(look.ink ?? 0x1c2b45)), warm: now(new THREE.Vector3(...(look.warm || [1.03, 1, 0.95]))), pen: now(quality.lines ?? 0.9), tone: now(quality.tone ?? 1),
+      far: now(look.far ?? 110), sat: now(look.sat ?? quality.sat ?? 1.13), line: now(1), eye: now(1),
     });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.quad.frustumCulled = false;
     this.flat = new THREE.Scene(); this.flat.add(this.quad);
@@ -212,9 +267,9 @@ export class Picture {
   }
 
   setSize() {
-    const s = this.renderer.getDrawingBufferSize(new THREE.Vector2());
-    this.view.setSize(s.x, s.y); this.dabs?.setSize(s.x, s.y);
-    this.px.value.set(1 / s.x, 1 / s.y);
+    const s = this.renderer.getDrawingBufferSize(new THREE.Vector2()), w = Math.max(1, s.x >> 2), h = Math.max(1, s.y >> 2);
+    this.view.setSize(s.x, s.y); for (const x of this.sheets) x.setSize(s.x, s.y); for (const x of this.small) x.setSize(w, h);
+    this.px.value.set(1 / s.x, 1 / s.y); this.go?.[0].value.set(1 / w, 0); this.go?.[1].value.set(0, 1 / h);
     this.finish.uniforms.line.value = Math.max(1, s.y / 850); // the same pen on any screen
   }
 
@@ -223,14 +278,19 @@ export class Picture {
   render(scene, camera) {
     this.range.value.set(camera.near, camera.far);
     this.renderer.setRenderTarget(this.view); this.renderer.render(scene, camera);
+    if (this.light) { const f = Math.tan((camera.fov * Math.PI) / 360) / (camera.zoom || 1); this.light.uniforms.lens.value.set(f * camera.aspect, f); this.light.uniforms.cam.value.copy(camera.matrixWorld); }
+    if (this.sunAt) { // where the sun stands in the picture, and how strong its beams are
+      const d = paintSun.dir.value, v = this.sunAt.value.copy(camera.position).addScaledVector(d, 1000), ahead = camera.getWorldDirection(new THREE.Vector3()).dot(d); v.project(camera);
+      v.set(v.x / 2 + 0.5, v.y / 2 + 0.5, ahead > 0 ? paintSun.clear.value * Math.min(1, ahead * 2) * Math.max(0, 1 - Math.max(0, Math.hypot(v.x, v.y) - 1) * 0.8) * 0.9 : 0);
+    }
     const shadows = this.renderer.shadowMap.autoUpdate; this.renderer.shadowMap.autoUpdate = false;
-    if (this.brush) this._pass(this.brush, this.dabs);
+    for (const [m, to] of this.passes) this._pass(m, to);
     this._pass(this.finish, null);
     this.renderer.shadowMap.autoUpdate = shadows;
   }
 
   dispose() {
-    this.view.depthTexture.dispose(); this.view.dispose(); this.dabs?.dispose(); this.brush?.dispose(); this.finish.dispose(); this.quad.geometry.dispose();
+    this.view.depthTexture.dispose(); this.view.dispose(); for (const x of [...this.sheets, ...this.small]) x.dispose(); for (const [m] of this.passes) m.dispose(); this.finish.dispose(); this.quad.geometry.dispose();
   }
 }
 

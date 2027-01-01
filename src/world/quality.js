@@ -1,21 +1,46 @@
-// Graphics quality presets for the painted world and the garage: how sharp the
-// picture is, how carefully it is brushed (world/paint.js), how far shadows and
-// scenery reach. Whatever is chosen, a ride that runs slowly lowers its own
-// sharpness (world/scene.js).
+// How much work the picture gets, part by part: sharpness, shadows, light and so
+// on, each with its own levels. A preset names a level for every part; the reader
+// can then change any one of them (settings.graphics holds only what differs).
 //
-// Quality is read when a renderer is built (entering a ride or the garage), so a
-// change in Settings takes effect the next time you open one of those screens.
+// Read when a renderer is built (entering a ride or the garage), so a change in
+// Settings takes effect the next time you open one of those screens; the preview
+// beside the settings is built again at once.
 
 import { t } from '../i18n.js';
 
-// i18n-keys: Low (phone) | Balanced (integrated GPU) | High (desktop default) | Ultra (discrete GPU)
+// i18n-keys: Off | Low | Medium | High | Highest
+const LEVELS = { off: 'Off', low: 'Low', medium: 'Medium', high: 'High', highest: 'Highest' };
+export const levelName = (id) => t(LEVELS[id]);
+
+// i18n-keys: Sharpness | Smooth edges | Shadows | Brush strokes | How far you see | Grass and trees | Sky | Texture sharpness | Shade in corners | Glow and sunbeams | Sunlight and air | Other riders up close | Ink lines | Colour strength
+// i18n-keys: How many dots the picture is made of. The biggest effect on speed. | Less jagged outlines | How fine they are and how far ahead they reach | How carefully each dab of paint is laid | Trees and buildings in the distance | How thickly they stand | How finely the sky is painted | Road and signs seen at a slant | Soft shade where things meet: under trees, in folds, beneath the bike | Bright things glow; from Medium up, beams where the sun comes through | Haze towards the sun and light through leaves; from Medium up, cloud shadows, mist and glitter on water | In races: how many are drawn in full detail | How strongly things are outlined | From soft to vivid
 //   brush: directions tried per dab (0 = none)   samples: edge smoothing
 //   reach / cover: metres of scenery and of grass  more: how thick it stands
+//   ao: looks around each dot   glow: 1 bloom, 2 beams too   air: 1 haze and rims, 2 clouds, mist and glitter too
+export const PARTS = {
+  sharp: { label: 'Sharpness', hint: 'How many dots the picture is made of. The biggest effect on speed.', levels: { low: { pixelRatioCap: 0.8 }, medium: { pixelRatioCap: 1.25 }, high: { pixelRatioCap: 2 } } },
+  edges: { label: 'Smooth edges', hint: 'Less jagged outlines', levels: { off: { samples: 0 }, low: { samples: 2 }, medium: { samples: 4 }, high: { samples: 8 } } },
+  shadows: { label: 'Shadows', hint: 'How fine they are and how far ahead they reach', levels: { off: { shadows: false, shadowMapSize: 1024, shadowReach: 30 }, low: { shadows: true, shadowMapSize: 1024, shadowReach: 32 }, medium: { shadows: true, shadowMapSize: 2048, shadowReach: 45 }, high: { shadows: true, shadowMapSize: 4096, shadowReach: 70 }, highest: { shadows: true, shadowMapSize: 4096, shadowReach: 90 } } },
+  corners: { label: 'Shade in corners', hint: 'Soft shade where things meet: under trees, in folds, beneath the bike', levels: { off: { ao: 0 }, low: { ao: 6 }, medium: { ao: 10 }, high: { ao: 16 } } },
+  air: { label: 'Sunlight and air', hint: 'Haze towards the sun and light through leaves; from Medium up, cloud shadows, mist and glitter on water', levels: { off: { air: 0 }, low: { air: 1 }, medium: { air: 2 }, high: { air: 3 } } },
+  glow: { label: 'Glow and sunbeams', hint: 'Bright things glow; from Medium up, beams where the sun comes through', levels: { off: { glow: 0 }, low: { glow: 1 }, medium: { glow: 2 }, high: { glow: 3 } } },
+  brush: { label: 'Brush strokes', hint: 'How carefully each dab of paint is laid', levels: { off: { brush: 0 }, medium: { brush: 4 }, high: { brush: 8 } } },
+  reach: { label: 'How far you see', hint: 'Trees and buildings in the distance', levels: { low: { reach: 380 }, medium: { reach: 600 }, high: { reach: 850 }, highest: { reach: 1100 } } },
+  plants: { label: 'Grass and trees', hint: 'How thickly they stand', levels: { low: { cover: 28, more: 0.9 }, medium: { cover: 45, more: 1.2 }, high: { cover: 70, more: 1.5 }, highest: { cover: 95, more: 2 } } },
+  sky: { label: 'Sky', hint: 'How finely the sky is painted', levels: { low: { sky: 0.5 }, medium: { sky: 1 }, high: { sky: 1.5 } } },
+  textures: { label: 'Texture sharpness', hint: 'Road and signs seen at a slant', levels: { low: { anisotropy: 2 }, medium: { anisotropy: 8 }, high: { anisotropy: 16 } } },
+  crowd: { label: 'Other riders up close', hint: 'In races: how many are drawn in full detail', levels: { low: { crowd: 2 }, medium: { crowd: 5 }, high: { crowd: 9 } } },
+  lines: { label: 'Ink lines', hint: 'How strongly things are outlined', taste: true, levels: { off: { lines: 0 }, low: { lines: 0.5 }, medium: { lines: 0.9 }, high: { lines: 1.15 } } },
+  colour: { label: 'Colour strength', hint: 'From soft to vivid', taste: true, levels: { low: { sat: 0.92, tone: 0.5 }, medium: { sat: 1.13, tone: 1 }, high: { sat: 1.32, tone: 1.5 } } },
+};
+
+const preset = (label, levels) => ({ label, levels: { lines: 'medium', colour: 'medium', ...levels } });
+// i18n-keys: Low, for phones | Medium, for laptops | High, for desktops | Highest, for a strong graphics card
 export const QUALITY_PRESETS = {
-  low: { label: 'Low, for phones', pixelRatioCap: 1.25, shadows: false, shadowMapSize: 1024, shadowReach: 30, anisotropy: 2, samples: 2, brush: 0, reach: 380, cover: 28, more: 0.9, sky: 0.5 },
-  balanced: { label: 'Medium, for laptops', pixelRatioCap: 1.25, shadows: true, shadowMapSize: 2048, shadowReach: 45, anisotropy: 4, samples: 4, brush: 4, reach: 600, cover: 45, more: 1.2, sky: 1 },
-  high: { label: 'High, for desktops', pixelRatioCap: 2, shadows: true, shadowMapSize: 4096, shadowReach: 70, anisotropy: 8, samples: 4, brush: 8, reach: 850, cover: 70, more: 1.5, sky: 1 },
-  ultra: { label: 'Highest, for a strong graphics card', pixelRatioCap: 2, shadows: true, shadowMapSize: 4096, shadowReach: 90, anisotropy: 16, samples: 8, brush: 8, reach: 1100, cover: 95, more: 2, sky: 1.5 },
+  low: preset('Low, for phones', { sharp: 'medium', edges: 'low', shadows: 'off', corners: 'off', air: 'low', glow: 'off', brush: 'off', reach: 'low', plants: 'low', sky: 'low', textures: 'low', crowd: 'low' }),
+  balanced: preset('Medium, for laptops', { sharp: 'medium', edges: 'medium', shadows: 'medium', corners: 'low', air: 'medium', glow: 'low', brush: 'medium', reach: 'medium', plants: 'medium', sky: 'medium', textures: 'medium', crowd: 'medium' }),
+  high: preset('High, for desktops', { sharp: 'high', edges: 'medium', shadows: 'high', corners: 'medium', air: 'high', glow: 'medium', brush: 'high', reach: 'high', plants: 'high', sky: 'medium', textures: 'medium', crowd: 'medium' }),
+  ultra: preset('Highest, for a strong graphics card', { sharp: 'high', edges: 'high', shadows: 'highest', corners: 'high', air: 'high', glow: 'high', brush: 'high', reach: 'highest', plants: 'highest', sky: 'high', textures: 'high', crowd: 'high' }),
 };
 
 // iPadOS reports a Mac UA; the touch-points check catches it.
@@ -25,8 +50,13 @@ export const IS_MOBILE = typeof navigator !== 'undefined' &&
 
 export const DEFAULT_QUALITY = IS_MOBILE ? 'low' : 'high';
 
-export function resolveQuality(id) {
-  return QUALITY_PRESETS[id] || QUALITY_PRESETS[DEFAULT_QUALITY];
+// The level of every part in force: the preset's, with the reader's own on top.
+export function levelsOf(settings = {}) {
+  const base = (Object.hasOwn(QUALITY_PRESETS, settings.graphicsQuality) ? QUALITY_PRESETS[settings.graphicsQuality] : QUALITY_PRESETS[DEFAULT_QUALITY]).levels, own = settings.graphics || {};
+  return Object.fromEntries(Object.entries(PARTS).map(([k, p]) => [k, Object.hasOwn(p.levels, own[k]) ? own[k] : base[k]]));
+}
+export function resolveQuality(settings) {
+  return Object.assign({ auto: settings?.graphicsAuto !== false }, ...Object.entries(levelsOf(settings)).map(([k, l]) => PARTS[k].levels[l]));
 }
 
 // [{ value, label }] for a <select>.

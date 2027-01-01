@@ -18,7 +18,7 @@ const drawn = new Map(); // pictures drawn since the app opened
 // Draws each figure once, in the ride's own style.
 async function draw(ids, done, alive) {
   const todo = ids.filter((id) => { if (drawn.has(id)) done(id, drawn.get(id)); return !drawn.has(id); }); if (!todo.length) return;
-  const w = 360, h = 240, r = new THREE.WebGLRenderer({ antialias: false }), q = resolveQuality(getState().settings.graphicsQuality); r.setSize(w, h, false); r.shadowMap.enabled = q.shadows !== false; r.setClearColor(0xbfd8d4);
+  const w = 360, h = 240, r = new THREE.WebGLRenderer({ antialias: false }), q = resolveQuality(getState().settings); r.setSize(w, h, false); r.shadowMap.enabled = q.shadows !== false; r.setClearColor(0xbfd8d4);
   const pic = new Picture(r, q), cam = new THREE.PerspectiveCamera(30, w / h, 0.1, 400); pic.setSize();
   try {
     for (const id of todo) {

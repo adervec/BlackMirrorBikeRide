@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 import { buildAvatar } from './avatar.js';
+import { loadBody } from './body.js';
 import { getState } from '../state.js';
 import { resolveQuality } from './quality.js';
 import { applyAnisotropy, maxAnisotropyFor } from './gfx.js';
@@ -13,7 +14,7 @@ import { PaintMaterial, Picture } from './paint.js';
 export class GaragePreview {
   constructor(container) {
     this.container = container;
-    this.q = resolveQuality(getState().settings.graphicsQuality);
+    this.q = resolveQuality(getState().settings);
     this.renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.q.pixelRatioCap));
     this.renderer.shadowMap.enabled = this.q.shadows !== false;
@@ -78,13 +79,24 @@ export class GaragePreview {
     el.addEventListener('pointerleave', end);
   }
 
-  setSubject({ rider, bike, player, decals = [] }) {
+  async setSubject(subject) {
+    this._subject = subject; await loadBody().catch((e) => console.warn(e.message));
+    if (this._subject !== subject || this.gone) return; // a newer choice, or the page was left
+    const { rider, bike, player, decals = [] } = subject;
     if (this.avatar) { this.turntable.remove(this.avatar.group); disposeTree(this.avatar.group); }
     this.avatar = buildAvatar({ rider, bike, player, decals });
     // center the model around origin-ish
     this.avatar.group.position.set(0, 0, 0);
     applyAnisotropy(this.avatar.group, maxAnisotropyFor(this.renderer, this.q));
-    this.turntable.add(this.avatar.group);
+    this.turntable.add(this.avatar.group); this.look(this.near);
+  }
+
+  // 'whole', 'rider' or 'face': how close, and what stays in the middle.
+  look(near = 'whole') {
+    if (near !== 'whole' && near !== this.near) { this._yaw = -0.5; this.autoRotate = false; } else if (near === 'whole' && this.near) this.autoRotate = true;
+    this.near = near; const h = this.avatar?.man?.joint('head');
+    if (near === 'whole' || !h) { this.goal = { at: [2.5, 1.7, 3.0], to: 0.92, off: 0 }; return; }
+    const k = near === 'face' ? 0.3 : 0.62; this.goal = { at: [2.5 * k, h.y + (near === 'face' ? 0.12 : 0.05), 3.0 * k], to: near === 'face' ? h.y + 0.05 : h.y - 0.28, off: near === 'face' ? h.x + 0.04 : h.x * 0.5 };
   }
 
   start() {
@@ -94,6 +106,7 @@ export class GaragePreview {
       const dt = Math.min(0.05, this.clock.getDelta());
       if (this.autoRotate && !this.dragging) this._yaw += dt * 0.5;
       this.turntable.rotation.y = this._yaw;
+      if (this.goal) { const k = Math.min(1, dt * 5); this.camera.position.lerp(new THREE.Vector3(...this.goal.at), k); this.lookY += (this.goal.to - this.lookY) * k; this.off = (this.off || 0) + (this.goal.off - (this.off || 0)) * k; this.camera.lookAt(0, this.lookY, 0); if (this.avatar) this.avatar.group.position.x = -this.off; }
       if (this.avatar) this.avatar.update({ speed: 6, cadence: 75, dt });
       this.picture.render(this.scene, this.camera);
     };
@@ -108,6 +121,7 @@ export class GaragePreview {
   }
 
   dispose() {
+    this.gone = true;
     if (this._raf) cancelAnimationFrame(this._raf);
     window.removeEventListener('resize', this._onResize);
     if (this.avatar) disposeTree(this.avatar.group);

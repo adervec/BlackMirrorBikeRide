@@ -7,6 +7,7 @@ import { getState, getRoute, getActivity, save, mergeBundledRoutes, addActivity,
 import { openRideStore } from './rideStore.js';
 import { loadBundledRoutes } from './routes/bundled.js';
 import * as state from './state.js';
+import { loadBody } from './world/body.js';
 import { sensors } from './sensors/sensorManager.js';
 import { renderDevices } from './ui/devices.js';
 import * as sync from './cloud/sync.js';
@@ -56,6 +57,7 @@ router
   .register('ride', renderRide);
 
 const ridesOpen = openRides(openRideStore());
+loadBody().catch(() => {}); // on its way while the first screen is read; asked for again where it is needed
 await Promise.all([i18nReady(), Promise.race([ridesOpen, new Promise((r) => setTimeout(r, 1500))])]); // rides first, but never hang on them; and draw the first screen in the reader's language
 { // the address says where to start: a reload, a link or a home-screen shortcut
   const { name, params } = fromHash(location.hash), last = getState().activities.find((a) => getRoute(a.routeId));

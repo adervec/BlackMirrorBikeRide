@@ -8,7 +8,7 @@ import { div, h, el, field, select, textInput, numberInput, checkbox, btn, scree
 import { getState, save, resetState, eraseLocalKeys, defaultSettings } from '../state.js';
 import { forgetCowork } from '../cloud/cowork.js';
 import { MEASUREMENTS, unitOptions, applyPreset, toUnit, fromUnit, unitSymbol, formatString } from '../game/units.js';
-import { qualityOptions } from '../world/quality.js';
+import { graphicsCard } from './graphicsPreview.js';
 import { eraseRideStore } from '../rideStore.js';
 import { syncAvailable, isSignedIn, cloudLabel, lastSync, signIn, signOut, syncNow } from '../cloud/sync.js';
 import { ghostOptions } from './ghosts.js';
@@ -62,7 +62,7 @@ export function renderSettings(ctx) {
   }
 
   const GROUPS = [
-    { id: 'screen', title: t('Ride screen'), sub: t('Which stats you see, and where'), keys: ['hud', 'hudAuto', 'courseBar'], cards: () => [card(hudEditor(ctx))] },
+    { id: 'screen', title: t('Ride screen'), sub: t('Which stats you see, where, and how they look'), keys: ['screens', 'screenId', 'courseBar'], cards: () => [card(hudEditor(ctx))] },
     { id: 'rules', title: t('Ride rules'), sub: t('Laps, stopping, and how hard hills feel'), keys: ['rideLaps', 'stopMode', 'autoPause', 'trainerDifficulty'], cards: () => [card(
       choose('rideLaps', t('How long a ride lasts'), [{ value: 0, label: t('Until I finish'), hint: t('Laps keep coming') }, ...[1, 3, 5, 10].map((n) => ({ value: n, label: t.n('{n} lap', '{n} laps', n) }))]),
       choose('stopMode', t('When I stop pedalling'), [
@@ -105,18 +105,17 @@ export function renderSettings(ctx) {
       choose('camera.every', t('Cut to another view'), [8, 12, 20, 40].map((n) => ({ value: n, label: t('about every {n} seconds', { n }) }))),
       onOff('camera.calm', t('Calm camera'), t('No cuts, no leaning, no zoom'), t('Always on when your device asks for less motion. During a hard workout block the view keeps still too.'))
     )] },
-    { id: 'map', title: t('Map and hills'), sub: t('Map style, distance marks, hill profile'), keys: ['map', 'hills'], cards: () => [card(
+    { id: 'map', title: t('Map'), sub: t('Map style and distance marks'), keys: ['map'], cards: () => [card(
       choose('map.view', t('Map style'), [{ value: '', label: t('Automatic'), hint: t('Plain on a phone, painted on a larger screen') }, ...MAP_VIEWS.map((v) => ({ value: v, label: viewName(v), hint: viewHint(v) }))]),
       choose('map.near', t('Zoom'), [{ value: false, label: t('Whole course') }, { value: true, label: t('Close up') }]),
       choose('map.turn', t('Close up, the top of the map is'), [{ value: false, label: t('North') }, { value: true, label: t('Where I am heading') }]),
       onOff('map.marks', t('Distance marks'), t('A mark across the line every kilometre or mile')),
-      onOff('hills', t('Hill profile'), t('Show the hills of the lap along the bottom')),
       div({ class: 'hint' }, t('While riding: tap the map to make it large, or press V for the next style.'))
     )] },
-    { id: 'graphics', title: t('Graphics and colours'), sub: t('Theme, detail and skies'), keys: ['graphicsQuality', 'practiceLook', 'company'], cards: () => [card(
+    { id: 'graphics', title: t('Graphics'), sub: t('Light, shadows, detail and speed, with a preview'), keys: ['graphicsQuality', 'graphics', 'graphicsAuto'], cards: () => [graphicsCard(ctx)] },
+    { id: 'look', title: t('Colours and scenery'), sub: t('Theme, animals and skies'), keys: ['practiceLook', 'company'], cards: () => [card(
       field(t('Colours'), el('app-theme-picker')),
       choose('company', t('Animals and contraptions beside the road'), [{ value: 'off', label: t('None') }, { value: 'some', label: t('Sometimes'), hint: t('Every 5 to 10 minutes') }, { value: 'often', label: t('Often'), hint: t('Every 2 or 3 minutes') }], t('They keep off your road, and only as long as they can hold your speed.')),
-      choose('graphicsQuality', t('Detail in the 3D world'), qualityOptions(), t('More detail needs a stronger graphics card. If a ride stutters, choose less. It applies to the next ride.')),
       onOff('practiceLook', t('Practice rides'), t('Draw the rider as an unfinished sketch'), t('The words "Practice: not saved" always stay on screen.')),
       btn(t('Edit skies'), () => ctx.router.go('skyboxes'), 'btn ghost')
     )] },

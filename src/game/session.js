@@ -838,7 +838,7 @@ export class Session {
       workoutTime: this.workoutTime,
       workoutDone: this.workoutDone,
       intensity: this.intensity,
-      climb: this.climb,
+      climb: this.climb, climbAt: this.climb ? (this.lapDistance() - this.climb.start) / (this.climb.end - this.climb.start) : null,
       climbElapsed: this.climb ? this.time - this.climbStartT : null,
       climbDelta: this.climbDelta,
       autoPaused: this.autoPaused,

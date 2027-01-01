@@ -4,7 +4,6 @@
 
 import { freeRoute } from './routes/city.js';
 import { DEFAULT_UNIT_PREFS } from './game/units.js';
-import { DEFAULT_HUD_LAYOUT, completeHudLayout } from './game/hudConfig.js';
 import { BUILTIN_WORKOUTS } from './game/workouts.js';
 import { defaultPlayer } from './profile/player.js';
 import { defaultBike } from './profile/garage.js';
@@ -15,6 +14,7 @@ import { pbForRoute, lapKind, repairLapDistance, isPractice } from './game/activ
 import { lapLength } from './routes/course.js';
 import { climbRoute } from './routes/climbs.js';
 import { t } from './i18n.js';
+import { completeScreens } from './game/screens.js';
 import { DEFAULT_QUALITY } from './world/quality.js';
 import { matchFeed } from './game/matching.js';
 import { idealDistance, IDEAL_V } from './game/ideal.js';
@@ -26,7 +26,8 @@ const STORAGE_KEY = 'bmbr.state.v1';
 
 export const defaultSettings = () => ({
   units: structuredClone(DEFAULT_UNIT_PREFS),
-  hud: structuredClone(DEFAULT_HUD_LAYOUT),
+  screens: completeScreens(), // ride screens (game/screens.js); the first is the usual one
+  screenId: 'main',
   rideLaps: 0,            // 0 = keep lapping until Finish; most rides end when the rider says so
   stopMode: 'coast',      // 'stop' = brake when the pedals stop; coasting is what a real bike does
   ghost: { enabled: true, kinds: ['all', 'prevLap'], pace: 'watts', watts: 180, speed: 8.33 }, // the best you have done, and something to chase on every lap
@@ -34,6 +35,8 @@ export const defaultSettings = () => ({
   previewSpeedMs: 40,
   replaySpeedMul: 4,
   graphicsQuality: DEFAULT_QUALITY,
+  graphics: {},           // parts set apart from that preset, see world/quality.js
+  graphicsAuto: true,     // a ride that runs slowly lowers its own sharpness
   trainerDifficulty: 1,   // share of the road gradient sent to a controllable trainer
   autoPause: true,        // stop the clock when a real trainer goes quiet at a standstill
   audio: { enabled: true, volume: 0.5 },
@@ -42,11 +45,9 @@ export const defaultSettings = () => ({
   sync: { auto: false, lastAt: 0 },
   camera: { view: 'chase', mix: null, every: 12, calm: false }, // mix: null = the usual shots; motion settings of the device always make it calm
   map: { view: '', near: false, turn: false, marks: true }, // view: '' = plain on a phone, painted on a desktop
-  hills: true,            // the hill profile along the bottom
   practiceLook: true,     // practice rides drawn as an unfinished sketch
   courseBar: 'progress',  // what the bar under the map shows: progress, climbDone or effortDone
   weekTarget: { kind: '', hours: 3, metres: 100000 }, // kind: '' off, 'time' or 'distance'
-  hudAuto: { workout: false, climb: false }, // layouts that come and go by themselves; off, since a screen that changes unasked surprises
   autoPair: true,         // look for this computer's devices at launch
   coachNote: '',          // the AI coach's latest advice
   picker: { view: 'tiles', length: '', climb: '', time: '', place: '', later: false }, // the route picker and its filters
@@ -135,13 +136,12 @@ function load() {
         ...base.settings,
         ...parsed.settings,
         units: { ...base.settings.units, ...(parsed.settings?.units || {}) },
-        hud: completeHudLayout(parsed.settings?.hud || base.settings.hud),
+        screens: completeScreens(parsed.settings),
         ghost: { ...base.settings.ghost, ...(parsed.settings?.ghost || {}) },
         audio: { ...base.settings.audio, ...(parsed.settings?.audio || {}) },
         coach: { ...base.settings.coach, ...(parsed.settings?.coach || {}) },
         camera: { ...base.settings.camera, ...(parsed.settings?.camera || {}) },
         map: { ...base.settings.map, ...(parsed.settings?.map || {}) },
-        hudAuto: { ...base.settings.hudAuto, ...(parsed.settings?.hudAuto || {}) },
         picker: { ...base.settings.picker, ...(parsed.settings?.picker || {}) },
         voice: { ...base.settings.voice, ...(parsed.settings?.voice || {}) },
         city: { ...base.settings.city, ...(parsed.settings?.city || {}) },
@@ -150,6 +150,7 @@ function load() {
         sync: { ...base.settings.sync, ...(parsed.settings?.sync || {}) }
       }
     };
+    for (const k of ['hud', 'hudAuto', 'hills']) delete loaded.settings[k]; // one layout, before schema 11; now in screens
     // Anything from before change times existed counts as changed long ago, so it
     // beats the untouched defaults of another device.
     const defaults = defaultLists();

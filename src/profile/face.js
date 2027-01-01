@@ -1,11 +1,10 @@
-// Face customization options — "Fallout 3 character creator" energy, but at our
-// low-poly fidelity: discrete shape choices + colours that the avatar builder
-// turns into chunky facial geometry.
+// Choices for a rider's face: shapes, hair and colours. world/human.js and
+// world/head.js turn them into a real head.
 
 // Labels stay English here; garageScreen translates them where rendered.
 // i18n-keys: Oval | Round | Square | Long | Gaunt | Flat | Angled | Raised | Bushy | Button | Straight | Aquiline | Broad
 // i18n-keys: Neutral | Smile | Smirk | Frown | Grimace | Clean Shaven | Stubble | Moustache | Handlebar Moustache | Goatee | Full Beard
-// i18n-keys: Bald | Short | Mohawk | Top Knot | Afro
+// i18n-keys: Bald | Short | Cropped | Mohawk | Bob | Ponytail | Top Knot | Afro | Middle-aged | Older | Young | A mix | One | Two | Three
 export const FACE_SHAPES = {
   oval:   { label: 'Oval',   w: 1.0,  h: 1.0 },
   round:  { label: 'Round',  w: 1.12, h: 0.95 },
@@ -47,15 +46,24 @@ export const FACIAL_HAIR = {
 
 export const HAIR_STYLES = {
   bald:    { label: 'Bald' },
+  buzz:    { label: 'Cropped' },
   short:   { label: 'Short' },
+  bob:     { label: 'Bob' },
+  ponytail: { label: 'Ponytail' },
   mohawk:  { label: 'Mohawk' },
   long:    { label: 'Long' },
   topknot: { label: 'Top Knot' },
   afro:    { label: 'Afro' }
 };
 
+// Families of features, for the bones of the face; no names, since none would be fair.
+export const FEATURES = { mix: { label: 'A mix' }, one: { label: 'One' }, two: { label: 'Two' }, three: { label: 'Three' } };
+export const AGES = { young: { label: 'Young' }, middle: { label: 'Middle-aged' }, old: { label: 'Older' } };
+
 export function defaultFace() {
   return {
+    features: 'mix',
+    age: 'young',
     skinTone: '#d8a07a',
     faceShape: 'oval',
     eyeColor: '#5a3a22',
@@ -72,6 +80,8 @@ export function defaultFace() {
 
 const opts = (obj) => Object.entries(obj).map(([value, v]) => ({ value, label: v.label }));
 export const faceOptionLists = {
+  features: opts(FEATURES),
+  age: opts(AGES),
   faceShape: opts(FACE_SHAPES),
   browType: opts(BROW_TYPES),
   noseType: opts(NOSE_TYPES),

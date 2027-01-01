@@ -13,6 +13,7 @@ const SHELL = [
   BASE + 'index.html',
   BASE + 'manifest.webmanifest',
   BASE + 'favicon.svg',
+  BASE + 'body.bin',
   BASE + 'icon-192.png',
   BASE + 'icon-512.png',
 ];

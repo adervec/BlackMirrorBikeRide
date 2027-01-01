@@ -70,7 +70,8 @@ function person(r, base) {
   rider.snapToPlayer = false; rider.clothing = applyOutfit(r.of(Object.keys(OUTFITS).filter((k) => k !== 'mad-max')));
   Object.assign(rider.clothing.jersey, { color: r.of(JERSEYS), accent: r.of(['#f4e6c4', '#ffffff', '#1c2b45', '#e8b83a']), pattern: r.of(['solid', 'stripes', 'blocks', 'dots']) });
   Object.assign(rider.face, { skinTone: r.of(['#f1cba8', '#d8a07a', '#b97d56', '#8d5a3b', '#5f3b28']), hairStyle: man ? r.of(['short', 'short', 'bald', 'long']) : r.of(['long', 'topknot', 'short']), hairColor: r.of(['#2a1c12', '#5a3a1e', '#b98a4a', '#a33d1f', '#8b8b8b']), facialHair: man ? r.of(['none', 'none', 'stubble', 'mustache', 'handlebar', 'beard']) : 'none' });
-  rider.body = { heightCm, build: r.of(['slim', 'regular', 'regular', 'stocky']), shoulderWidthCm: man ? 46 : 41 };
+  rider.body = { heightCm, build: r.of(['slim', 'regular', 'regular', 'stocky']), shoulderWidthCm: man ? 46 : 41, figure: man ? 'a' : 'b' };
+  rider.face.features = land === 'JP' ? 'three' : ['#8d5a3b', '#5f3b28'].includes(rider.face.skinTone) ? 'two' : rider.face.skinTone === '#f1cba8' ? 'one' : 'mix';
   return { ...base, name: `${r.of(man ? men : women)} ${r.of(last)}`, land, type, habit: r.of(['steady', 'steady', 'early', 'late', 'attack']), heightCm, weightKg: Math.round(Math.max(18, bmi) * (heightCm / 100) ** 2), rider, lane: 0, color: rider.clothing.jersey.color };
 }
 

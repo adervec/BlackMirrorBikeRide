@@ -5,8 +5,11 @@ Black Mirror Bike Ride is MIT-licensed (see `LICENSE`). It ships the third-party
 | Component | Version | Licence | Source |
 |---|---|---|---|
 | three.js | 0.169.0 | MIT | https://github.com/mrdoob/three.js |
+| MakeHuman base mesh, shape targets, skeleton and weights (reduced to `public/body.bin`) | 1.x | CC0 1.0 (public domain); none of MakeHuman's own program code is used | https://github.com/makehumancommunity/makehuman |
 | New York streets, buildings, parks and water (`public/cities/newyork.json`, and the two New York courses in `public/routes/`) | December 2026 | Open Database Licence 1.0 (ODbL): © OpenStreetMap contributors | https://www.openstreetmap.org/copyright |
 | New York heights (in the same files) | 3DEP | Public domain, US Geological Survey | https://www.usgs.gov/3d-elevation-program |
+
+The people are made from `public/body.bin`, which `scripts/make-body.py` makes from MakeHuman's CC0 data.
 
 The New York files are a database derived from OpenStreetMap, so they stay under the ODbL rather than this app's MIT licence. They are made by `scripts/make-city.py`. The walls, windows and trees between them are made up by the app.
 

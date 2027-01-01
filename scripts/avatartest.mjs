@@ -1,41 +1,53 @@
-// Verifies the avatar geometry: the face must point FORWARD (+X), the head must
-// be detailed, and wheels must spin on update. Run: node scripts/avatartest.mjs
+// Checks the rider and the bike: a person's proportions, eyes on the front of
+// the face, hands on the bars and feet on the pedals all the way round, for
+// every figure, build and riding position. Run: node scripts/avatartest.mjs
+import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
+import { readBody } from '../src/world/body.js';
+import { person } from '../src/world/human.js';
 import { buildAvatar } from '../src/world/avatar.js';
-import { defaultRider } from '../src/profile/customize.js';
+import { defaultRider, BUILDS, FIGURES } from '../src/profile/customize.js';
 import { defaultBike } from '../src/profile/garage.js';
 import { defaultPlayer } from '../src/profile/player.js';
 
 let fails = 0;
 const assert = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${m}`); if (!c) fails++; };
+const make = (edit = () => {}) => { const rider = defaultRider(); rider.snapToPlayer = false; edit(rider); return buildAvatar({ rider, bike: defaultBike(), player: defaultPlayer(), decals: [] }); };
 
-const av = buildAvatar({ rider: defaultRider(), bike: defaultBike(), player: defaultPlayer(), decals: [] });
+const alone = make();
+assert(!alone.man && alone.group.children.length > 2, 'without the body file the bike is still built, and nothing breaks');
+alone.update({ speed: 5, cadence: 80, dt: 0.1 });
 
-let meshCount = 0, triangles = 0;
-av.group.traverse((o) => { if (o.isMesh) { meshCount++; triangles += o.geometry.index.count / 3; } });
-assert(triangles > 20000 && meshCount < 45, `avatar is detailed (${triangles} triangles) and drawn in few parts (${meshCount})`);
+await readBody(new Blob([readFileSync('public/body.bin')]));
+const av = make(); let meshes = 0, triangles = 0;
+av.group.updateMatrixWorld(true);
+av.group.traverse((o) => { if (o.isMesh) { meshes++; triangles += (o.geometry.index?.count || o.geometry.attributes.position.count) / 3; } });
+assert(triangles > 20000 && triangles < 160000 && meshes < 60, `detailed (${Math.round(triangles)} triangles) and drawn in few parts (${meshes})`);
 
-// head assembly = the group rotated to face +X
-let head = null;
-av.group.traverse((o) => { if (o.isGroup && Math.abs(o.rotation.y - Math.PI / 2) < 1e-6 && !head) head = o; });
-assert(!!head, 'head assembly exists and is oriented to face forward');
+const { J, pos } = person(defaultRider(), defaultRider().body), eye = J['eye.L'], head = J.head; let lo = 9, hi = -9, chin = 9;
+for (let i = 1; i < pos.length; i += 3) { lo = Math.min(lo, pos[i]); hi = Math.max(hi, pos[i]); if (pos[i - 1] > head[0] + 0.05 && Math.abs(pos[i + 1]) < 0.012 && pos[i] > J.neck[1]) chin = Math.min(chin, pos[i]); }
+assert(eye[0] > head[0] + 0.04, `the eyes are on the front of the face (${((eye[0] - head[0]) * 100).toFixed(1)} cm ahead of the top of the neck)`);
+const heads = (hi - lo) / (hi - chin); assert(heads > 7 && heads < 8, `a person's proportions: ${heads.toFixed(1)} heads tall`);
 
-if (head) {
-  // The parts are merged, so find the eyes by their colour.
-  const eye = new THREE.Color(defaultRider().face.eyeColor); let n = 0, x = 0;
-  av.group.traverse((o) => { const c = o.isMesh && o.geometry.attributes.color; if (c) for (let i = 0; i < c.count; i++) if (Math.abs(c.getX(i) - eye.r) + Math.abs(c.getY(i) - eye.g) + Math.abs(c.getZ(i) - eye.b) < 1e-4) { n++; x += o.geometry.attributes.position.getX(i); } });
-  assert(n > 20 && x / n > head.position.x + 0.05, `the eyes are on the front of the face (${(x / n - head.position.x).toFixed(2)} m ahead of its middle)`);
-  av.group.updateWorldMatrix(true, true);
-  const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(head.getWorldQuaternion(new THREE.Quaternion()));
-  assert(fwd.x > 0.9, `face points forward (+X): forward.x = ${fwd.x.toFixed(3)} (was sideways before the fix)`);
+let worstFoot = 0, worstHand = 0, bad = 0, n = 0;
+for (const figure of Object.keys(FIGURES)) for (const build of Object.keys(BUILDS)) for (const heightCm of [155, 178, 198]) {
+  const a = make((r) => { r.body = { heightCm, build, figure, shoulderWidthCm: 45 }; }), shins = { L: [], R: [] }; n++;
+  for (let k = 0; k < 8; k++) {
+    a.pedalTo(k * Math.PI / 4); a.update({ speed: 0, cadence: 0, dt: 0 }); a.group.updateMatrixWorld(true);
+    a.group.traverse((o) => { if (o.isBone && !o.matrixWorld.elements.every(Number.isFinite)) bad++; });
+    const j = a.man.joint; for (const A of a.man.arms) worstHand = Math.max(worstHand, j(`arm.${A.S}`).distanceTo(j(`hand.${A.S}`)) - A.l1 - A.l2);
+    for (const side of 'LR') shins[side].push(j(`shin.${side}`).distanceTo(j(`foot.${side}`))); // a leg too short for the pedal shows as a stretched shin
+  }
+  for (const side of 'LR') worstFoot = Math.max(worstFoot, Math.max(...shins[side]) - Math.min(...shins[side]));
 }
+assert(!bad, `no broken joint in ${n} bodies through a turn of the pedals`);
+assert(worstFoot < 0.03, `feet stay on the pedals (at most ${(worstFoot * 100).toFixed(1)} cm off)`);
+assert(worstHand < 0.03, `hands stay on the bars (at most ${(worstHand * 100).toFixed(1)} cm off)`);
 
-// wheels (direct children at hub height) must spin when updated
 const wheels = av.group.children.filter((o) => o.isGroup && Math.abs(o.position.y - 0.34) < 1e-3);
 assert(wheels.length === 2, `default bicycle has 2 wheels (${wheels.length})`);
-const z0 = wheels[0].rotation.z;
-av.update({ speed: 10, cadence: 80, dt: 0.1 });
-assert(Math.abs(wheels[0].rotation.z - z0) > 1e-4, 'wheels rotate on update (tread/marker make it visible)');
+const z0 = wheels[0].rotation.z; av.update({ speed: 10, cadence: 80, dt: 0.1 });
+assert(Math.abs(wheels[0].rotation.z - z0) > 1e-4, 'wheels turn');
 
-console.log(`\n${fails === 0 ? '✅ AVATAR CHECKS PASSED' : '❌ ' + fails + ' AVATAR CHECK(S) FAILED'}`);
-process.exit(fails === 0 ? 0 : 1);
+console.log(fails ? `\n${fails} FAILED` : '\nAVATAR CHECKS PASSED');
+process.exit(fails ? 1 : 0);

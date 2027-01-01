@@ -47,10 +47,11 @@ export function rideImage(a) {
 // A world of its own, off the screen, for as long as `use` needs it.
 async function inWorld(route, { quality = null, plain = false, samples = null }, use) {
   if (route.city) await loadCity(route.city);
-  const [{ WorldScene }, s] = [await import('../world/scene.js'), getState()], was = s.settings.graphicsQuality;
+  await (await import('../world/body.js')).loadBody().catch((e) => console.warn(e.message));
+  const [{ WorldScene }, s] = [await import('../world/scene.js'), getState()], was = [s.settings.graphicsQuality, s.settings.graphics];
   const host = div({ style: { position: 'fixed', left: '-9999px', width: '640px', height: '360px' } }); document.body.append(host);
-  if (quality) s.settings.graphicsQuality = quality;
-  const world = new WorldScene(host); s.settings.graphicsQuality = was;
+  if (quality) Object.assign(s.settings, { graphicsQuality: quality, graphics: {} });
+  const world = new WorldScene(host); [s.settings.graphicsQuality, s.settings.graphics] = was;
   try {
     const profile = samples?.[0]?.path ? pathProfile(samples[0].path) : buildProfile(route);
     world.build(profile, route, plain ? { rider: defaultRider(), bike: defaultBike(), player: null, decals: [], skyboxDef: resolveSkybox(route.skybox, s.customSkyboxes) } : { rider: activeRider(), bike: activeBike(), player: activePlayer(), decals: s.decals, skyboxDef: resolveSkybox(route.skybox, s.customSkyboxes) });

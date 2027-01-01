@@ -6,12 +6,14 @@
 import { defaultFace } from './face.js';
 import { defaultClothing } from './clothing.js';
 
-// i18n-keys: Slim | Regular | Stocky | Hefty
+// i18n-keys: Slim | Regular | Stocky | Hefty | Broad shoulders | In between | Wide hips
+// The frame under the build. Saved riders from before have none and keep the first.
+export const FIGURES = { a: { label: 'Broad shoulders' }, mid: { label: 'In between' }, b: { label: 'Wide hips' } };
 export const BUILDS = {
-  slim:    { label: 'Slim',    torsoScale: 0.9,  limbScale: 0.92 },
-  regular: { label: 'Regular', torsoScale: 1.0,  limbScale: 1.0 },
-  stocky:  { label: 'Stocky',  torsoScale: 1.12, limbScale: 1.08 },
-  hefty:   { label: 'Hefty',   torsoScale: 1.28, limbScale: 1.15 }
+  slim:    { label: 'Slim' },
+  regular: { label: 'Regular' },
+  stocky:  { label: 'Stocky' },
+  hefty:   { label: 'Hefty' }
 };
 
 let _id = 0;
@@ -22,7 +24,7 @@ export function defaultRider() {
     id: 'rider-1',
     name: 'Rider One',
     snapToPlayer: true,
-    body: { heightCm: 178, build: 'regular', shoulderWidthCm: 45 },
+    body: { heightCm: 178, build: 'regular', figure: 'a', shoulderWidthCm: 45 },
     mapIconColor: '#ffcc00',
     face: defaultFace(),
     clothing: defaultClothing(),

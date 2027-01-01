@@ -1,11 +1,11 @@
-import { div, h, el, field, select, numberInput, textInput, colorInput, btn, screen, checkbox, toast } from './dom.js';
+import { div, h, el, field, select, numberInput, textInput, colorInput, btn, screen, checkbox, toast, tiles } from './dom.js';
 import {
   getState, save, activePlayer, setActivePlayer, upsertPlayer, deletePlayer,
   activeRider, setActiveRider, upsertRider, deleteRider,
   activeBike, upsertBike, deleteBike, addDecal, deleteDecal
 } from '../state.js';
 import { makePlayer, computeFrontalArea, ftpWkg } from '../profile/player.js';
-import { makeRider, BUILDS } from '../profile/customize.js';
+import { makeRider, BUILDS, FIGURES } from '../profile/customize.js';
 import { CLOTHING, clothingItemList, JERSEY_PATTERNS, OUTFITS, applyOutfit } from '../profile/clothing.js';
 import { faceOptionLists } from '../profile/face.js';
 import { FRAMES, WHEELS, TIRES, POSITIONS, TRIMS, VEHICLE_TYPES, computeBikeSpec, makeBike, partsByTheme } from '../profile/garage.js';
@@ -120,6 +120,7 @@ export function renderGarage(ctx) {
         el('span', {}, t('Snap proportions to {name}', { name: player.name }))
       ])]),
       r.snapToPlayer ? null : field(t('Height (cm)'), numberInput(r.body.heightCm, (v) => { r.body.heightCm = Number(v); rb(); }, { min: 120, max: 230 })),
+      field(t('Figure'), tiles(optObj(FIGURES), r.body.figure || 'a', (v) => { r.body.figure = v; rb(); })),
       field(t('Build'), select(optObj(BUILDS), r.body.build, (v) => { r.body.build = v; rb(); })),
       field(t('Map icon colour'), colorInput(r.mapIconColor, (v) => { r.mapIconColor = v; rb(); })),
       div({ class: 'row' }, [
@@ -132,6 +133,8 @@ export function renderGarage(ctx) {
     wrap.append(div({ class: 'card' }, [
       h(3, t('Face')),
       field(t('Skin tone'), colorInput(r.face.skinTone, faceBind('skinTone'))),
+      field(t('Features'), tiles(tr(faceOptionLists.features), r.face.features || 'mix', faceBind('features'))),
+      field(t('Age'), tiles(tr(faceOptionLists.age), r.face.age || 'young', faceBind('age'))),
       field(t('Face shape'), select(tr(faceOptionLists.faceShape), r.face.faceShape, faceBind('faceShape'))),
       field(t('Eye colour'), colorInput(r.face.eyeColor, faceBind('eyeColor'))),
       field(t('Brows'), select(tr(faceOptionLists.browType), r.face.browType, faceBind('browType'))),
@@ -274,7 +277,7 @@ export function renderGarage(ctx) {
 
   return screen(t('Garage & Rider'), ctx, [
     div({ class: 'garage-layout' }, [
-      div({ class: 'garage-preview-col' }, [previewBox, div({ class: 'preview-caption' }, [t('Drag to rotate'), '. ', specLine])]),
+      div({ class: 'garage-preview-col' }, [previewBox, tiles([{ value: 'whole', label: t('Whole bike') }, { value: 'rider', label: t('Rider') }, { value: 'face', label: t('Face') }], 'whole', (v) => preview?.look(v)), div({ class: 'preview-caption' }, [t('Drag to rotate'), '. ', specLine])]),
       div({ class: 'garage-tabs-col' }, [tabBar, tabContent])
     ])
   ]);
