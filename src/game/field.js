@@ -7,6 +7,7 @@ import { createPhysics, computeCdA, totalMass } from '../physics/engine.js';
 import { computeBikeSpec, defaultBike } from '../profile/garage.js';
 import { defaultRider } from '../profile/customize.js';
 import { OUTFITS, applyOutfit } from '../profile/clothing.js';
+import { randomFace } from '../profile/face.js';
 
 // Best 20 minutes in W/kg from a year of Zwift riding, by sex and age:
 // [lowest 10%, average, top 10%]. Zwift Insider, 2026-08-27,
@@ -72,6 +73,11 @@ function person(r, base) {
   Object.assign(rider.face, { skinTone: r.of(['#f1cba8', '#d8a07a', '#b97d56', '#8d5a3b', '#5f3b28']), hairStyle: man ? r.of(['short', 'short', 'bald', 'long']) : r.of(['long', 'topknot', 'short']), hairColor: r.of(['#2a1c12', '#5a3a1e', '#b98a4a', '#a33d1f', '#8b8b8b']), facialHair: man ? r.of(['none', 'none', 'stubble', 'mustache', 'handlebar', 'beard']) : 'none' });
   rider.body = { heightCm, build: r.of(['slim', 'regular', 'regular', 'stocky']), shoulderWidthCm: man ? 46 : 41, figure: man ? 'a' : 'b' };
   rider.face.features = land === 'JP' ? 'three' : ['#8d5a3b', '#5f3b28'].includes(rider.face.skinTone) ? 'two' : rider.face.skinTone === '#f1cba8' ? 'one' : 'mix';
+  // a face of their own, from a second row of chance so that the race itself stays as it was
+  let n = heightCm * 7919 + (base.id + 1) * 104729, own; const chance = () => (n = (n * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 6; i++) chance();
+  own = randomFace(rider.face, { rand: chance, beards: 0 });
+  for (const k of ['faceShape', 'noseType', 'browType', 'mouthType', 'eyeColor', 'age', 'glasses', 'lens', 'glassesColor']) rider.face[k] = own[k];
+  rider.face.browColor = rider.face.facialHairColor = rider.face.hairColor; rider.face.tune = { ...own.tune, lipTint: 0, liner: 0, eyeShadow: 0 };
   return { ...base, name: `${r.of(man ? men : women)} ${r.of(last)}`, land, type, habit: r.of(['steady', 'steady', 'early', 'late', 'attack']), heightCm, weightKg: Math.round(Math.max(18, bmi) * (heightCm / 100) ** 2), rider, lane: 0, color: rider.clothing.jersey.color };
 }
 

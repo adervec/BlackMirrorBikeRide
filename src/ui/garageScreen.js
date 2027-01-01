@@ -7,10 +7,11 @@ import {
 import { makePlayer, computeFrontalArea, ftpWkg } from '../profile/player.js';
 import { makeRider, BUILDS, FIGURES } from '../profile/customize.js';
 import { CLOTHING, clothingItemList, JERSEY_PATTERNS, OUTFITS, applyOutfit } from '../profile/clothing.js';
-import { faceOptionLists } from '../profile/face.js';
+
 import { FRAMES, WHEELS, TIRES, POSITIONS, TRIMS, VEHICLE_TYPES, computeBikeSpec, makeBike, partsByTheme } from '../profile/garage.js';
 import { makeDecal } from '../profile/decals.js';
 import { computeCdA, totalMass } from '../physics/engine.js';
+import { faceEditor } from './faceEditor.js';
 import { GaragePreview } from '../world/garagePreview.js';
 import { applyWeighIn, typedWeight } from '../profile/body.js';
 import { progress } from '../game/progress.js';
@@ -30,8 +31,19 @@ export function renderGarage(ctx) {
   const tabContent = div({ class: 'tab-content' });
   const specLine = div({ class: 'spec-line' });
 
+  // whole bike, rider or face
+  let view = 'whole';
+  const viewBox = div(), layout = div({ class: 'garage-layout' });
+  function setView(v) {
+    if (v === view && viewBox.firstChild) return;
+    const bare = (v === 'face') !== (view === 'face'); view = v; layout.classList.toggle('facing', v === 'face');
+    viewBox.replaceChildren(tiles([{ value: 'whole', label: t('Whole bike') }, { value: 'rider', label: t('Rider') }, { value: 'face', label: t('Face') }], v, setView));
+    preview?.look(v); if (bare) refreshPreview(); requestAnimationFrame(() => preview?.resize());
+  }
+
   function refreshPreview() {
-    if (preview) preview.setSubject({ rider: activeRider(), bike: activeBike(), player: activePlayer(), decals: s.decals });
+    const r = activeRider(), off = { item: 'none' }; // the face is shown without a hat or helmet, so that the hair can be seen
+    if (preview) preview.setSubject({ rider: view === 'face' ? { ...r, clothing: { ...r.clothing, hat: off, helmet: off } } : r, bike: activeBike(), player: activePlayer(), decals: s.decals });
     refreshSpec();
   }
   function refreshSpec() {
@@ -107,7 +119,6 @@ export function renderGarage(ctx) {
     const r = activeRider();
     const player = activePlayer();
     const rb = () => { upsertRider(r); refreshPreview(); };
-    const faceBind = (k) => (v) => { r.face[k] = v; rb(); };
     const wrap = div({ class: 'rider-tab' });
 
     wrap.append(div({ class: 'card' }, [
@@ -129,23 +140,7 @@ export function renderGarage(ctx) {
       ])
     ]));
 
-    // face
-    wrap.append(div({ class: 'card' }, [
-      h(3, t('Face')),
-      field(t('Skin tone'), colorInput(r.face.skinTone, faceBind('skinTone'))),
-      field(t('Features'), tiles(tr(faceOptionLists.features), r.face.features || 'mix', faceBind('features'))),
-      field(t('Age'), tiles(tr(faceOptionLists.age), r.face.age || 'young', faceBind('age'))),
-      field(t('Face shape'), select(tr(faceOptionLists.faceShape), r.face.faceShape, faceBind('faceShape'))),
-      field(t('Eye colour'), colorInput(r.face.eyeColor, faceBind('eyeColor'))),
-      field(t('Brows'), select(tr(faceOptionLists.browType), r.face.browType, faceBind('browType'))),
-      field(t('Brow colour'), colorInput(r.face.browColor, faceBind('browColor'))),
-      field(t('Nose'), select(tr(faceOptionLists.noseType), r.face.noseType, faceBind('noseType'))),
-      field(t('Mouth'), select(tr(faceOptionLists.mouthType), r.face.mouthType, faceBind('mouthType'))),
-      field(t('Facial hair'), select(tr(faceOptionLists.facialHair), r.face.facialHair, faceBind('facialHair'))),
-      field(t('Facial hair colour'), colorInput(r.face.facialHairColor, faceBind('facialHairColor'))),
-      field(t('Hair'), select(tr(faceOptionLists.hairStyle), r.face.hairStyle, faceBind('hairStyle'))),
-      field(t('Hair colour'), colorInput(r.face.hairColor, faceBind('hairColor')))
-    ]));
+    wrap.append(faceEditor({ rider: r, preview: () => preview, show: () => setView('face'), redraw: refreshPreview, save: () => upsertRider(r) }));
 
     // clothing
     const cloCard = div({ class: 'card' }, [h(3, t('Clothing'))]);
@@ -163,8 +158,8 @@ export function renderGarage(ctx) {
       if (slot === 'jersey') {
         cloCard.append(div({ class: 'clo-row' }, [
           el('label', {}, t('Jersey accent / pattern')),
-          colorInput(c.accent, (v) => { c.accent = v; rb(); }),
-          select(Object.entries(JERSEY_PATTERNS).map(([value, label]) => ({ value, label: t(label) })), c.pattern, (v) => { c.pattern = v; rb(); })
+          select(Object.entries(JERSEY_PATTERNS).map(([value, label]) => ({ value, label: t(label) })), c.pattern, (v) => { c.pattern = v; rb(); }),
+          colorInput(c.accent, (v) => { c.accent = v; rb(); })
         ]));
       }
     }
@@ -273,12 +268,10 @@ export function renderGarage(ctx) {
   });
   ctx.onCleanup(() => { if (preview) preview.dispose(); });
 
-  renderTab();
-
-  return screen(t('Garage & Rider'), ctx, [
-    div({ class: 'garage-layout' }, [
-      div({ class: 'garage-preview-col' }, [previewBox, tiles([{ value: 'whole', label: t('Whole bike') }, { value: 'rider', label: t('Rider') }, { value: 'face', label: t('Face') }], 'whole', (v) => preview?.look(v)), div({ class: 'preview-caption' }, [t('Drag to rotate'), '. ', specLine])]),
-      div({ class: 'garage-tabs-col' }, [tabBar, tabContent])
-    ])
-  ]);
+  setView('whole'); renderTab();
+  layout.append(
+    div({ class: 'garage-preview-col' }, [previewBox, viewBox, div({ class: 'preview-caption' }, [t('Drag to rotate'), '. ', specLine])]),
+    div({ class: 'garage-tabs-col' }, [tabBar, tabContent])
+  );
+  return screen(t('Garage & Rider'), ctx, [layout]);
 }

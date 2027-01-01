@@ -63,6 +63,35 @@ MORPHS = {
 for i, r in enumerate(RACES):  # three families of features; the middle is none of them in particular
     MORPHS[f'kin{i + 1}'] = both(lambda s: target(f'macrodetails/{r}-{s}-young') - eth(s))
 
+
+# The face's sliders: each goes both ways, so one signed shape serves (half of more minus less).
+def two(more, less, w=1.0): return (target(more, w) - target(less, w)) / 2
+def pair(n, more='incr', less='decr', w=1.0): return two(f'{n}-{more}', f'{n}-{less}', w)
+def both_sides(n, more='incr', less='decr', w=1.0): return sum(pair(n.replace('*', s), more, less, w) for s in 'lr')
+EYE = 'eyes/*-eye-'
+TUNE = {
+    'headWidth': pair('head/head-scale-horiz'), 'headLength': pair('head/head-scale-vert'), 'headDepth': pair('head/head-scale-depth'), 'fullness': pair('head/head-fat'),
+    'foreheadHeight': pair('forehead/forehead-scale-vert'), 'foreheadSlope': pair('forehead/forehead-trans', 'backward', 'forward'), 'temples': pair('forehead/forehead-temple'),
+    'browHeight': pair('eyebrows/eyebrows-trans', 'up', 'down'), 'browTilt': pair('eyebrows/eyebrows-angle', 'up', 'down'), 'browDepth': pair('eyebrows/eyebrows-trans', 'forward', 'backward'),
+    'eyeSize': both_sides(EYE + 'scale'), 'eyeSpace': both_sides(EYE + 'trans', 'out', 'in'), 'eyeHeight': both_sides(EYE + 'trans', 'up', 'down'),
+    'eyeOpen': sum(both_sides(EYE + f'height{i}') for i in (1, 2, 3)), 'eyeTilt': both_sides(EYE + 'corner1', 'up', 'down') - both_sides(EYE + 'corner2', 'up', 'down', .5),
+    'eyeLid': both_sides(EYE + 'eyefold', 'down', 'up'), 'eyeInner': both_sides(EYE + 'epicanthus', 'in', 'out'), 'eyeBags': both_sides(EYE + 'bag'),
+    'noseLength': pair('nose/nose-scale-vert'), 'noseWidth': pair('nose/nose-scale-horiz'), 'noseDepth': pair('nose/nose-scale-depth'), 'noseBridge': pair('nose/nose-width1') + pair('nose/nose-width2'),
+    'noseBump': pair('nose/nose-hump'), 'noseTip': pair('nose/nose-point', 'up', 'down'), 'noseTipWidth': pair('nose/nose-point-width'), 'nostrils': pair('nose/nose-nostrils-width') + pair('nose/nose-flaring'),
+    'mouthWidth': pair('mouth/mouth-scale-horiz'), 'mouthHeight': pair('mouth/mouth-trans', 'up', 'down'), 'mouthDepth': pair('mouth/mouth-trans', 'forward', 'backward'), 'mouthCorners': pair('mouth/mouth-angles', 'up', 'down'),
+    'upperLip': pair('mouth/mouth-upperlip-volume') + pair('mouth/mouth-upperlip-height'), 'lowerLip': pair('mouth/mouth-lowerlip-volume') + pair('mouth/mouth-lowerlip-height'), 'cupid': pair('mouth/mouth-cupidsbow'),
+    'laughLines': pair('mouth/mouth-laugh-lines', 'in', 'out'), 'dimples': pair('mouth/mouth-dimples', 'in', 'out'),
+    'cheekBones': both_sides('cheek/*-cheek-bones'), 'cheekFull': both_sides('cheek/*-cheek-volume'), 'cheekHollow': both_sides('cheek/*-cheek-inner', 'decr', 'incr'),
+    'jawWidth': pair('chin/chin-bones'), 'jawDrop': pair('chin/chin-jaw-drop'), 'chinHeight': pair('chin/chin-height'), 'chinWidth': pair('chin/chin-width'), 'chinForward': pair('chin/chin-prominent'), 'bite': pair('chin/chin-prognathism'), 'cleft': pair('chin/chin-cleft'),
+    'doubleChin': pair('neck/neck-double'), 'neckWidth': pair('neck/neck-scale-horiz'),
+    'earSize': both_sides('ears/*-ear-scale'), 'earOut': both_sides('ears/*-ear-wing'), 'earHeight': both_sides('ears/*-ear-trans', 'up', 'down'), 'earLobe': both_sides('ears/*-ear-lobe'), 'earTurn': both_sides('ears/*-ear-rot', 'backward', 'forward'), 'earPoint': both_sides('ears/*-ear-shape', 'pointed', 'round'),
+    'uneven': pair('eyes/l-eye-trans', 'up', 'down', .35) + pair('nose/nose-trans', 'out', 'in', .35) + side(pair('mouth/mouth-angles', 'up', 'down', .5), 1) + pair('cheek/l-cheek-volume', w=.5) + pair('chin/chin-bones', w=.3) * (V[:, :1] < 0),
+}
+# how much further than the source each goes, so that both ends of every slider can be seen
+GAIN = dict(temples=1.8, eyeSize=1.5, eyeTilt=1.8, eyeLid=2, eyeInner=1.6, eyeBags=2.5, noseLength=1.4, noseWidth=2, noseBridge=2.2, noseBump=2.2, noseTipWidth=2.2, nostrils=1.2, mouthWidth=1.4, cupid=2, laughLines=2.2, dimples=2.2,
+            cheekBones=1.5, cheekHollow=1.8, jawWidth=1.5, jawDrop=1.6, cleft=2.2, doubleChin=1.5, earPoint=1.6, earLobe=1.5, uneven=1.8, earHeight=.6, foreheadHeight=.7)
+MORPHS |= {k: d * GAIN.get(k, 1) for k, d in TUNE.items()}
+
 # ---- which points we keep ----
 faces = groups['body'] + [f for k in groups if 'eyelashes' in k for f in groups[k]]
 nbody = len(groups['body'])
@@ -101,7 +130,7 @@ mid = lambda P, m: P[skel['joints'][marks[m]]].mean(0) if marks[m] else P[np.uni
 names = list(marks)
 joints = lambda P: turn(np.array([mid(P, m) for m in names]))
 
-eye = np.unique([i for f in groups['helper-l-eye'] for i in f]); E = B[eye]; radius = float((E.max(0) - E.min(0))[:2].mean() / 20)
+eye = np.unique([i for f in groups['helper-l-eye'] for i in f]); E = B[eye]; ball = lambda P: float((P[eye].max(0) - P[eye].min(0))[:2].mean() / 20); radius = float((E.max(0) - E.min(0))[:2].mean() / 20)
 ground = B[used][:, 1].min()
 lips = np.linalg.norm(mix(('mouth/mouth-upperlip-volume-incr', 1), ('mouth/mouth-lowerlip-volume-incr', 1)), axis=1)[used]; lips = np.clip(lips / np.percentile(lips[lips > 0], 90), 0, 1)
 
@@ -113,9 +142,9 @@ add(np.round(pos / STEP).astype('<i2').T); add(quads.astype('<u2').T)
 add(top.astype(np.uint8).T); add(tw8.astype(np.uint8).T); add((lips * 255).astype(np.uint8))
 head['joints'] = np.round(joints(B - [0, ground, 0]), 4).tolist()
 for name, d in MORPHS.items():
-    m = turn(d[used]); size = np.abs(m).max(1); keep = np.nonzero(size > 0.0004)[0]
+    m = turn(d[used]); size = np.abs(m).max(1); keep = np.nonzero(size > (0.0002 if name in TUNE else 0.0004))[0]
     q = float(np.abs(m).max() / 127) or 1
-    head['morphs'].append({'name': name, 'q': q, 'n': len(keep), 'joints': np.round(joints(B + d) - joints(B), 4).tolist()})
+    head['morphs'].append({'name': name, 'q': q, 'n': len(keep), 'eye': round(ball(B + d) - ball(B), 5), 'joints': np.round(joints(B + d) - joints(B), 4).tolist()})
     add(np.diff(keep, prepend=0).astype('<u2')); add(np.round(m[keep] / q).astype(np.int8).T)
 h = json.dumps(head, separators=(',', ':')).encode(); h += b' ' * (-len(h) % 4)
 raw = len(h).to_bytes(4, 'little') + h + b''.join(blocks)

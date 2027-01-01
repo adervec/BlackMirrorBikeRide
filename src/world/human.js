@@ -6,7 +6,8 @@
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { bodyData, shape } from './body.js';
+import { bodyData, measure, shape } from './body.js';
+import { faceValue, tuneOf } from '../profile/face.js';
 import { PaintMaterial, canvasTexture } from './paint.js';
 import { dressHead } from './head.js';
 
@@ -20,9 +21,10 @@ export function person(rider, body) {
   const shares = { ...BUILD[body.build] || BUILD.regular, fem, shoulders: sat(((body.shoulderWidthCm || 45) / (body.heightCm || 178) - 0.253) * 14 + 0.5) - 0.5, older: { young: 0, middle: 0.35, old: 0.8 }[f.age] ?? 0.08 };
   if (kin) shares[kin] = 1;
   for (const k of [f.faceShape, f.noseType, f.mouthType]) if (k) shares[k] = (shares[k] || 0) + 1; // those without a morph of that name are the plain face
-  const { pos, J } = shape(shares), k = Math.min(1.25, Math.max(0.75, (body.heightCm || 178) / 178)) * 1.78 / J.crown[1];
+  const tune = tuneOf(f); Object.assign(shares, tune);
+  const { pos, J, eye } = shape(shares), k = Math.min(1.25, Math.max(0.75, (body.heightCm || 178) / 178)) * 1.78 / J.crown[1];
   const len = (a, b) => V(J[a]).distanceTo(V(J[b])) * k;
-  return { pos, J, k, fem, legLen: len('thigh.L', 'shin.L') + len('shin.L', 'foot.L'), armLen: len('arm.L', 'fore.L') + len('fore.L', 'hand.L'), ankleUp: J['foot.L'][1] * k };
+  return { pos, J, k, fem, tune, eye: eye * (1 + tune.eyeSize * 0.05), at: measure(pos, J), legLen: len('thigh.L', 'shin.L') + len('shin.L', 'foot.L'), armLen: len('arm.L', 'fore.L') + len('fore.L', 'hand.L'), ankleUp: J['foot.L'][1] * k };
 }
 
 // ---- cutting cloth ----
@@ -202,11 +204,11 @@ function dress(T, rider) {
   const show = new Float32Array(T.N); for (let i = 0; i < T.N; i++) { let m = 1; for (const a of bare) m = Math.min(m, 0.012 - a[i]); show[i] = m; }
   for (let i = 0; i < T.N; i++) if (T.place.leg[i] > 1.985) show[i] = -1; // feet are in the shoes
   const eyes = ['L', 'R'].map((S) => J[`eye.${S}`]), old = { middle: 0.4, old: 1 }[rider.face.age] || 0, own = new THREE.Color(skin), lipC = own.clone().multiply(new THREE.Color(0.97, 0.66, 0.64)).lerp(own.clone().multiply(new THREE.Color(0.98, 0.48, 0.48)), T.P.fem * 0.6), rose = own.clone().multiply(new THREE.Color(1.12, 0.45, 0.35)), shade = new THREE.Color('#5a2a38'), beard = new THREE.Color(rider.face.facialHairColor), stubble = { stubble: 0.5, beard: 0.5, goatee: 0.12, mustache: 0.08, handlebar: 0.08 }[rider.face.facialHair] || 0;
-  const face = T.face = faceMap(J, eyes), pale = new THREE.Color(skin).getHSL({}).l, blush = 0.16 + pale * 0.34;
+  const face = T.face = faceMap(J, eyes, T.P), pale = new THREE.Color(skin).getHSL({}).l, blush = (0.16 + pale * 0.34) * (1 + T.P.tune.blush * 1.6), stub = Math.max(stubble, T.P.tune.shadow * 0.9), lipstick = new THREE.Color(faceValue(rider.face, 'lipColor')), lid = new THREE.Color(faceValue(rider.face, 'shadowColor'));
   T.piece('flesh', show, { off: () => 0, color: skin, hem: false, tint: (v, c) => {
     if (v.head > 0.4) {
       const u = face(v), warm = Math.max(u.cheek * 0.95, u.nose * 0.7, u.ear);
-      c.lerp(rose, warm * blush); c.lerp(shade, u.socket * (0.26 + old * 0.12)); if (stubble) c.lerp(beard, u.jaw * stubble * 0.55); c.lerp(lipC, smooth(0.16, 0.5, v.lips));
+      c.lerp(rose, warm * blush); c.lerp(shade, u.socket * (0.26 + old * 0.12)); if (T.P.tune.eyeShadow) c.lerp(lid, u.lid * T.P.tune.eyeShadow * 0.8); if (stub) c.lerp(beard, u.jaw * stub * 0.55); c.lerp(lipC, smooth(0.16, 0.5, v.lips)); if (T.P.tune.lipTint) c.lerp(lipstick, smooth(0.16, 0.5, v.lips) * T.P.tune.lipTint * 0.9);
       c.lerp(shade, smooth(0.0045, 0.0, Math.abs(v.y - u.mouthY)) * v.lips * 0.3);
     } else { const joint = v.armed > 0.5 ? Math.exp(-(((v.arm - 1) / 0.12) ** 2)) * 0.8 + smooth(2.1, 2.4, v.arm) : Math.exp(-(((v.leg - 1) / 0.1) ** 2)); c.lerp(rose, joint * blush * 0.7); }
   } });
@@ -214,13 +216,19 @@ function dress(T, rider) {
 }
 
 // Soft areas of a face, measured from the eyes: where blood shows, where shadow gathers, where a beard grows.
-function faceMap(J, eyes) {
-  const ex = eyes[0][0], ey = eyes[0][1], ez = Math.abs(eyes[0][2]), chin = ey - 0.118, g = (d, r) => Math.exp(-(d * d) / (r * r));
+function faceMap(J, eyes, P) {
+  const ex = eyes[0][0], ey = eyes[0][1], ez = Math.abs(eyes[0][2]), mouthY = ey + mouthOf(P), low = mouthOf(P) / -0.0715, deep = (ey - P.at.chin[1]) / plain().chin, noseY = P.at.nose[1] - ey, g = (d, r) => Math.exp(-(d * d) / (r * r));
   return (v) => { const az = Math.abs(v.z), fx = v.x - ex, fy = v.y - ey; return {
-    cheek: g(Math.hypot(az - ez * 1.45, fy + 0.043), 0.026) * smooth(-0.07, -0.01, fx), nose: g(Math.hypot(az * 1.1, fy + 0.042), 0.017) * smooth(0.0, 0.02, fx), ear: smooth(0.066, 0.076, az) * smooth(-0.03, -0.06, fx) * smooth(0.03, 0.01, Math.abs(fy + 0.02)),
-    socket: g(Math.hypot((az - ez) * 0.8, (fy - 0.002) * 1.35), 0.016) * smooth(-0.02, 0, fx), jaw: smooth(ey - 0.052, ey - 0.07, v.y - Math.max(0, az - 0.03) * 1.25) * smooth(ey - 0.155, ey - 0.13, v.y) * smooth(-0.1, -0.055, fx), mouthY: ey - 0.0715, fx, fy, az, chin
+    cheek: g(Math.hypot(az - ez * 1.45, fy + 0.043 * low), 0.026) * smooth(-0.07, -0.01, fx), nose: g(Math.hypot(az * 1.1, fy - noseY), 0.017) * smooth(0.0, 0.02, fx), ear: smooth(0.066, 0.076, az) * smooth(-0.03, -0.06, fx) * smooth(0.03, 0.01, Math.abs(fy + 0.02)),
+    socket: g(Math.hypot((az - ez) * 0.8, (fy - 0.002) * 1.35), 0.016) * smooth(-0.02, 0, fx), lid: g(Math.hypot((az - ez) * 0.75, (fy - 0.011) * 1.5), 0.0145) * smooth(-0.02, 0, fx) * smooth(0, 0.005, fy),
+    jaw: smooth(ey - 0.052 * low, ey - 0.07 * low, v.y - Math.max(0, az - 0.03) * 1.25) * smooth(ey - 0.155 * deep, ey - 0.13 * deep, v.y) * smooth(-0.1, -0.055, fx), mouthY, fx, fy, az
   }; };
 }
+// Where the lips meet, from the eyes; and the plain face to compare with.
+let _plain = null;
+const plain = () => { if (_plain?.B === bodyData()) return _plain; const { pos, J } = shape({}), m = measure(pos, J); return (_plain = { B: bodyData(), mouth: m.mouth, mouthW: m.mouthW, chin: J['eye.R'][1] - m.chin[1], browIn: m.browIn, browOut: m.browOut }); };
+const mouthOf = (P) => P.at.mouth - plain().mouth - 0.0715;
+export const faceSizes = (P) => ({ mouthY: mouthOf(P), wide: P.at.mouthW / plain().mouthW, deep: (P.J['eye.R'][1] - P.at.chin[1]) / plain().chin, browIn: P.at.browIn - plain().browIn, browOut: P.at.browOut - plain().browOut });
 
 // A shoe shaped round the foot, with a sole.
 function footwear(T, S, s, kind, color, top) {

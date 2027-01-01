@@ -305,6 +305,8 @@ device via the repo (`public/routes/`).
   `src/world/poly.js` sets how round curved shapes are.
 - **Riders** are real human figures: `scripts/make-body.py` packs MakeHuman's CC0 mesh, shape targets and skeleton into
   `public/body.bin`; figure, build, height, age and face are mixed from those shapes, and the clothes are cut from the body.
+- **Faces**: `src/profile/face.js` lists every slider, choice and colour of the face editor (`src/ui/faceEditor.js`) and holds the
+  randomizer; most sliders are signed shapes in `public/body.bin`, the rest are drawn by `src/world/head.js`.
 - **Ride screens**: any number of layouts, each with its stats, places, look and what else is shown; one can come up by
   itself in a race, a workout, on a climb, a descent or a free ride.
 - **Vehicles**: bicycle / trike / quad / unicycle / tandem; a **parts shop** spanning real →

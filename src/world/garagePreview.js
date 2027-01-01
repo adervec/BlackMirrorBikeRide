@@ -96,21 +96,40 @@ export class GaragePreview {
     if (near !== 'whole' && near !== this.near) { this._yaw = -0.5; this.autoRotate = false; } else if (near === 'whole' && this.near) this.autoRotate = true;
     this.near = near; const h = this.avatar?.man?.joint('head');
     if (near === 'whole' || !h) { this.goal = { at: [2.5, 1.7, 3.0], to: 0.92, off: 0 }; return; }
-    const k = near === 'face' ? 0.3 : 0.62; this.goal = { at: [2.5 * k, h.y + (near === 'face' ? 0.12 : 0.05), 3.0 * k], to: near === 'face' ? h.y + 0.05 : h.y - 0.28, off: near === 'face' ? h.x + 0.04 : h.x * 0.5 };
+    const face = near === 'face', k = face ? 0.21 : 0.62; this.goal = { at: [2.5 * k, h.y + (face ? 0.1 : 0.05), 3.0 * k], to: face ? h.y + 0.05 : h.y - 0.28, off: face ? h.x + 0.04 : h.x * 0.5 };
+  }
+
+  // Small pictures of the same rider with other faces, one canvas at a time through done(canvas, i).
+  async portraits(faces, done, size = 220) {
+    await loadBody(); const subject = this._subject, run = (this._run = {});
+    for (let i = 0; i < faces.length; i++) {
+      await new Promise((r) => setTimeout(r, 30)); // the page stays awake in between
+      if (this.gone || this._run !== run || !subject) return;
+      const look = buildAvatar({ ...subject, rider: { ...subject.rider, face: faces[i] } }), was = { aspect: this.camera.aspect, fov: this.camera.fov, yaw: this.turntable.rotation.y }, old = this.avatar?.group, cv = document.createElement('canvas');
+      if (old) old.visible = false;
+      this.turntable.add(look.group); this.turntable.rotation.y = 0; look.update({ speed: 0, cadence: 0, dt: 0.01 }); this.scene.updateMatrixWorld(true);
+      const h = look.man.joint('head'), el = this.renderer.domElement, side = Math.min(el.width, el.height);
+      this.camera.aspect = el.width / el.height; this.camera.fov = 24 * el.height / side; this.camera.position.set(h.x + 0.8, h.y + 0.09, 0.42); this.camera.lookAt(h.x + 0.04, h.y + 0.055, 0); this.camera.updateProjectionMatrix();
+      this.picture.render(this.scene, this.camera);
+      cv.width = cv.height = size; cv.getContext('2d').drawImage(el, (el.width - side) / 2, (el.height - side) / 2, side, side, 0, 0, size, size);
+      this.turntable.remove(look.group); disposeTree(look.group); if (old) old.visible = true; this.turntable.rotation.y = was.yaw;
+      Object.assign(this.camera, { aspect: was.aspect, fov: was.fov }); this.camera.updateProjectionMatrix(); this._frame(0); // put the big picture back before anyone sees
+      done(cv, i);
+    }
   }
 
   start() {
     if (this._raf) return;
-    const loop = () => {
-      this._raf = requestAnimationFrame(loop);
-      const dt = Math.min(0.05, this.clock.getDelta());
+    const loop = () => { this._raf = requestAnimationFrame(loop); this._frame(Math.min(0.05, this.clock.getDelta())); };
+    loop();
+  }
+
+  _frame(dt) {
       if (this.autoRotate && !this.dragging) this._yaw += dt * 0.5;
       this.turntable.rotation.y = this._yaw;
-      if (this.goal) { const k = Math.min(1, dt * 5); this.camera.position.lerp(new THREE.Vector3(...this.goal.at), k); this.lookY += (this.goal.to - this.lookY) * k; this.off = (this.off || 0) + (this.goal.off - (this.off || 0)) * k; this.camera.lookAt(0, this.lookY, 0); if (this.avatar) this.avatar.group.position.x = -this.off; }
-      if (this.avatar) this.avatar.update({ speed: 6, cadence: 75, dt });
+      if (this.goal) { const k = Math.min(1, dt * 5); this.camera.position.copy((this.eye ||= this.camera.position.clone()).lerp(new THREE.Vector3(...this.goal.at), k)); this.lookY += (this.goal.to - this.lookY) * k; this.off = (this.off || 0) + (this.goal.off - (this.off || 0)) * k; this.camera.lookAt(0, this.lookY, 0); if (this.avatar) this.avatar.group.position.x = -this.off; }
+      if (this.avatar) this.avatar.update({ speed: 6, cadence: this.near === 'face' ? 0 : 75, dt });
       this.picture.render(this.scene, this.camera);
-    };
-    loop();
   }
 
   resize() {

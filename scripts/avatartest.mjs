@@ -3,10 +3,11 @@
 // every figure, build and riding position. Run: node scripts/avatartest.mjs
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { readBody } from '../src/world/body.js';
+import { bodyData, readBody } from '../src/world/body.js';
 import { person } from '../src/world/human.js';
 import { buildAvatar } from '../src/world/avatar.js';
 import { defaultRider, BUILDS, FIGURES } from '../src/profile/customize.js';
+import { FACE_PARTS, defaultFace, randomFace, tuneOf } from '../src/profile/face.js';
 import { defaultBike } from '../src/profile/garage.js';
 import { defaultPlayer } from '../src/profile/player.js';
 
@@ -43,6 +44,23 @@ for (const figure of Object.keys(FIGURES)) for (const build of Object.keys(BUILD
 assert(!bad, `no broken joint in ${n} bodies through a turn of the pedals`);
 assert(worstFoot < 0.03, `feet stay on the pedals (at most ${(worstFoot * 100).toFixed(1)} cm off)`);
 assert(worstHand < 0.03, `hands stay on the bars (at most ${(worstHand * 100).toFixed(1)} cm off)`);
+
+// ---- faces ----
+const painted = new Set(['lashes', 'browThick', 'browLength', 'browGap', 'lipTint', 'streaks', 'hairVolume', 'hairline', 'hairLength', 'shadow', 'beardVolume', 'freckles', 'moles', 'blush', 'liner', 'eyeShadow']);
+const keys = FACE_PARTS.flatMap((p) => p.sliders.map((s) => s[0])), idle = keys.filter((k) => !painted.has(k) && !bodyData().morphs[k]);
+assert(!idle.length && new Set(keys).size === keys.length, `all ${keys.length} face sliders do something ${idle}`);
+const odd = tuneOf({ tune: { noseLength: 99, eyeSize: 'x', freckles: -3, headWidth: null, toString: 1 } });
+assert(odd.noseLength === 1 && odd.eyeSize === 0 && odd.freckles === 0 && Object.keys(odd).length === keys.length, 'a face from a file cannot push a slider out of range');
+let sd = 5; const rand = () => (sd = (sd * 16807) % 2147483647) / 2147483647, seen = new Set(); let broken = 0;
+for (let i = 0; i < 60; i++) {
+  const a = make((r) => { r.body.figure = ['a', 'mid', 'b'][i % 3]; r.face = randomFace(r.face, { rand, how: i % 2 ? 'wild' : 'face' }); r.clothing.helmet.item = r.clothing.hat.item = 'none'; seen.add(JSON.stringify(r.face)); });
+  a.group.traverse((o) => { if (o.isMesh) for (const k of ['position', 'normal', 'color']) { const v = o.geometry.attributes[k]?.array; if (v && !v.every(Number.isFinite)) broken++; } });
+}
+assert(!broken && seen.size === 60, '60 random faces, all different and all whole');
+const was = { ...defaultFace(), tune: { eyeSize: 0.5, noseLength: 0.2 } }, now = randomFace(was, { part: 'nose', rand }), touched = Object.keys(now).filter((k) => JSON.stringify(now[k]) !== JSON.stringify(was[k]));
+assert(touched.every((k) => ['noseType', 'tune'].includes(k)) && now.tune.eyeSize === 0.5 && was.tune.noseLength === 0.2, 'a random nose leaves the rest of the face, and the old one, alone');
+const words = JSON.parse(readFileSync('public/locales/en.json', 'utf8')), all = JSON.stringify(words), missing = FACE_PARTS.flatMap((p) => [p.label, ...[...p.picks, ...p.colors, ...p.sliders, ...(p.more || [])].map((x) => x[1]), ...p.picks.flatMap((x) => Object.values(x[2]).map((c) => c.label))]).filter((l) => !all.includes(JSON.stringify(l)));
+assert(!missing.length, `every name in the face editor can be translated ${missing}`);
 
 const wheels = av.group.children.filter((o) => o.isGroup && Math.abs(o.position.y - 0.34) < 1e-3);
 assert(wheels.length === 2, `default bicycle has 2 wheels (${wheels.length})`);
