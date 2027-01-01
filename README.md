@@ -158,6 +158,11 @@ only do it by sending the sound to its maker, nothing listens unless the reader 
   whole course or one climb. Their strength follows published Zwift figures by age and sex
   (`src/game/field.js`, dated in the file). They use the player's physics and never adapt to you.
 - **Slipstream** exists in races only and can be turned off. Drafted laps are never best times.
+- **Other riders on ordinary rides** (`src/game/traffic.js`): up to 50 computer riders around you, alone or
+  in groups, both ways, from a cast of 200 made-up people with regulars in every world. Only those within
+  about 450 m exist. In a free ride each group finds its own way through the same streets. The nearest are
+  drawn like the player and dressed in a worker (`src/world/sewing.js`); the rest are one simple figure,
+  drawn together (`src/world/peloton.js`). They never adapt to you, give no slipstream and are not recorded.
 - **Pacers:** seven levels from 1.5 to 4.5 W/kg, or your own, holding their average within 2%.
 
 ## Pictures
@@ -197,6 +202,7 @@ only do it by sending the sound to its maker, nothing listens unless the reader 
 ```bash
 node scripts/selftest.mjs    # physics, units, route geometry, activity/PB math
 node scripts/fieldtest.mjs   # Computer riders and pacers: strength, races, held watts
+node scripts/traffictest.mjs # Other riders on ordinary rides, in every world: no jumps, no popping up, no riding through you
 node scripts/sessiontest.mjs # Session ride-recording / preview / replay / ghost (headless)
 node scripts/trainingtest.mjs # .zwo parsing, ERG targets, FTP estimates, zones, climbs, TCX, FTMS encoding
 node scripts/brieftest.mjs   # cowork brief digest (totals, trend, PBs, gaps, anomalies) + the files of each channel

@@ -193,7 +193,7 @@ export class Minimap {
     for (const [a, b] of blocks || []) { ctx.strokeStyle = '#ff4d3d'; ctx.lineWidth = near ? 5 : 3; ctx.beginPath(); for (let i = 0, n = Math.max(1, Math.ceil((b - a) / 25)); i <= n; i++) { const s = a + ((b - a) * i) / n; ctx[i && !cut(s - (b - a) / n, s) ? 'lineTo' : 'moveTo'](...px(profileAt(this.profile, s))); } ctx.stroke(); }
 
     // computer riders, as plain dots in their own colours
-    for (const r of others || []) { const [x, y] = px(profileAt(this.profile, r.pos)); ctx.beginPath(); ctx.arc(x, y, near ? 5 : 3, 0, 7); ctx.fillStyle = r.color; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke(); }
+    for (const r of others || []) { const [x, y] = px(r.at || profileAt(this.profile, r.pos)); ctx.beginPath(); ctx.arc(x, y, near ? 5 : 3, 0, 7); ctx.fillStyle = r.color; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke(); }
 
     // ghosts (on the map only, per spec), under the rider
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = 'bold 9px sans-serif';

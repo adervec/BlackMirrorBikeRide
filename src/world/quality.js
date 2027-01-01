@@ -12,8 +12,8 @@ import { t } from '../i18n.js';
 const LEVELS = { off: 'Off', low: 'Low', medium: 'Medium', high: 'High', highest: 'Highest' };
 export const levelName = (id) => t(LEVELS[id]);
 
-// i18n-keys: Sharpness | Smooth edges | Shadows | Brush strokes | How far you see | Grass and trees | Sky | Texture sharpness | Shade in corners | Glow and sunbeams | Sunlight and air | Other riders up close | Ink lines | Colour strength
-// i18n-keys: How many dots the picture is made of. The biggest effect on speed. | Less jagged outlines | How fine they are and how far ahead they reach | How carefully each dab of paint is laid | Trees and buildings in the distance | How thickly they stand | How finely the sky is painted | Road and signs seen at a slant | Soft shade where things meet: under trees, in folds, beneath the bike | Bright things glow; from Medium up, beams where the sun comes through | Haze towards the sun and light through leaves; from Medium up, cloud shadows, mist and glitter on water | In races: how many are drawn in full detail | How strongly things are outlined | From soft to vivid
+// i18n-keys: Sharpness | Smooth edges | Shadows | Brush strokes | How far you see | Grass and trees | Sky | Texture sharpness | Shade in corners | Glow and sunbeams | Sunlight and air | Other riders up close | Riders on the road | Ink lines | Colour strength
+// i18n-keys: How many dots the picture is made of. The biggest effect on speed. | Less jagged outlines | How fine they are and how far ahead they reach | How carefully each dab of paint is laid | Trees and buildings in the distance | How thickly they stand | How finely the sky is painted | Road and signs seen at a slant | Soft shade where things meet: under trees, in folds, beneath the bike | Bright things glow; from Medium up, beams where the sun comes through | Haze towards the sun and light through leaves; from Medium up, cloud shadows, mist and glitter on water | How many are drawn in full detail | How many others are around you at the busiest. Races have their own number. | How strongly things are outlined | From soft to vivid
 //   brush: directions tried per dab (0 = none)   samples: edge smoothing
 //   reach / cover: metres of scenery and of grass  more: how thick it stands
 //   ao: looks around each dot   glow: 1 bloom, 2 beams too   air: 1 haze and rims, 2 clouds, mist and glitter too
@@ -29,7 +29,8 @@ export const PARTS = {
   plants: { label: 'Grass and trees', hint: 'How thickly they stand', levels: { low: { cover: 28, more: 0.9 }, medium: { cover: 45, more: 1.2 }, high: { cover: 70, more: 1.5 }, highest: { cover: 95, more: 2 } } },
   sky: { label: 'Sky', hint: 'How finely the sky is painted', levels: { low: { sky: 0.5 }, medium: { sky: 1 }, high: { sky: 1.5 } } },
   textures: { label: 'Texture sharpness', hint: 'Road and signs seen at a slant', levels: { low: { anisotropy: 2 }, medium: { anisotropy: 8 }, high: { anisotropy: 16 } } },
-  crowd: { label: 'Other riders up close', hint: 'In races: how many are drawn in full detail', levels: { low: { crowd: 2 }, medium: { crowd: 5 }, high: { crowd: 9 } } },
+  crowd: { label: 'Other riders up close', hint: 'How many are drawn in full detail', levels: { low: { crowd: 2 }, medium: { crowd: 5 }, high: { crowd: 9 } } },
+  riders: { label: 'Riders on the road', hint: 'How many others are around you at the busiest. Races have their own number.', levels: { low: { riders: 10 }, medium: { riders: 25 }, high: { riders: 50 } } },
   lines: { label: 'Ink lines', hint: 'How strongly things are outlined', taste: true, levels: { off: { lines: 0 }, low: { lines: 0.5 }, medium: { lines: 0.9 }, high: { lines: 1.15 } } },
   colour: { label: 'Colour strength', hint: 'From soft to vivid', taste: true, levels: { low: { sat: 0.92, tone: 0.5 }, medium: { sat: 1.13, tone: 1 }, high: { sat: 1.32, tone: 1.5 } } },
 };
@@ -37,10 +38,10 @@ export const PARTS = {
 const preset = (label, levels) => ({ label, levels: { lines: 'medium', colour: 'medium', ...levels } });
 // i18n-keys: Low, for phones | Medium, for laptops | High, for desktops | Highest, for a strong graphics card
 export const QUALITY_PRESETS = {
-  low: preset('Low, for phones', { sharp: 'medium', edges: 'low', shadows: 'off', corners: 'off', air: 'low', glow: 'off', brush: 'off', reach: 'low', plants: 'low', sky: 'low', textures: 'low', crowd: 'low' }),
-  balanced: preset('Medium, for laptops', { sharp: 'medium', edges: 'medium', shadows: 'medium', corners: 'low', air: 'medium', glow: 'low', brush: 'medium', reach: 'medium', plants: 'medium', sky: 'medium', textures: 'medium', crowd: 'medium' }),
-  high: preset('High, for desktops', { sharp: 'high', edges: 'medium', shadows: 'high', corners: 'medium', air: 'high', glow: 'medium', brush: 'high', reach: 'high', plants: 'high', sky: 'medium', textures: 'medium', crowd: 'medium' }),
-  ultra: preset('Highest, for a strong graphics card', { sharp: 'high', edges: 'high', shadows: 'highest', corners: 'high', air: 'high', glow: 'high', brush: 'high', reach: 'highest', plants: 'highest', sky: 'high', textures: 'high', crowd: 'high' }),
+  low: preset('Low, for phones', { sharp: 'medium', edges: 'low', shadows: 'off', corners: 'off', air: 'low', glow: 'off', brush: 'off', reach: 'low', plants: 'low', sky: 'low', textures: 'low', crowd: 'low', riders: 'low' }),
+  balanced: preset('Medium, for laptops', { sharp: 'medium', edges: 'medium', shadows: 'medium', corners: 'low', air: 'medium', glow: 'low', brush: 'medium', reach: 'medium', plants: 'medium', sky: 'medium', textures: 'medium', crowd: 'medium', riders: 'medium' }),
+  high: preset('High, for desktops', { sharp: 'high', edges: 'medium', shadows: 'high', corners: 'medium', air: 'high', glow: 'medium', brush: 'high', reach: 'high', plants: 'high', sky: 'medium', textures: 'medium', crowd: 'medium', riders: 'high' }),
+  ultra: preset('Highest, for a strong graphics card', { sharp: 'high', edges: 'high', shadows: 'highest', corners: 'high', air: 'high', glow: 'high', brush: 'high', reach: 'highest', plants: 'highest', sky: 'high', textures: 'high', crowd: 'high', riders: 'high' }),
 };
 
 // iPadOS reports a Mac UA; the touch-points check catches it.

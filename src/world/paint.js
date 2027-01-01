@@ -55,23 +55,25 @@ export const paintSun = { dir: { value: new THREE.Vector3(0.5, 0.8, 0.2) }, colo
 //   far     { value } where it grows in  kind    'road' or 'water'
 //   faint   barely inked, for grass and pebbles
 //   flesh   skin: soft steps of light, warm where it turns into shadow
+//   crowd   many people in one go: each instance has its own jersey (instanceColor), aSkin, aBike and aLegs,
+//           and each point says whose colour it takes (part: 0 its own, 1 to 4 those)
 //   sketch   { value } shared by a practice rider: 1 = unfinished sketch
 export class PaintMaterial extends THREE.MeshToonMaterial {
   constructor(opts = {}) {
     super();
     this.gradientMap = ramp;
     this.flatShading = false;
-    Object.assign(this, { size: 1.4, amount: 1, stretch: [1, 1], local: false, sway: 0, shine: 0, kind: '', sketch: null, far: paintFar, faint: false, flesh: false, landmark: false });
+    Object.assign(this, { size: 1.4, amount: 1, stretch: [1, 1], local: false, sway: 0, shine: 0, kind: '', sketch: null, far: paintFar, faint: false, flesh: false, landmark: false, crowd: false });
     this.setValues(opts);
   }
 
   copy(m) {
     super.copy(m);
-    for (const k of ['flatShading', 'size', 'amount', 'stretch', 'local', 'sway', 'shine', 'kind', 'sketch', 'far', 'faint', 'flesh', 'landmark']) this[k] = m[k];
+    for (const k of ['flatShading', 'size', 'amount', 'stretch', 'local', 'sway', 'shine', 'kind', 'sketch', 'far', 'faint', 'flesh', 'landmark', 'crowd']) this[k] = m[k];
     return this;
   }
 
-  customProgramCacheKey() { return ['paint', this.local, this.sway > 0, this.shine > 0, this.kind, !!this.sketch, this.faint, this.flesh, !!this.landmark].join(); }
+  customProgramCacheKey() { return ['paint', this.local, this.sway > 0, this.shine > 0, this.kind, !!this.sketch, this.faint, this.flesh, !!this.landmark, this.crowd].join(); }
 
   onBeforeCompile(sh) {
     Object.assign(sh.uniforms, {
@@ -96,6 +98,7 @@ export class PaintMaterial extends THREE.MeshToonMaterial {
           at = instanceMatrix * at;
         #endif
         vAt = (modelMatrix * at).xyz; vUpN = mat3(modelMatrix) * up;`}`);
+    if (this.crowd) sh.vertexShader = 'attribute float part; attribute vec3 aSkin, aBike, aLegs;\n' + sh.vertexShader.replace('#include <color_vertex>', 'vColor = color * (part < .5 ? vec3(1.) : part < 1.5 ? instanceColor : part < 2.5 ? aSkin : part < 3.5 ? aBike : aLegs);');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vAt; varying vec3 vUpN; uniform sampler2D uNoise; uniform vec4 uBrush; uniform float uTime, uSketch, uSunK; uniform vec3 uSun, uSunC;`)

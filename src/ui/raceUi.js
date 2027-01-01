@@ -64,6 +64,27 @@ export function othersBox({ onRejoin }) {
   } };
 }
 
+// On an ordinary ride: who is just ahead and behind, and names over the nearest.
+export function nearbyBox(units) {
+  const head = el('span', { class: 'nearby-head' }, t('Computer riders nearby')), rows = Array.from({ length: 3 }, () => div({ class: 'ghost-row' }, [el('span', { class: 'pick-mark' }), el('span'), el('strong')]));
+  const root = div({ class: 'ghost-readout nearby', style: { display: 'none' } }, [head, ...rows]); let last = 0;
+  return { root, update(list) {
+    if (performance.now() - last < 500) return; last = performance.now(); root.style.display = list?.length ? '' : 'none'; if (!list) return;
+    rows.forEach((row, i) => {
+      const x = list[i]; row.style.display = x ? '' : 'none'; if (!x) return; const [m, l, g] = row.children, dist = formatString('altitude', Math.abs(x.gap), units); m.style.background = x.color; row.classList.toggle('up', x.gap >= 0);
+      l.replaceChildren(el('span', {}, `${x.name} ${x.land}`), el('small', {}, wkg(x.wkg))); g.textContent = x.gap >= 0 ? t('{dist} ahead', { dist }) : t('{dist} behind', { dist });
+    });
+  } };
+}
+export function nameTags() {
+  const root = div({ class: 'name-tags', 'aria-hidden': 'true' }), all = [0, 1, 2].map(() => el('span')); root.append(...all);
+  return { root, update(list) { all.forEach((e, i) => { const x = list[i]; e.style.display = x ? '' : 'none'; if (!x) return; if (e.textContent !== x.name) e.textContent = x.name; e.style.left = `${x.x * 100}%`; e.style.top = `${x.y * 100}%`; e.style.opacity = Math.min(1, (46 - x.away) / 12); }); } };
+}
+export const trafficOptions = () => [{ value: 'off', label: t('None') }, { value: 'some', label: t('Some') }, { value: 'busy', label: t('Busy') }];
+export function trafficSheet(current, choose) {
+  const d = sheet(t('Other riders'), [], div({ class: 'race-setup' }, [div({ class: 'hint' }, t('Computer riders with made-up names. They ride at their own pace, never wait for you, and are not in races.')), tiles(trafficOptions(), current, (v) => { d.close(); choose(v); })]));
+}
+
 // The first three, the riders around you and the last: the whole list on request.
 export function raceResults(res) {
   const mine = res.rows.find((x) => x.me), box = div({ class: 'table-wrap lap-table' }), first = res.rows[0].time;

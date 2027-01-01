@@ -12,6 +12,7 @@ import { graphicsCard } from './graphicsPreview.js';
 import { eraseRideStore } from '../rideStore.js';
 import { syncAvailable, isSignedIn, cloudLabel, lastSync, signIn, signOut, syncNow } from '../cloud/sync.js';
 import { ghostOptions } from './ghosts.js';
+import { trafficOptions } from './raceUi.js';
 import { hudEditor } from './hudEditor.js';
 import { COMMANDS, fetchVoice, voiceSupport, wakeWord } from '../game/voice.js';
 import { COACHES, coachById, voices, speak } from '../game/coach.js';
@@ -113,8 +114,9 @@ export function renderSettings(ctx) {
       div({ class: 'hint' }, t('While riding: tap the map to make it large, or press V for the next style.'))
     )] },
     { id: 'graphics', title: t('Graphics'), sub: t('Light, shadows, detail and speed, with a preview'), keys: ['graphicsQuality', 'graphics', 'graphicsAuto'], cards: () => [graphicsCard(ctx)] },
-    { id: 'look', title: t('Colours and scenery'), sub: t('Theme, animals and skies'), keys: ['practiceLook', 'company'], cards: () => [card(
+    { id: 'look', title: t('Colours and scenery'), sub: t('Theme, other riders, animals and skies'), keys: ['practiceLook', 'traffic', 'company'], cards: () => [card(
       field(t('Colours'), el('app-theme-picker')),
+      choose('traffic', t('Other riders on the road'), trafficOptions(), t('Computer riders with made-up names. They ride at their own pace, never wait for you, and are not in races.')),
       choose('company', t('Animals and contraptions beside the road'), [{ value: 'off', label: t('None') }, { value: 'some', label: t('Sometimes'), hint: t('Every 5 to 10 minutes') }, { value: 'often', label: t('Often'), hint: t('Every 2 or 3 minutes') }], t('They keep off your road, and only as long as they can hold your speed.')),
       onOff('practiceLook', t('Practice rides'), t('Draw the rider as an unfinished sketch'), t('The words "Practice: not saved" always stay on screen.')),
       btn(t('Edit skies'), () => ctx.router.go('skyboxes'), 'btn ghost')

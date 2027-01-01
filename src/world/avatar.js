@@ -3,7 +3,7 @@
 // have 1 to 4 wheels, from a carbon racer to a penny-farthing. Both face +X, the
 // route's forward.
 //
-// buildAvatar({ rider, bike, player, decals, sketch }) -> { group, update({speed,cadence,dt}) }
+// buildAvatar({ rider, bike, player, decals, sketch, sewn }) -> { group, update({speed,cadence,dt}) }
 // sketch: { value: 0..1 } draws the rider as an unfinished sketch (practice rides).
 // Needs loadBody() (body.js) first; without it the vehicle rides alone.
 
@@ -60,6 +60,12 @@ function bake(root, moving = new Set()) {
   for (const o of done) { o.removeFromParent(); o.geometry.dispose(); }
 }
 
+// The bunch rides on the same few wheels, so they are made once. `sketch` is theirs, the player's is another.
+const spares = new Map();
+function wheelOf(tread, rim, R) {
+  const key = [tread, rim, R].join(), old = spares.get(key); if (old && old.sketch === sketching) return old.g.clone();
+  const g = buildWheel(tread, rim, R); bake(g); if (sketching?.many) spares.set(key, { g: g.clone(), sketch: sketching }); return g;
+}
 // ---- a single wheel as a spinnable group (axle along z) ----
 function buildWheel(tread, rimColor, R) {
   const g = new THREE.Group(), glow = tread === 'glow', wide = tread === 'knobby' || tread === 'spike';
@@ -113,7 +119,7 @@ const TRIM = {
   propeller(g, { back, brass, leather }) { const x = back.x - 0.42, y = 0.62; bar(g, [back.x, 0.5, 0], [x, y, 0], 0.012, 0.012, brass); for (const s of [-1, 1]) { const b = bar(g, [x - 0.01, y, 0], [x - 0.01, y + s * 0.26, s * 0.1], 0.045, 0.03, leather, 8); b.scale.x = 0.25; } ball(g, [x - 0.02, y, 0], 0.045, brass); }
 };
 
-export function buildAvatar({ rider, bike, player, decals = [], sketch = null }) {
+export function buildAvatar({ rider, bike, player, decals = [], sketch = null, sewn = null }) {
   sketching = sketch;
   const g = new THREE.Group();
   const type = VEHICLE_TYPES[bike.vehicleType] ? bike.vehicleType : 'bike', vt = VEHICLE_TYPES[type];
@@ -122,7 +128,7 @@ export function buildAvatar({ rider, bike, player, decals = [], sketch = null })
   const paint = shiny(bike.color || '#c0392b'), trim = old ? brass : accent, steelDark = mat(0x4c4150);
 
   // ---- wheels ----
-  const wheels = vt.wheels.map((w) => { const R = w.r || WHEEL_R, o = buildWheel(tread, old ? 0xd9a441 : bike.accentColor || '#2c3e50', R); o.position.set(w.x, R, w.z); g.add(o); return { o, R }; });
+  const wheels = vt.wheels.map((w) => { const R = w.r || WHEEL_R, o = wheelOf(tread, old ? 0xd9a441 : bike.accentColor || '#2c3e50', R); o.position.set(w.x, R, w.z); g.add(o); return { o, R }; });
 
   // ---- the rider's size decides where the saddle goes ----
   const body = resolveRiderBody(rider, player), who = bodyReady() ? person(rider, body) : null, size = Math.min(1.25, Math.max(0.75, (body.heightCm || 178) / 178)), L = who?.legLen || 0.86 * size;
@@ -170,26 +176,26 @@ export function buildAvatar({ rider, bike, player, decals = [], sketch = null })
 
   // ---- the rider, and the cranks their feet turn ----
   const turns = [-1, 1].map((s) => { const arm = rod(0.011, 0.009, trim, 8), pedal = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.016, 0.075), steelDark); g.add(arm, pedal); return { s, arm, pedal }; });
-  const stance = penny ? 0.045 : 0.06, man = who && buildHuman(g, who, rider, { hip, bb, crank, stance, sketch, grips: { kind: pose.bars === 'swept' ? 'swept' : pose.bars === 'aero' ? 'aero' : pose === POSES.drops ? 'drops' : 'drop', at: pose === POSES.hoods ? [hand[0] + 0.035, hand[1] - 0.006] : [hand[0], hand[1]], z: pose.bars === 'aero' ? 0.06 : pose.bars === 'swept' ? 0.265 : 0.205 } });
+  const stance = penny ? 0.045 : 0.06, man = who && buildHuman(g, who, rider, { hip, bb, crank, stance, sketch, sewn, grips: { kind: pose.bars === 'swept' ? 'swept' : pose.bars === 'aero' ? 'aero' : pose === POSES.drops ? 'drops' : 'drop', at: pose === POSES.hoods ? [hand[0] + 0.035, hand[1] - 0.006] : [hand[0], hand[1]], z: pose.bars === 'aero' ? 0.06 : pose.bars === 'swept' ? 0.265 : 0.205 } });
   const step = (angle, how) => {
     man?.pose(angle, how);
     turns.forEach(({ s, arm, pedal }) => { const a = (s < 0 ? 0 : Math.PI) - angle, p = [bb[0] + crank * Math.cos(a), bb[1] + crank * Math.sin(a), s * (stance + 0.055 * (who?.k || 1))]; between(arm, [bb[0], bb[1], s * 0.055], [p[0], p[1], s * 0.065]); pedal.position.set(...p); pedal.rotation.z = -0.15; });
   };
   step(0.9);
-  for (const w of wheels) bake(w.o);
   bake(g, new Set([...wheels.map((w) => w.o), ...turns.flatMap((x) => [x.arm, x.pedal])]));
   (rider.tattoos || []).slice(0, 2).forEach((id, i) => { const d = man && findDecal(decals, id), S = 'LR'[i]; if (!d) return; const p = decalPlane(d, 0.07), { e, w } = man.arms[i]; p.position.copy(e).lerp(w, 0.45).add(new THREE.Vector3(0.005, 0.012, (i ? 1 : -1) * 0.047)); if (!i) p.rotation.y = Math.PI; man.bones[`fore.${S}`].add(p); p.position.sub(e); });
 
   g.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
   sketching = null;
 
-  let spin = 0, pedal = 0.9, turning = 0, time = 0, stand = 0;
+  let spin = 0, pedal = 0.9, turning = 0, time = 0, stand = 0, wave = 0;
   return {
     group: g,
     pedalTo(angle) { pedal = angle; step(angle); }, // for a picture
     hands: man && man.arms.map((a) => a.wrist), man,
     // grade: the slope of the road; a steep one brings the rider out of the saddle now and then
-    update({ speed = 0, cadence = null, power = 0, dt = 0.016, grade = 0 }) {
+    update({ speed = 0, cadence = null, power = 0, dt = 0.016, grade = 0, waving = false }) {
+      wave = Math.max(0, Math.min(1, wave + (waving ? dt : -dt) * 2.6));
       spin += speed * dt; time += dt;
       for (const { o, R } of wheels) o.rotation.z = -spin / R;
       // 0 rpm means the feet are still. Only guess when nothing measures cadence,
@@ -198,7 +204,7 @@ export function buildAvatar({ rider, bike, player, decals = [], sketch = null })
       turning += (want - turning) * Math.min(1, dt * 5);
       if (penny) pedal = spin / vt.wheels[0].r; else if (turning > 2 || want) pedal += (turning / 60) * Math.PI * 2 * dt; // no freewheel on a penny-farthing
       const up = grade > 0.055 && turning > 20 && pose !== POSES.aerobars && !one && Math.sin(time * 0.21) > 0.25 ? 1 : 0, work = Math.min(1, turning / 90); stand += (up - stand) * Math.min(1, dt * 1.8);
-      step(pedal, { stand: stand > 0.01 ? stand : 0, roll: Math.sin(pedal) * (0.018 * work + 0.07 * stand), breath: Math.sin(time * 2.1) * 0.008, look: Math.sin(time * 0.37) * Math.sin(time * 0.13) * 0.22, nod: Math.sin(time * 0.29) * 0.03 });
+      step(pedal, { stand: stand > 0.01 ? stand : 0, roll: Math.sin(pedal) * (0.018 * work + 0.07 * stand), breath: Math.sin(time * 2.1) * 0.008, look: Math.sin(time * 0.37) * Math.sin(time * 0.13) * 0.22, nod: Math.sin(time * 0.29) * 0.03, wave: wave * wave * (3 - 2 * wave), swing: Math.sin(time * 9) });
     }
   };
 }

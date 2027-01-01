@@ -504,6 +504,12 @@ summary { min-height: 44px; display: list-item; align-content: center; cursor: p
 .key-row kbd { min-width: 6.5rem; font: inherit; font-weight: 700; }
 .table-more { margin: 10px; }
 /* ---- races and pacers ---- */
+.nearby { width: 250px; box-sizing: border-box; display: grid; gap: .3rem; } .nearby-head { font-size: .75rem; font-weight: 500; }
+.nearby .ghost-row strong, .nearby .ghost-row:first-child strong { font-size: .8rem; white-space: nowrap; } .nearby .ghost-row > span:nth-child(2) { line-height: 1.15; } .nearby .ghost-row > span:nth-child(2) { min-width: 0; } .nearby .ghost-row > span > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .nearby small { display: block; font-size: .75rem; opacity: .85; }
+.nearby .pick-mark { min-width: .8em; width: .8em; height: .8em; line-height: .8em; margin: 0; border: 1px solid #fff; }
+.name-tags { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 2; } .ride-root.clean .name-tags { visibility: hidden; }
+.name-tags span { position: absolute; transform: translate(-50%, -100%); font-size: .8rem; font-weight: 600; color: #fff; white-space: nowrap; text-shadow: 0 0 3px #000, 0 1px 2px #000, 0 0 8px rgba(0,0,0,.7); }
+@media (max-width: 700px), (max-height: 500px) { .nearby { width: 128px; padding: .35rem .5rem; } .nearby .ghost-row { grid-template-columns: auto 1fr; gap: 0 .35rem; } .nearby .ghost-row strong { grid-column: 2; } .nearby small { display: none; } .nearby .ghost-row:nth-child(n+4) { display: none !important; } }
 .others .race-place { font-size: 1.35rem; }
 .others .btn { margin-top: .35rem; width: 100%; }
 .race-setup { margin-bottom: 1rem; }
@@ -661,7 +667,7 @@ summary { min-height: 44px; display: list-item; align-content: center; cursor: p
 .hud-tile.ring { display: flex !important; flex-flow: column nowrap !important; align-items: center !important; justify-content: center !important; align-content: center; text-align: center; min-width: 6.4em; min-height: 6.4em; } .hud-tile.ring .hud-value-row { flex-direction: column; align-items: center; gap: 0; }
 .hud-tile.ring.large { min-height: 9em; min-width: 9em; } .hud-tile.ring.huge { min-height: 13em; min-width: 13em; } .ride-root .hud-tile.ring .hud-label { max-width: 7em; order: 1 !important; }
 .hud-ring { position: absolute; inset: 0; margin: auto; height: calc(100% - .5em); aspect-ratio: 1; max-width: calc(100% - .5em); border-radius: 50%; background: conic-gradient(from 225deg, var(--ink) calc(var(--f, 0) * 270deg), rgba(140,150,175,.35) 0 270deg, transparent 0); mask: radial-gradient(farthest-side, transparent calc(100% - .5em), #000 calc(100% - .45em)); }
-.ride-root.no-map .minimap-wrap:not(.large), .ride-root.no-course .course-bar, .ride-root.no-hills .hill-bar, .ride-root.no-ghosts .ghost-readout:not(.others), .ride-root.no-ghosts .climb-readout, .ride-root.no-others .others, .ride-root.no-camera .cam-panel, .ride-root.no-buttons .ride-controls-region .ride-controls:not(.preview-controls):not(.replay-controls) { display: none !important; }
+.ride-root.no-map .minimap-wrap:not(.large), .ride-root.no-course .course-bar, .ride-root.no-hills .hill-bar, .ride-root.no-ghosts .ghost-readout:not(.others):not(.nearby), .ride-root.no-ghosts .climb-readout, .ride-root.no-others .others, .ride-root.no-nearby :is(.nearby, .name-tags), .ride-root.no-camera .cam-panel, .ride-root.no-buttons .ride-controls-region .ride-controls:not(.preview-controls):not(.replay-controls) { display: none !important; }
 .ride-root.no-devices .sensor-panel { display: none; }
 .ride-root[data-map^="s "] { --map: 130px; } .ride-root[data-map^="m "] { --map: 200px; } .ride-root[data-map^="l "] { --map: 280px; } .ride-root[data-map^="xl "] { --map: 380px; }
 .ride-root[data-map] .minimap-wrap:not(.large), .ride-root[data-map] .minimap-wrap:not(.large) .minimap { width: min(var(--map), 60vw); height: min(var(--map), 60vw); }

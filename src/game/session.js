@@ -27,6 +27,8 @@ import { nextBend } from './bends.js';
 import { cityNow, nearest, pathProfile, Roam } from '../routes/city.js';
 import { blockShare } from './fit.js';
 import { Field, makeRiders, pacerField } from './field.js';
+import { AMOUNT, Traffic } from './traffic.js';
+import { resolveQuality } from '../world/quality.js';
 import { idealMeter } from './ideal.js';
 import { lapPlan } from './effort.js';
 import { powerCurve } from './training.js';
@@ -121,6 +123,7 @@ export class Session {
     this.world.setHideAvatar(this.mode === 'preview');
     this.race = mode === 'ride' ? race : null; // { kind, size, who, laps, draft, seed }
     if (this.race) this._startRace();
+    this.setTraffic(settings.traffic);
   }
 
   // ---- computer riders (field.js) ----
@@ -131,6 +134,18 @@ export class Session {
     this.targetLaps = this.type === 'oneway' ? 1 : Math.max(1, laps || 1);
     this.field = new Field({ kind, course: this._course(), laps: this.targetLaps, draft, seed, riders: makeRiders({ seed, size, who, me: { age: p.age, sex: p.sex, w20: this.ftp / 0.95 / p.weightKg } }) });
     this.countdown = 5; this._count = 6;
+  }
+  // Others on the road, 'off', 'some' or 'busy' (traffic.js). Not in a race.
+  setTraffic(amount) {
+    const max = Math.round((AMOUNT[amount] || 0) * (resolveQuality(this.settings).riders || 0));
+    this.traffic = this.race || this.mode !== 'ride' || !max ? null : new Traffic({ max, course: this.roam ? null : this._course(), city: this.roam?.city, place: this.route.city || this.route.id, w20: this.ftp / 0.95 / this.player.weightKg });
+  }
+  _traffic(dt) {
+    const st = profileAt(this.profile, this.pos), heading = st.heading + (this.dir < 0 ? Math.PI : 0), n = this.world.company?.logic.now, fx = Math.cos(heading), fz = Math.sin(heading);
+    const others = (this.field?.onRoad() || []).map((r) => { const q = profileAt(this.profile, r.pos), h = q.heading + (r.dir < 0 ? Math.PI : 0); return { x: q.x - Math.sin(h) * r.lane, z: q.z + Math.cos(h) * r.lane, y: q.y, h, v: r.v }; }); // the pacer
+    if (n && Math.abs(n.off) < 4 && Math.abs(n.rel) < 70) others.push({ x: st.x + fx * n.rel - fz * n.off * n.side, z: st.z + fz * n.rel + fx * n.off * n.side, y: st.y, h: heading, v: n.v }); // an animal on the edge of the road
+    this.traffic.thin = this.world.thin ?? 1;
+    this.traffic.step(dt, { x: st.x, y: st.y, z: st.z, heading, v: this.speed, pos: this.pos, dir: this.dir, road: this.roam, others });
   }
   // A pacer to ride with, or none. Not in a race.
   setPacer(wkg) {
@@ -511,6 +526,7 @@ export class Session {
     }
     this.smoothSpeed += (this.speed - this.smoothSpeed) * Math.min(1, dt / 4);
     this.time += dt;
+    if (this.traffic) this._traffic(dt);
 
     this.curPower = power;
     this.curSpeed = this.speed;
@@ -834,6 +850,7 @@ export class Session {
       // extras consumed by the ride screen, not the HUD tiles
       ghosts: this.ghostMarks,
       others: this._others(),
+      nearby: this.traffic?.nearby(3),
       stepInfo: si,
       workoutTime: this.workoutTime,
       workoutDone: this.workoutDone,
@@ -864,8 +881,8 @@ export class Session {
   _render(dt) {
     const telem = this._telemetry();
     this.hud.render(telem, this.settings);
-    const others = this.field?.onRoad();
-    this.world.update(dt, this.pos, { others, field: this.field?.riders.length, time: this.time, company: this.mode === 'ride' && !this.countdown ? { race: !!this.race, junction: !!this.roam, turning: this.turning || this.atEnd } : null, stopped: this.paused || this.countdown > 0, speed: this.paused ? 0 : this.curSpeed || 0, cadence: this.paused ? 0 : this.curCadence, power: this.curPower, yaw: this.yaw, practice: this.practice,
+    const others = this.field || this.traffic ? [...(this.field?.onRoad() || []), ...(this.traffic?.onRoad() || [])] : undefined;
+    this.world.update(dt, this.pos, { others, field: (this.field?.riders.length || 0) + (this.traffic?.max || 0), time: this.time, company: this.mode === 'ride' && !this.countdown ? { race: !!this.race, junction: !!this.roam, turning: this.turning || this.atEnd } : null, stopped: this.paused || this.countdown > 0, speed: this.paused ? 0 : this.curSpeed || 0, cadence: this.paused ? 0 : this.curCadence, power: this.curPower, yaw: this.yaw, practice: this.practice,
       bend: !!telem.nextTurn, sprint: this.curPower > this.ftp * 1.4, hard: telem.targetPower >= this.ftp }); // for the cinematic camera
     if (this.world.meets) { const id = this.world.meets, n = this.world.company.logic.now; this.met.push({ id, t: Math.round(this.time), side: n.side }); this.onCue('company', id); }
     this.minimap.render(this.pos, this.ghostMarks, this.dir < 0, this.practice, others, this._blocksAhead(), telem.roam);

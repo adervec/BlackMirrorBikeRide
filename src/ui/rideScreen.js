@@ -33,7 +33,7 @@ import { Guide } from '../game/guide.js';
 import { awaitCity, junctionPanel, saveAsCourse, startOf, streetsRidden, sharedKm } from './cityUi.js';
 import { cityNow } from '../routes/city.js';
 import { planned, intervalRows, blockColor } from './workoutUi.js';
-import { othersBox, pacerSheet, raceResults } from './raceUi.js';
+import { nameTags, nearbyBox, othersBox, pacerSheet, raceResults, trafficSheet } from './raceUi.js';
 import { Coach, spokenTime } from '../game/coach.js';
 import { openPhotoMode } from './photoMode.js';
 import { afterRide } from './trainingUi.js';
@@ -127,12 +127,13 @@ export function renderRide(ctx) {
   const lapClimb = route.segments.reduce((m, x) => m + (courseType(route) === 'outback' ? Math.abs(x.gradient || 0) : Math.max(0, (reverse ? -1 : 1) * (x.gradient || 0))) * x.length, 0);
   const title = div({ class: 'ride-title', 'aria-hidden': 'true' }, [el('strong', {}, route.name), reverse ? el('span', {}, t('Reversed')) : null, el('span', {}, free ? t('Free ride') : t('{dist}, {climb} of climbing', { dist: formatString('distance', lapLength(route), s.settings.units), climb: formatString('altitude', lapClimb, s.settings.units) }))]);
 
-  const devicesHost = div(), others = othersBox({ onRejoin: () => session.rejoin() });
+  const devicesHost = div(), others = othersBox({ onRejoin: () => session.rejoin() }), nearby = nearbyBox(s.settings.units), tags = nameTags();
   const topRight = div({ class: 'ride-top-right' }, [
     mapBox,
     courseBar,
     hudDocks.tr,
     others.root,
+    nearby.root,
     ghostReadout,
     climbReadout,
     devicesHost
@@ -152,6 +153,7 @@ export function renderRide(ctx) {
   const practiceBadge = div({ class: 'mode-badge practice', style: { display: 'none' } }, t('Practice: not saved'));
   const root = div({ class: 'ride-root' }, [
     sceneContainer,
+    tags.root,
     doorway,
     div({ class: 'ride-top-left' }, [
       mode !== 'ride' ? div({ class: 'mode-badge ' + mode }, mode === 'preview' ? t('PREVIEW') : t('REPLAY')) : practiceBadge,
@@ -244,6 +246,7 @@ export function renderRide(ctx) {
     sheet(t('Ride with'), [
       free ? null : { label: t('Ghosts'), hint: t('Chase your own best laps'), onClick: () => { if (!ghostPicker) toggleGhostPicker(); } },
       { label: t('Pacer'), hint: t('A computer rider who holds steady watts'), onClick: () => pacerSheet(session.field?.riders[0].wkg, (w) => session.setPacer(w)) },
+      race ? null : { label: t('Other riders'), hint: t('Computer riders on the road around you'), onClick: () => trafficSheet(s.settings.traffic, (v) => { s.settings.traffic = v; save(); session.setTraffic(v); }) },
       workout ? null : { label: t('Hold these watts'), hint: t('Set a target for as long as you like'), onClick: holdSheet }
     ]);
   }
@@ -458,7 +461,7 @@ export function renderRide(ctx) {
     if (stopBtn) { const label = telem.hold ? t('Go') : t('Stop'); if (stopBtn.textContent !== label) stopBtn.textContent = label; }
 
     const gaps = telem.ghosts.filter((g) => g.delta != null);
-    others.update(telem.others);
+    others.update(telem.others); nearby.update(telem.nearby); tags.update(session.traffic ? world.tags() : []);
     callRace(telem.others);
     ghostReadout.style.display = gaps.length ? '' : 'none';
     while (ghostReadout.children.length < gaps.length) ghostReadout.append(div({}, [el('span', { class: 'pick-mark' }), el('span'), el('strong')]));

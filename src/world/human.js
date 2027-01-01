@@ -272,14 +272,21 @@ export function bend(a, b, l1, l2, to) {
 
 const SETS = { flesh: { flesh: true, size: 0.22, amount: 0.5 }, cloth: { size: 0.34, amount: 0.62 }, print: { size: 0.34, amount: 0.5 }, leather: { size: 0.3, amount: 0.6, shine: 0.3 }, hair: { size: 0.1, amount: 0.9, stretch: [1, 0.35] }, gloss: { size: 0.5, amount: 0.4, shine: 0.5 } };
 
+// The slow part, a tenth of a second: everything worn, one geometry per kind of cloth. sewing.js does it in the background.
+export function sew(who, rider) {
+  const T = new Tailor(who), face = dress(T, rider); dressHead(T, rider, face);
+  const sets = [...T.sets].map(([set, list]) => { const g = mergeGeometries(list); for (const q of list) q.dispose(); return [set, g]; });
+  return { sets, hand: T.hand, sole: T.sole };
+}
+
 // who: from person(). hold: { hip: [x, y], bb, crank, grips: { kind, at: [x, y], z } }
-export function buildHuman(g, who, rider, { hip, bb, crank, grips, stance = 0.06, sketch = null }) {
-  const T = new Tailor(who), { J, k } = who, B = T.B, face = dress(T, rider); dressHead(T, rider, face);
+export function buildHuman(g, who, rider, { hip, bb, crank, grips, stance = 0.06, sketch = null, sewn = null }) {
+  const T = sewn || sew(who, rider), { J, k } = who, B = bodyData();
   const bones = B.bones.map((name) => { const b = new THREE.Bone(); b.name = name; b.matrixAutoUpdate = false; g.add(b); return b; }), at = Object.fromEntries(B.bones.map((n, i) => [n, bones[i]])), rest = (n) => V(J[n]);
   const skeleton = new THREE.Skeleton(bones, B.bones.map((n) => new THREE.Matrix4().makeTranslation(rest(n).negate()))), map = printed(rider.clothing.jersey || {});
-  for (const [set, list] of T.sets) {
-    const mesh = new THREE.SkinnedMesh(mergeGeometries(list), new PaintMaterial({ color: 0xffffff, vertexColors: true, local: true, sketch, side: set === 'hair' ? THREE.DoubleSide : THREE.FrontSide, ...SETS[set], map: set === 'print' ? map : null }));
-    mesh.frustumCulled = false; mesh.bind(skeleton, new THREE.Matrix4()); mesh.name = set; g.add(mesh); for (const q of list) q.dispose();
+  for (const [set, geo] of T.sets) {
+    const mesh = new THREE.SkinnedMesh(geo, new PaintMaterial({ color: 0xffffff, vertexColors: true, local: true, sketch, side: set === 'hair' ? THREE.DoubleSide : THREE.FrontSide, ...SETS[set], map: set === 'print' ? map : null }));
+    mesh.frustumCulled = false; mesh.bind(skeleton, new THREE.Matrix4()); mesh.name = set; g.add(mesh);
   }
 
   const P = {}, Q = {}, set = (n) => { at[n].matrix.compose(P[n], Q[n], _x.setScalar(k)); at[n].matrixWorldNeedsUpdate = true; };
@@ -308,6 +315,14 @@ export function buildHuman(g, who, rider, { hip, bb, crank, grips, stance = 0.06
     const wrist = new THREE.Vector3(grips.at[0], grips.at[1], s * grips.z).addScaledVector(F, -h.size * 0.94 * k).addScaledVector(Pn, -0.026 * k); // the bar lies where the fingers begin
     return { S, s, h, F, Pn, a, e, w, tw, pole: pole.normalize(), el: V(how.el), wrist, l1: a.distanceTo(e) * k, l2: e.distanceTo(w) * k };
   });
+  const grip = arms.map((A) => ({ wrist: A.wrist, F: A.F, Pn: A.Pn, el: A.el }));
+  // wave: 0 to 1, the left hand up and out beside the head; swing: its to and fro
+  function lift(w, swing) {
+    const A = arms[0], G = grip[0]; if (!w) { Object.assign(A, G); return; }
+    const sh = P['arm.L'], up = new THREE.Vector3(sh.x + 0.16 * k, sh.y + 0.3 * k, sh.z - (0.3 + 0.07 * swing) * k), to = (a, b) => a.clone().lerp(b, w).normalize();
+    const F = to(G.F, V([0.1, 1, -0.35 * swing])), Pn = to(G.Pn, V([1, 0, 0])); Pn.addScaledVector(F, -Pn.dot(F)).normalize();
+    Object.assign(A, { wrist: G.wrist.clone().lerp(up, w), F, Pn, el: to(G.el, V([-0.1, -0.9, -0.5])) });
+  }
   function reachOut() {
     for (const A of arms) {
       const { S } = A, sh = P[`arm.${S}`], el = bend(sh, A.wrist, A.l1, A.l2, A.el), d1 = el.clone().sub(sh), d2 = A.wrist.clone().sub(el);
@@ -345,7 +360,7 @@ export function buildHuman(g, who, rider, { hip, bb, crank, grips, stance = 0.06
     // angle of the cranks; how: see trunk(), stand 0 to 1 = out of the saddle
     pose(angle, how = {}) {
       const st = how.stand || 0, up = st ? new THREE.Vector3(seat.x + 0.24 * st * k, seat.y + 0.085 * st * k + 0.018 * st * Math.cos(angle * 2), Math.sin(angle) * 0.035 * st) : null;
-      trunk(lean * (1 - 0.12 * st), { ...how, up }); reachOut(); pedal(angle); for (const n of moved) set(n); if (hidden) at.head.matrix.scale(_x.setScalar(0)); // no face in front of your own eyes
+      trunk(lean * (1 - 0.12 * st), { ...how, up }); lift(how.wave || 0, how.swing || 0); reachOut(); pedal(angle); for (const n of moved) set(n); if (hidden) at.head.matrix.scale(_x.setScalar(0)); // no face in front of your own eyes
     },
     joint: (n) => P[n],
     headless(v) { hidden = v; }

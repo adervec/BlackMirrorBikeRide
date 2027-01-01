@@ -51,6 +51,7 @@ export const defaultSettings = () => ({
   autoPair: true,         // look for this computer's devices at launch
   coachNote: '',          // the AI coach's latest advice
   picker: { view: 'tiles', length: '', climb: '', time: '', place: '', later: false }, // the route picker and its filters
+  traffic: 'some',        // computer riders on ordinary rides: 'off', 'some' or 'busy'
   company: 'some',        // animals and contraptions beside the road: 'off', 'some' or 'often'
   voice: { mode: 'off', online: false }, // 'push', 'junction' or 'always'; online: the reader agreed to speech being sent to the browser's maker
   city: { x: 32, z: -79, surprise: false }, // where the last free ride set out from, and who picks the turns; starts: { id: { x, z } } for the other places
@@ -169,7 +170,7 @@ function load() {
 // ---- what syncs, and when it changed ----
 // Screens edit records in place and call save(). So save() compares each record
 // with how it was last time, stamps what changed, and notes what is gone.
-const SYNCED_PREFS = ['rideLaps', 'stopMode', 'ghost', 'trainerDifficulty', 'autoPause', 'audio', 'previewSpeedMs', 'replaySpeedMul', 'coachNote', 'weekTarget', 'company', 'openAll', 'plan'];
+const SYNCED_PREFS = ['rideLaps', 'stopMode', 'ghost', 'trainerDifficulty', 'autoPause', 'audio', 'previewSpeedMs', 'replaySpeedMul', 'coachNote', 'weekTarget', 'company', 'traffic', 'openAll', 'plan'];
 const DISMISSED = 'dismissed:';
 const prefsOf = (st) => [
   ...SYNCED_PREFS.map((id) => ({ id, value: st.settings[id] })),

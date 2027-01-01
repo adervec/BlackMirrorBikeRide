@@ -27,9 +27,9 @@ export const LOOKS = {
 };
 export const lookOf = (id) => { const { label, label_, ...l } = LOOKS[id]; return { ...DEFAULT_LOOK, ...l, ...(label_ ? { label: label_ } : {}) }; };
 
-// i18n-keys: Map | Course and how much is done | Ghosts and climb times | Places and gaps in a race | Hill profile | Devices | Camera button | Ride buttons
-export const SHOWN = { map: 'Map', course: 'Course and how much is done', hills: 'Hill profile', ghosts: 'Ghosts and climb times', others: 'Places and gaps in a race', devices: 'Devices', camera: 'Camera button', buttons: 'Ride buttons' };
-export const DEFAULT_PARTS = { map: true, course: true, hills: true, ghosts: true, others: true, devices: true, camera: true, buttons: true, mapSize: 'm', mapShape: 'square', hillSize: 'm', flip: false, fade: false };
+// i18n-keys: Map | Course and how much is done | Ghosts and climb times | Places and gaps in a race | Computer riders nearby | Hill profile | Devices | Camera button | Ride buttons
+export const SHOWN = { map: 'Map', course: 'Course and how much is done', hills: 'Hill profile', ghosts: 'Ghosts and climb times', others: 'Places and gaps in a race', nearby: 'Computer riders nearby', devices: 'Devices', camera: 'Camera button', buttons: 'Ride buttons' };
+export const DEFAULT_PARTS = { map: true, course: true, hills: true, ghosts: true, others: true, nearby: true, devices: true, camera: true, buttons: true, mapSize: 'm', mapShape: 'square', hillSize: 'm', flip: false, fade: false };
 const CHOICES = { gap: ['tight', 'normal', 'airy'], corner: ['square', 'round', 'pill'], label: ['below', 'above', 'beside', 'off'], mapSize: ['s', 'm', 'l', 'xl'], mapShape: ['square', 'round', 'wide'], hillSize: ['s', 'm', 'l'] };
 
 const clean = (base, got = {}) => Object.fromEntries(Object.entries(base).map(([k, d]) => {

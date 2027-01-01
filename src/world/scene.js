@@ -102,7 +102,7 @@ export class WorldScene {
     this.scene.add(this.avatar.group);
     this.tall = Math.max(1, new THREE.Box3().setFromObject(this.avatar.group).max.y / 1.85);
     this.trail = looseStrokes(); this.avatar.group.add(this.trail);
-    this.others = null;
+    this.others = null; this.thin = 1; // thin: the share of the other riders this device can keep up with
     this.company = new Companions(this.scene, { ground: this.ground, things: this.props.things, often: getState().settings.company, city: !!city && !city.made, road: ROAD_HALF }); this.met = null;
 
     this._buildSkySpecials(sky);
@@ -449,6 +449,7 @@ export class WorldScene {
 
     if (telem.others) {
       this.others ||= new Peloton(this.scene, { count: Math.max(1, telem.others.length, telem.field || 0), near: this.q.crowd, shadows: this.q.shadows !== false });
+      if (this.thin < 1) this.others.near = Math.min(this.q.crowd, 2);
       this.others.update(telem.others, this.profile, this.camera, telem.stopped ? 0 : dt);
     }
 
@@ -492,6 +493,14 @@ export class WorldScene {
     this.built.update(); if (this.weather) this.weather.visible = !inside;
   }
 
+  // The nearest few riders and where they are in the picture (0 to 1), for their names.
+  tags(n = 3) {
+    const out = []; for (const s of this.others?.seen || []) {
+      if (out.length >= n) break; if (!s.r.name) continue; const p = new THREE.Vector3(s.x, s.y, s.z), away = p.distanceTo(this.camera.position);
+      if (away < 2.5 || away > 45) continue; if (this.props.clear && this.props.clear(this.camera.position, p) < 1) continue; p.project(this.camera); if (p.z > 1 || Math.abs(p.x) > 0.96 || Math.abs(p.y) > 0.96 || out.some((o) => Math.abs(o.x - p.x / 2 - 0.5) < 180 / (this.container.clientWidth || 1) && Math.abs(o.y - 0.5 + p.y / 2) < 22 / (this.container.clientHeight || 1))) continue; out.push({ id: s.r.id, name: s.r.name, x: p.x / 2 + 0.5, y: 0.5 - p.y / 2, away });
+    } return out;
+  }
+
   // A picture from straight above, for the map: middle and half size in metres.
   overhead(x, z, halfW, halfH, w) {
     const r = this.renderer, h = Math.max(1, Math.round((w * halfH) / halfW)), b = this.profile.bounds, top = b.maxY + 500;
@@ -513,7 +522,9 @@ export class WorldScene {
     if (ms > 250) { p.sum = p.n = 0; return; } // just opened, or the tab was away
     p.sum += ms; if (++p.n < 90) return;
     const slow = p.sum / p.n > 27, full = Math.min(window.devicePixelRatio || 1, this.q.pixelRatioCap), at = this.renderer.getPixelRatio(); p.sum = p.n = 0;
-    if (!slow || !this.q.auto || at <= full * 0.6) return;
+    if (!slow || !this.q.auto) return;
+    if (this.others && this.thin > 0.3) { this.thin *= 0.6; return; } // fewer riders first, then a softer picture
+    if (at <= full * 0.6) return;
     this.renderer.setPixelRatio(Math.max(full * 0.6, at * 0.85)); this.resize();
   }
 

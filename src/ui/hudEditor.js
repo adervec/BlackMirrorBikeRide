@@ -46,7 +46,7 @@ export function hudEditor(ctx) {
       doc.body.replaceChildren(div({ class: 'ride-root' }, [
         el('img', { class: 'hud-scene', src: new URL(`${import.meta.env?.BASE_URL || '/'}preview/${scene}.webp`, location.href).href, alt: '' }),
         div({ class: 'ride-top-left' }, [D.tl]), D.tc,
-        div({ class: 'ride-top-right' }, [div({ class: 'minimap-wrap' }, [el('span', { class: 'map-stand-in' }, t('Map'))]), sham('course-bar', t('Course')), D.tr, sham('others', t('Race')), sham('ghost-readout', t('Ghosts')), sham('sensor-panel', t('Devices'))]),
+        div({ class: 'ride-top-right' }, [div({ class: 'minimap-wrap' }, [el('span', { class: 'map-stand-in' }, t('Map'))]), sham('course-bar', t('Course')), D.tr, sham('others', t('Race')), sham('nearby', t('Computer riders nearby')), sham('ghost-readout', t('Ghosts')), sham('sensor-panel', t('Devices'))]),
         div({ class: 'ride-low' }, [div({ class: 'hud-low' }, [D.bl, D.bc, D.br]), div({ class: 'ride-bottom' }, [div({ class: 'ride-side' }, [sham('cam-panel', t('Camera'))]), sham('hill-bar', t('Hill profile')), div({ class: 'ride-controls-region' }, [sham('ride-controls', t('Pause, Stop, Finish…'))])])])
       ]));
       hud = new HUD(D, { kg: p.weightKg, age: p.age, ftp: p.ftpW });
