@@ -3,8 +3,8 @@
 // world/creatures.js; nothing here needs a screen.
 import { t } from '../i18n.js';
 
-const COUNTRY = ['farmland', 'vineyard', 'orchard', 'prairie', 'lavender', 'sunflower', 'cornfield', 'olivegrove', 'windfarm', 'airfield', 'terraces'], WOODS = ['forest', 'redwood', 'autumnforest', 'sakura', 'bamboo'], HILLS = ['alpine', 'moorland', 'karst', 'geothermal', 'volcanic', 'quarry'];
-const TOWN = ['urban', 'suburban', 'oldtown', 'park', 'industrial', 'nightquarter', 'fair'], SEA = ['lakeside', 'coastal', 'promenade', 'mangrove', 'harbour', 'fjord'], SNOW = ['tundra', 'glacier', 'snowforest'], DRY = ['mojave', 'canyon', 'badlands', 'saltflat', 'dunes', 'oasis'], OLD = ['ruins', 'temple'];
+const COUNTRY = ['farmland', 'vineyard', 'orchard', 'prairie', 'lavender', 'sunflower', 'cornfield', 'olivegrove', 'windfarm', 'airfield', 'terraces'], WOODS = ['forest', 'redwood', 'autumnforest', 'sakura', 'bamboo'], HILLS = ['alpine', 'tramuntana', 'moorland', 'karst', 'geothermal', 'volcanic', 'quarry'];
+const TOWN = ['urban', 'village', 'suburban', 'oldtown', 'park', 'industrial', 'nightquarter', 'fair'], SEA = ['lakeside', 'coastal', 'promenade', 'mangrove', 'harbour', 'fjord', 'arcticshore'], SNOW = ['tundra', 'glacier', 'snowforest'], DRY = ['mojave', 'canyon', 'badlands', 'saltflat', 'dunes', 'oasis'], OLD = ['ruins', 'temple'];
 const ODD = ['bonefield', 'origami', 'chessboard', 'mushroom', 'clockwork', 'servers', 'staticfield', 'mirrorfield', 'graveyard', 'void', 'flesh', 'neongrid'];
 const ROADS = [...COUNTRY, ...TOWN, ...SEA, ...OLD, 'sakura', 'autumnforest'], OPEN = [...COUNTRY, ...DRY, ...SEA, 'savanna', 'moorland', 'alpine', 'sakura', 'ruins'];
 
@@ -15,18 +15,18 @@ const ROADS = [...COUNTRY, ...TOWN, ...SEA, ...OLD, 'sakura', 'autumnforest'], O
 // way: verge (beside the road), road (its edge), air (just above), high (far up and out), sea, rail. w: half its width.
 export const COMPANY = {
   horse: { name: () => t('a horse'), worlds: [...COUNTRY, 'moorland', 'savanna', 'alpine', 'oldtown'], way: 'verge', kmh: [12, 24, 46], hold: 60, w: 0.45, sound: 'hooves' },
-  deer: { name: () => t('two deer'), worlds: [...WOODS, ...SNOW, 'moorland', 'alpine', 'fjord', 'jungle', 'swamp'], way: 'verge', kmh: [10, 28, 60], hold: 20, w: 0.4, n: 2 },
+  deer: { name: () => t('two deer'), worlds: [...WOODS, ...SNOW, 'moorland', 'alpine', 'fjord', 'arcticshore', 'jungle', 'swamp'], way: 'verge', kmh: [10, 28, 60], hold: 20, w: 0.4, n: 2 },
   hare: { name: () => t('a hare'), worlds: [...COUNTRY, 'moorland', 'autumnforest', 'park', 'snowforest', 'tundra'], way: 'verge', kmh: [10, 32, 72], hold: 15, w: 0.2 },
   farmdog: { name: () => t('a farm dog'), worlds: [...COUNTRY, 'suburban', 'oldtown', 'park', 'harbour', 'lakeside'], way: 'verge', kmh: [8, 22, 40], hold: 25, w: 0.25, sound: 'bark' },
-  sheepdog: { name: () => t('a sheepdog'), worlds: [...HILLS, ...COUNTRY, 'fjord'], way: 'verge', kmh: [8, 26, 48], hold: 40, w: 0.25, sound: 'bark' },
-  goats: { name: () => t('three goats'), worlds: [...HILLS, 'olivegrove', 'fjord', 'ruins', 'canyon', 'temple'], way: 'verge', kmh: [4, 12, 25], hold: 20, w: 0.35, n: 3, sound: 'bell' },
+  sheepdog: { name: () => t('a sheepdog'), worlds: [...HILLS, ...COUNTRY, 'fjord', 'arcticshore'], way: 'verge', kmh: [8, 26, 48], hold: 40, w: 0.25, sound: 'bark' },
+  goats: { name: () => t('three goats'), worlds: [...HILLS, 'olivegrove', 'fjord', 'arcticshore', 'ruins', 'canyon', 'temple'], way: 'verge', kmh: [4, 12, 25], hold: 20, w: 0.35, n: 3, sound: 'bell' },
   fox: { name: () => t('a fox'), worlds: [...WOODS, ...SNOW, 'moorland', 'vineyard', 'suburban', 'mushroom'], way: 'verge', kmh: [8, 20, 48], hold: 15, w: 0.22 },
-  eagle: { name: () => t('an eagle'), worlds: [...HILLS, ...DRY, ...SNOW, 'fjord', 'prairie', 'redwood'], way: 'air', kmh: [22, 45, 80], hold: 60, w: 1, up: 4.6 },
+  eagle: { name: () => t('an eagle'), worlds: [...HILLS, ...DRY, ...SNOW, 'fjord', 'arcticshore', 'prairie', 'redwood'], way: 'air', kmh: [22, 45, 80], hold: 60, w: 1, up: 4.6 },
   gulls: { name: () => t('gulls'), worlds: SEA, way: 'air', kmh: [18, 35, 55], hold: 90, w: 0.6, n: 5, up: 3.8, sound: 'gull' },
   parrots: { name: () => t('parrots'), worlds: ['jungle', 'swamp', 'mangrove', 'karst', 'oasis'], way: 'air', kmh: [18, 40, 60], hold: 90, w: 0.6, n: 4, up: 3.6, sound: 'gull' },
   pigeons: { name: () => t('pigeons'), worlds: [...TOWN, 'temple'], way: 'air', kmh: [18, 55, 85], hold: 90, w: 0.4, n: 6, up: 3.6 },
-  dolphins: { name: () => t('dolphins'), worlds: ['coastal', 'harbour', 'fjord'], way: 'sea', rel: 30, kmh: [5, 12, 34], hold: 40, w: 1, n: 3 },
-  rowers: { name: () => t('a rowing crew'), worlds: ['lakeside', 'harbour', 'fjord'], way: 'sea', rel: 30, kmh: [8, 17, 22], hold: 180, w: 3 },
+  dolphins: { name: () => t('dolphins'), worlds: ['coastal', 'harbour', 'fjord', 'arcticshore'], way: 'sea', rel: 30, kmh: [5, 12, 34], hold: 40, w: 1, n: 3 },
+  rowers: { name: () => t('a rowing crew'), worlds: ['lakeside', 'harbour', 'fjord', 'arcticshore'], way: 'sea', rel: 30, kmh: [8, 17, 22], hold: 180, w: 3 },
   steamer: { name: () => t('a paddle steamer'), worlds: SEA, way: 'sea', kmh: [6, 16, 24], hold: 600, w: 6, rare: true, sound: 'chuff' },
   ostrich: { name: () => t('an ostrich'), worlds: ['savanna', ...DRY], way: 'verge', kmh: [8, 40, 65], hold: 60, w: 0.45 },
   camel: { name: () => t('a camel'), worlds: ['dunes', 'oasis', 'mojave', 'saltflat'], way: 'verge', kmh: [5, 20, 45], hold: 60, w: 0.5, sound: 'bell' },

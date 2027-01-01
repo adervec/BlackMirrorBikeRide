@@ -13,6 +13,8 @@ export const CITIES = {
   sanfrancisco: { name: 'San Francisco', v: 1, skybox: 'golden-hour', start: { x: 1880, z: 30 } },
   amsterdam: { name: 'Amsterdam', v: 1, skybox: 'clear-day', start: { x: -700, z: -400 } },
   tokyo: { name: 'Tokyo', v: 1, skybox: 'clear-day', start: { x: 150, z: -100 } },
+  mallorca: { name: 'Mallorca', v: 1, skybox: 'clear-day', made: true, real: true, start: { x: 7278, z: -3861 } }, // real islands: scripts/make-wild.py
+  lofoten: { name: 'Lofoten', v: 1, skybox: 'northern-lights', made: true, real: true, start: { x: -5475, z: 6405 } },
   mirror: { name: 'Mirror Island', v: 1, skybox: 'golden-hour', made: true, start: { x: 40, z: 900 } } // invented: scripts/make-island.mjs
 };
 export const freeId = (city) => 'city~' + city;
@@ -46,7 +48,7 @@ function rounded(p, times = 2) {
 }
 
 export function decode(raw) {
-  const said = raw.kind === 'island' ? (k) => k && t(k) : (k) => k; // real names stay as they are, invented ones are in the reader's language
+  const said = raw.kind === 'island' && !raw.real ? (k) => k && t(k) : (k) => k; // real names stay as they are, invented ones are in the reader's language
   const nodes = Array.from({ length: raw.nodes }, () => ({ at: null, out: [] }));
   const edges = raw.edges.map(([name, a, b, wide, park, p, air, spans, door], id) => {
     const rough = unpack(p, 3), high = air.map((i) => rough[i]), pts = rounded(rough), s = [0]; for (let i = 1; i < pts.length; i++) s.push(s[i - 1] + gap(pts[i - 1], pts[i]));
@@ -144,6 +146,8 @@ export class Roam {
     // straight on: the least turn, or the same street carrying on round a bend
     const score = (o) => Math.abs(o.turn) - (o.name && o.name === E.name ? 0.45 : 0), on = all.reduce((a, b) => (score(b) < score(a) ? b : a));
     for (const o of all) o.side = o === on && Math.abs(o.turn) < 1.1 ? 'straight' : o.turn > 0 ? 'right' : 'left';
+    // a road that ends in a turning loop: one way round it, and then back, with nothing to choose
+    if (this.city.raw?.real && this.city.nodes[l.to].out.length === 3 && all.some((o) => this.city.edges[o.e].a === this.city.edges[o.e].b)) return E.a === E.b ? all.filter((o) => o.e !== l.e) : [on];
     return all.sort((a, b) => a.turn - b.turn);
   }
   _auto(i) {

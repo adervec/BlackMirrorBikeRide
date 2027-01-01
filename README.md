@@ -79,6 +79,16 @@ as well, and a free ride can be saved as a course.
 - Streets and buildings © OpenStreetMap contributors (ODbL). Heights: USGS, IGN, AHN and the Geospatial Information
   Authority of Japan; see `THIRD-PARTY-NOTICES.md`.
 
+### Real islands: Mallorca and Lofoten
+
+The north of Mallorca (76 km of road: Sa Calobra, Lluc, Pollença and Cap de Formentor; Palma is not in it) and the far
+end of Lofoten (54 km: Å, Reine, Hamnøy, Ramberg and Nusfjord), with the real coast, mountains and houses. The heights
+are surveyed, the walls and plants made up. Each has three set courses.
+
+- `scripts/fetch-place.py <place> <folder>` downloads the open data and `scripts/make-wild.py <place> <folder>` makes the
+  file, in Mirror Island's format. `src/world/isles.js` draws the far mountains, the houses and the northern lights, and
+  `scripts/wildtest.mjs` rides both.
+
 ### Mirror Island
 
 An invented island for free ride, in the same file format as a city: 40 km of road with a seaside promenade, a glass

@@ -23,10 +23,11 @@ export function still(world, moment, w, h) {
 }
 
 // Where the rider and the landmarks are in the picture: x and y from -1 to 1.
-function seen(world, { pos }) {
+function seen(world, { pos, shot }) {
   const { camera } = world, st = profileAt(world.profile, pos), on = (x, y, z) => new THREE.Vector3(x, y, z).project(camera), foot = on(st.x, st.y, st.z), head = on(st.x, st.y + 1.85 * (world.tall || 1), st.z);
   const near = (world.profile.landmarks || []).filter((l) => { const p = profileAt(world.profile, l.at), v = on(p.x, p.y + 4, p.z); return v.z < 1 && Math.abs(v.x) < 0.9 && Math.abs(v.y) < 0.9 && Math.hypot(p.x - camera.position.x, p.z - camera.position.z) < 160; });
-  return { x: (foot.x + head.x) / 2, top: head.y, bottom: foot.y, front: foot.z < 1 && head.z < 1, clear: Math.min(world.props?.clear ? world.props.clear(st, camera.position) : 1, world.company?.clear(st, camera.position) ?? 1), landmark: near.length > 0 };
+  const roofed = world.runs?.some((r) => r.kind !== 'bridge' && pos > r.from && pos < r.to), hill = roofed ? ['helicopter', 'drone', 'roadside', 'side'].includes(shot) : Array.from({ length: 12 }, (_, i) => (i + 1) / 12).some((k) => { const c = camera.position; return world.groundAt?.(st.x + (c.x - st.x) * k, st.z + (c.z - st.z) * k) > st.y + 1.4 + (c.y - st.y - 1.4) * k; });
+  return { x: (foot.x + head.x) / 2, top: head.y, bottom: foot.y, front: foot.z < 1 && head.z < 1, clear: hill ? 0 : Math.min(world.props?.clear ? world.props.clear(st, camera.position) : 1, world.company?.clear(st, camera.position) ?? 1), landmark: near.length > 0 };
 }
 
 // ---- how good a picture is ----
@@ -76,7 +77,7 @@ export function courseMoments(profile, most = profile.sights ? 24 : 14) {
   return out;
 }
 // Where a famous sight can be seen from the course, with the camera turned so that it stands behind the rider.
-const TALL = { eiffel: 330, arc: 50, pyramid: 22, sacrecoeur: 83, notredame: 69, moulin: 12, obelisk: 23, goldengate: 227, transamerica: 260, coit: 64, palace: 49, ferry: 75, sutro: 298, westertoren: 87, windmill: 27, tokyotower: 333, yagura: 15 };
+const TALL = { eiffel: 330, arc: 50, pyramid: 22, sacrecoeur: 83, notredame: 69, moulin: 12, obelisk: 23, goldengate: 227, transamerica: 260, coit: 64, palace: 49, ferry: 75, sutro: 298, westertoren: 87, windmill: 27, tokyotower: 333, yagura: 15, lighthouse: 24, redchurch: 18 };
 export function sightMoments(world, sights = []) {
   const { profile } = world, out = [];
   for (const [kind, x, z, y] of sights) {

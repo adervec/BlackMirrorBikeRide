@@ -58,7 +58,7 @@ async function inWorld(route, { quality = null, plain = false, samples = null },
     return await use(world);
   } finally { world.dispose(); host.remove(); }
 }
-export const drawCourse = (route, { past = [], ...how } = {}) => inWorld(route, how, (world) => bestPictures(world, [...courseMoments(world.profile), ...sightMoments(world, world.city && !world.city.made ? world.city.raw.sights : [])], { past, key: route.id }));
+export const drawCourse = (route, { past = [], ...how } = {}) => inWorld(route, how, (world) => bestPictures(world, [...courseMoments(world.profile), ...sightMoments(world, world.island?.sights || (world.city && !world.city.made ? world.city.raw.sights : []))], { past, key: route.id }));
 
 // One picture after another, only while the screen is still open and nothing is being touched.
 // next() gives a job (a function to run) or null when all is done.

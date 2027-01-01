@@ -7,10 +7,11 @@ import { COMPANY } from '../game/company.js';
 import { TRIMS } from '../profile/garage.js';
 import { broughtBy, progress, weeksInARow } from '../game/progress.js';
 import { t, num, fmtDate } from '../i18n.js';
+import { CITIES } from '../routes/city.js';
 
 export const streakText = (n) => (getState().settings.weekTarget.kind ? t.n('Target reached {n} week in a row', 'Target reached {n} weeks in a row', n) : t.n('{n} week in a row with a ride', '{n} weeks in a row with a ride', n));
 // i18n-keys: {n} roads of {city} | {n} blocks of {city}
-export const badgeText = (b) => (b.blocks ? t(b.routeId === 'city~mirror' ? '{n} roads of {city}' : '{n} blocks of {city}', { n: num(b.blocks), city: b.name }) : b.name);
+export const badgeText = (b) => (b.blocks ? t(CITIES[b.routeId.slice(5)]?.made ? '{n} roads of {city}' : '{n} blocks of {city}', { n: num(b.blocks), city: b.name }) : b.name);
 
 // Under a finished ride: what it brought, or nothing.
 export function earned(act) {

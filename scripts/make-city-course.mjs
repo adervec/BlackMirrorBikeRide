@@ -50,6 +50,22 @@ city = read('tokyo');
 course('bundled-tokyo-palace', 'Tokyo: Round the Palace', through(there([35.6810, 139.7610], [35.6870, 139.7600], [35.6915, 139.7530], [35.6895, 139.7440], [35.6800, 139.7445], [35.6760, 139.7530])), 'The lap everybody in Tokyo knows: once round the moats of the Imperial Palace.');
 course('bundled-tokyo-ginza', 'Tokyo: Ginza to the Tower', through(there([35.6810, 139.7680], [35.6715, 139.7650], [35.6650, 139.7590], [35.6590, 139.7440], [35.6680, 139.7500], [35.6750, 139.7590])), 'Through the shopping streets of Ginza, under the expressways to Tokyo Tower, and back past the park.');
 
+// The real islands: from one place to another, one way. until: stop at the highest point.
+function oneway(id, name, places, description, until = false) {
+  const spot = (k) => { const p = city.places.find((q) => q.key === k); return node(p.x, p.z); }, n = places.map(spot), legs = [];
+  for (let i = 1; i < n.length; i++) legs.push(...way(city, n[i - 1], n[i], legs.at(-1)?.e)); const r = new Roam(city, { ...legs[0], at: 15 }); r._cutAfter(0); r.plan = legs.slice(1); r.grow(0); for (let pos = 0; r.plan?.length && pos < 90000; pos += 50) r.grow(pos);
+  const P = r.profile.points.slice(0, r.legs[legs.length - 1].end + 1), end = until ? P.reduce((a, b) => (b.y > a.y ? b : a)).s : P.at(-1).s - 5, line = unpack(r.path(end), 4).map((p) => p.slice(0, 3));
+  keep(lineRoute({ id, name, city: city.id, line, kind: (q) => kindAt(city, q[0], q[1]), more: { course: 'oneway', description, attribution: city.credit } }), end, legs);
+}
+city = read('mallorca');
+oneway('bundled-mallorca-calobra', 'Mallorca: Sa Calobra', ['Sa Calobra', 'Lluc'], 'The climb every cyclist on the island talks about: from the cove to the pass in ten kilometres, through 26 hairpins and under its own road.', true);
+oneway('bundled-mallorca-formentor', 'Mallorca: Cap de Formentor', ['Port de Pollença', 'Mirador Es Colomer', 'Far de Formentor'], 'Out along the cliffs to the lighthouse at the end of the island, up and down all the way.');
+oneway('bundled-mallorca-mountains', 'Mallorca: Over the Mountains to the Sea', ['Pollença', 'Lluc', 'Sa Calobra'], 'From Pollença up to the monastery at Lluc, over the pass, and down the hairpins to the water.');
+city = read('lofoten');
+oneway('bundled-lofoten-reine', 'Lofoten: Å to Hamnøy', ['Å', 'Hamnøy'], 'The last villages of the road: red huts, drying racks and bridges from islet to islet, under the steepest mountains.');
+oneway('bundled-lofoten-e10', 'Lofoten: To the End of the Road', ['Ramberg', 'Hamnøy', 'Å'], 'From the white beach at Ramberg down the whole length of Moskenesøya, until the road stops at Å.');
+oneway('bundled-lofoten-nusfjord', 'Lofoten: Ramberg to Nusfjord', ['Ramberg', 'Nusfjord'], 'Past the red church and round the bay, then along a lake to a fishing village that has hardly changed.');
+
 // Mirror Island. By place: the junctions in turn, along the roads that join them.
 city = read('mirror'); const at = (name) => { const p = city.places.find((q) => q.key === name); return [p.x, p.z]; }, G = at('Grand Station'), T = at('Glass Tunnel'), F = at('World’s Fair');
 course('bundled-mirror-seaside', 'Mirror Island: Seaside and Glass', through([[60, 1720], T, F, G]), 'A flat lap by the sea: down to the promenade, under the bay in a tunnel of glass, up through the world’s fair and home along the bay.');

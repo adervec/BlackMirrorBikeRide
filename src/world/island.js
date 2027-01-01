@@ -5,6 +5,7 @@ import { PaintMaterial, canvasTexture, paintTime } from './paint.js';
 import { cone, cylinder, sphere, torus } from './poly.js';
 import { bake } from './scatter.js';
 import { buildCreature } from './creatures.js';
+import { buildReal, houseSites } from './isles.js';
 
 // light: how bright; tint: multiplies the sky; fog: its colour (null: the sky's own); haze: how thick
 const DAY = { light: 1, tint: 0xffffff, fog: null, haze: 1 };
@@ -86,6 +87,7 @@ function stands(track, ground, skip) {
 
 // clear: circles where nothing else may grow, for the scenery. Known before anything is built.
 export function sites(city) {
+  if (city.raw.real) return { clear: houseSites(city) };
   const P = Object.fromEntries(city.places.map((p) => [p.key || p.name, p])), at = (k, dx, dz) => ({ x: P[k].x + dx, z: P[k].z + dz });
   const track = city.edges.find((e) => e.a === e.b && e.spans[0][1] === 'velodrome'), mid = track.pts.reduce((m, p) => ({ x: m.x + p[0] / track.pts.length, z: m.z + p[1] / track.pts.length }), { x: 0, z: 0 });
   const s = {
@@ -96,7 +98,8 @@ export function sites(city) {
   s.points = track.pts; s.lane = P.Velodrome; return s;
 }
 
-export function buildIsland(scene, city, whole, ground, runs, spot) {
+export function buildIsland(scene, city, whole, ground, runs, spot, colour) {
+  if (city.raw.real) return buildReal(city, whole, ground, colour);
   const group = new THREE.Group(), moving = [], y = (p) => ground.heightAt(p.x, p.z) ?? 0;
   const put = (o, p, up = 0, turn = p.turn || 0) => { o.position.set(p.x, y(p) + up, p.z); o.rotation.y = turn; group.add(o); return o; }, attempt = (f) => { try { f(); } catch (e) { console.warn('Left out of the island:', e.message); } };
   attempt(() => { const s = put(station(), spot.station); s.position.y = city.nodes[0].at[2] - 0.1; });

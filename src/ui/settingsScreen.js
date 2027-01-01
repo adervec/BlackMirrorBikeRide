@@ -79,7 +79,7 @@ export function renderSettings(ctx) {
       choose('coach.level', t('How much they say'), [
         { value: 'off', label: t('Nothing') }, { value: 'key', label: t('Key moments'), hint: t('Start, workout blocks, best times, finish') },
         { value: 'normal', label: t('Normal'), hint: t('Also climbs, laps, halfway and drifting off target') }, { value: 'chatty', label: t('Chatty'), hint: t('Also every 5 km or miles') }]),
-      onOff('coach.guide', t('City guide'), t('Tell me about the landmarks as I pass them'), t('In real cities, New York for now. Not when the coach says nothing.'))
+      onOff('coach.guide', t('City guide'), t('Tell me about the landmarks as I pass them'), t('In real cities and on the islands. Not when the coach says nothing.'))
     ), card(
       setting('coach.voice', t('Voice'), voiceControls, t('These are the voices on this device. Without one for your language, the coach writes instead.')),
       percent('coach.volume', t('How loud')),

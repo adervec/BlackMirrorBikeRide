@@ -12,6 +12,7 @@ import { BIOMES } from '../routes/biomes.js';
 import { SKYBOXES, DEFAULT_SKYBOX } from '../routes/skyboxes.js';
 import { Companions } from './creatures.js';
 import { buildIsland, moodOf, sites } from './island.js';
+import { HILLS, aurora, landColour } from './isles.js';
 import { LIFT, buildStructures, builtRuns, covered, lightAt, mouthPatches, roomAt } from './structures.js';
 import { buildAvatar } from './avatar.js';
 import { Peloton } from './peloton.js';
@@ -93,7 +94,7 @@ export class WorldScene {
     else { this._buildTerrain(drawn); this._buildRoad(drawn); this.props = buildArtifacts(this.scene, profile, this.ground, this.q); }
     if (route.course !== 'free') this.scene.add(startBanner(profile, route.name));
     this.built = buildStructures(whole, this.ground, this.allRuns); this.scene.add(this.built.group);
-    if (city?.made) { this.island = buildIsland(this.scene, city, whole, this.ground, this.allRuns, spot); this.scene.add(this.island.group); }
+    if (city?.made) { this.island = buildIsland(this.scene, city, whole, this.ground, this.allRuns, spot, this.landColour); this.scene.add(this.island.group); }
     if (profile.landmarks?.length) this.scene.add(buildLandmarks(profile, this.ground));
 
     this.sketch = { value: 0 };
@@ -127,7 +128,7 @@ export class WorldScene {
   }
   _biomeFogDensity(profile) {
     const b = this.city?.made ? BIOMES.coastal : BIOMES[profile.points[0]?.biomeId] || BIOMES.mojave;
-    return b.fogDensity * 0.95;
+    return b.fogDensity * (this.city?.raw.real ? 0.42 : 0.95); // mountains are to be seen
   }
 
   // Sun in steps, and coloured shade: the sky's tint from above, a warm mauve
@@ -275,7 +276,7 @@ export class WorldScene {
       for (let i = 0; i < n; i++) {
         const x = positions[i * 3], z = positions[i * 3 + 2], [low, high] = pair(pts[points[i]]);
         uv[i * 2] = x / GRID_M; uv[i * 2 + 1] = z / GRID_M;
-        (paved?.(i) ? paving : city && positions[i * 3 + 1] < 2.4 && positions[i * 3 + 1] > -6 ? sand : city && positions[i * 3 + 1] > 560 ? snow : c.lerpColors(low, high, 0.5 + this.ground.roll(x, z) * 0.5)).toArray(col, i * 3);
+        (paved?.(i) ? paving : this.landColour ? this.landColour(x, z, positions[i * 3 + 1]) : city && positions[i * 3 + 1] < 2.4 && positions[i * 3 + 1] > -6 ? sand : city && positions[i * 3 + 1] > 560 ? snow : c.lerpColors(low, high, 0.5 + this.ground.roll(x, z) * 0.5)).toArray(col, i * 3);
       }
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -289,8 +290,9 @@ export class WorldScene {
     };
     const wet = pts.some((p) => biomeOf(p).water) ? (p) => !!biomeOf(p).water : null;
     const mouths = this.allRuns.filter(covered).flatMap((r) => [[r.from, 0], [r.to, Math.PI]].map(([s, turn]) => { const st = profileAt(profile, s), { half, top } = roomAt([r], s); return { x: st.x, y: st.y, z: st.z, heading: st.heading + turn, half, top }; }));
-    this.ground = buildGround(pts, (p) => (biomeOf(p).grid ? 0 : 1), city ? null : wet, { lift: LIFT, mouths, ...(city ? { base: city.dem, dig: (x, z, y, d) => { const h = city.dem(x, z), k = Math.max(Math.min(1, Math.max(0, (h - 1) / 14)), 1 - Math.min(1, Math.max(0, (d - 24) / 36))); return h + (y - h) * k; } } : {}) });
-    if (city) this.ground.sea = { level: 0, side: 0 };
+    this.ground = buildGround(pts, (p) => (biomeOf(p).grid ? 0 : city?.raw.real ? HILLS : 1), city ? null : wet, { lift: LIFT, mouths, ...(city?.raw.real ? { reach: 420 } : {}), ...(city ? { base: city.dem, dig: (x, z, y, d) => { const h = city.dem(x, z), k = Math.max(Math.min(1, Math.max(0, (h - 1) / 14)), 1 - Math.min(1, Math.max(0, (d - 24) / 36))); return h + (y - h) * k; } } : {}) });
+    this.groundAt = city?.raw.real ? (x, z) => this.ground.heightAt(x, z) ?? city.dem(x, z) : this.ground.heightAt;
+    if (city) this.ground.sea = { level: 0, side: 0 }; this.landColour = city ? landColour(city, this.ground.roll) : null;
     this.tiles = this.ground.tiles.map((t) => { const m = add(t.positions, t.points, t.index); m.geometry.computeBoundingSphere(); return m; });
     joinNormals(this.tiles);
     for (const { rows, s, flip } of mouthPatches(profile, this.allRuns, this.ground.heightAt)) {
@@ -340,6 +342,7 @@ export class WorldScene {
       this.sky.group.add(stars);
       this._dynamic.push((t) => { m.opacity = 0.7 + Math.sin(t * 2) * 0.3; m.transparent = true; });
     }
+    if (sky.special === 'aurora') this.sky.group.add(aurora());
     if (sky.special === 'gridSun') {
       const sun = new THREE.Mesh(new THREE.CircleGeometry(600, 32), new THREE.MeshBasicMaterial({ color: 0xffd24a, fog: false }));
       sun.position.set(0, 500, -3000);
@@ -442,7 +445,7 @@ export class WorldScene {
     this._feel(distance, way, L, telem.speed || 0, st, dt);
     const on = place(9).heading - st.heading, landmark = this.profile.landmarks?.some((l) => Math.abs(l.at - distance) < 90);
     this.rig.update(this.camera, { pos: st, heading, distance: way * distance, speed: telem.speed || 0, gradient: st.gradient * way, turn: Math.abs(on) < 1 ? (on * way) / 9 : 0, tall: this.tall, hidden: this.forceHideAvatar, landmark,
-      company: this.sense.company?.near > 0.6, bend: telem.bend, hard: telem.hard, sprint: telem.sprint, along: place, room, ground: this.ground.heightAt, clear: this.props.clear, beside: (a, b) => this.company.clear(a, b) }, dt);
+      company: this.sense.company?.near > 0.6, bend: telem.bend, hard: telem.hard, sprint: telem.sprint, along: place, room, ground: this.groundAt, clear: this.props.clear, beside: (a, b) => this.company.clear(a, b) }, dt);
 
     if (telem.others) {
       this.others ||= new Peloton(this.scene, { count: Math.max(1, telem.others.length, telem.field || 0), near: this.q.crowd, shadows: this.q.shadows !== false });

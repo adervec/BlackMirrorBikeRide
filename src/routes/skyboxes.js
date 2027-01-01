@@ -5,7 +5,7 @@
 
 import { t } from '../i18n.js';
 
-// i18n-keys: Clear Day | Golden Hour | Overcast | Rainy Dusk | Snowfall | Pea-Souper | Night Ride | Starfield | Vaporwave | The Eye That Watches | Sky of Quiet Flesh
+// i18n-keys: Clear Day | Golden Hour | Overcast | Rainy Dusk | Snowfall | Pea-Souper | Night Ride | Northern Lights | Starfield | Vaporwave | The Eye That Watches | Sky of Quiet Flesh
 export const SKYBOXES = {
   'clear-day': {
     label: 'Clear Day',
@@ -48,6 +48,12 @@ export const SKYBOXES = {
     top: 0x07142c, bottom: 0x16375a, low: 0x24506a,
     sun: 0x6a80c0, sunIntensity: 0.5, ambient: 0x5a6c98, ambientIntensity: 0.25,
     sunPos: [0.3, 0.7, -0.5], special: 'stars', lamp: true
+  },
+  'northern-lights': {
+    label: 'Northern Lights',
+    top: 0x1d3f5c, bottom: 0x5a9a9c, low: 0xe6b69a,
+    sun: 0xffc8a0, sunIntensity: 0.95, ambient: 0x7a8cae, ambientIntensity: 0.7,
+    sunPos: [0.75, 0.3, 0.5], special: 'aurora'
   },
   'starfield': {
     label: 'Starfield',

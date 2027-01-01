@@ -839,6 +839,18 @@ export const BIOMES = {
     ]
   },
   // Neutral prop-free ground: the default for plain (un-enriched) GPX imports.
+  village: {
+    label: 'Village', ground: 0xb8ab84, groundLow: 0x95905f, fog: 0xe0e4e0, fogDensity: 0.0018, defaultSurface: 'asphalt',
+    artifacts: [{ type: 'streetlamp', every: 34 }, { type: 'stonewall', density: 0.5 }, { type: 'shrub', density: 0.8 }]
+  },
+  tramuntana: {
+    label: 'Limestone mountains', ground: 0xa9a672, groundLow: 0x8c9058, fog: 0xdfe6e4, fogDensity: 0.0016, defaultSurface: 'asphalt',
+    artifacts: [{ type: 'pine', density: 0.35 }, { type: 'deciduous', density: 0.7 }, { type: 'boulder', density: 1.8 }, { type: 'rock', density: 1.4 }, { type: 'olivetree', density: 0.5 }, { type: 'shrub', density: 2 }]
+  },
+  arcticshore: {
+    label: 'Arctic shore', ground: 0x87964f, groundLow: 0x5f7a46, fog: 0xc8d4dc, fogDensity: 0.0017, defaultSurface: 'asphalt',
+    artifacts: [{ type: 'grasstuft', density: 2.4 }, { type: 'boulder', density: 0.9 }, { type: 'rock', density: 1.6 }, { type: 'shrub', density: 0.9 }]
+  },
   satellite: {
     label: 'Real World (neutral)',
     ground: 0x7c8a6a,
@@ -856,15 +868,15 @@ export const BIOMES = {
 // water: the sea or a lake lies on the outer side of the road
 const LOOKS = {
   cover: {
-    grass: 'fair velodrome park alpine farmland lakeside vineyard suburban orchard windfarm sunflower cornfield terraces airfield fjord satellite moorland swamp mangrove',
+    grass: 'fair velodrome park alpine farmland lakeside vineyard suburban orchard windfarm sunflower cornfield terraces airfield fjord satellite arcticshore village moorland swamp mangrove',
     ferns: 'forest jungle redwood bamboo karst mushroom',
-    dry: 'savanna prairie olivegrove lavender ruins badlands graveyard',
+    dry: 'tramuntana savanna prairie olivegrove lavender ruins badlands graveyard',
     sand: 'mojave coastal oasis dunes canyon promenade',
     stones: 'undersea volcanic quarry geothermal saltflat bonefield industrial harbour',
     leaves: 'autumnforest', petals: 'sakura temple', snow: 'tundra glacier snowforest',
   },
   far: {
-    peaks: 'alpine tundra glacier fjord karst snowforest volcanic geothermal temple',
+    peaks: 'tramuntana arcticshore alpine tundra glacier fjord karst snowforest volcanic geothermal temple',
     mesas: 'mojave canyon badlands ruins',
     city: 'urban park industrial oldtown servers',
     none: 'neongrid saltflat void mirrorfield staticfield chessboard',

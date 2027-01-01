@@ -25,13 +25,16 @@ const SAYS = {
   paris: () => t('Free ride: boulevards, the Seine, the hill of Montmartre and the woods in the west.'),
   sanfrancisco: () => t('Free ride: very steep streets, painted houses and the Golden Gate Bridge.'),
   amsterdam: () => t('Free ride: canals, narrow houses and dozens of little bridges. Flat.'),
-  tokyo: () => t('Free ride: the palace moats, shop signs, and expressways overhead.')
+  tokyo: () => t('Free ride: the palace moats, shop signs, and expressways overhead.'),
+  mallorca: () => t('Free ride: the hairpins of Sa Calobra, the mountains, and the lighthouse at Formentor.'),
+  lofoten: () => t('Free ride: red fishing huts, steep mountains, bridges and northern lights.'),
+  mirror: () => t('Free ride: an island with a seaside, a world’s fair and one long climb. Turn wherever you like.')
 };
 // At the top of the route picker.
 export function cityCards(ctx) {
   return Object.entries(CITIES).map(([id, c]) => {
     const course = getState().routes.find((r) => r.city === id && r.bundled), open = () => ctx.router.go('city', { city: id });
-    return el('button', { class: 'city-card', onclick: open }, [course ? courseImage(course) : null, el('span', { class: 'city-text' }, [el('strong', {}, c.name), el('span', {}, c.made ? t('Free ride: an island with a seaside, a world’s fair and one long climb. Turn wherever you like.') : SAYS[id]())])]);
+    return el('button', { class: 'city-card', onclick: open }, [course ? courseImage(course) : null, el('span', { class: 'city-text' }, [el('strong', {}, c.name), el('span', {}, SAYS[id]())])]);
   });
 }
 
@@ -61,7 +64,7 @@ export function renderCity(ctx) {
       div({ class: 'field' }, [el('label', {}, t('At each junction')), tiles([{ value: false, label: t('I choose'), hint: t('Straight on unless you say otherwise') }, { value: true, label: t('Surprise me'), hint: made ? t('Turns are picked for you, new roads first') : t('Turns are picked for you, new streets first') }], from.surprise, (v) => { from.surprise = v; keepStart(id, from); })]),
       div({ class: 'hint' }, seen.size ? t(made ? 'You have ridden {pct}% of its {dist} of road. It is orange on the map.' : 'You have ridden {pct}% of its {dist} of streets. They are orange on the map.', { pct: num(sharedKm(city, seen)), dist: formatString('distance', city.edges.reduce((m, e) => m + e.len, 0), u) }) : made ? t('Every road you ride turns orange on this map.') : t('Every street you ride turns orange on this map.')),
       courses.length ? div({}, [h(2, t('Courses here')), div({ class: 'course-grid' }, courses.map((r) => el('button', { class: 'course-card course-open', onclick: () => ctx.router.go('course', { routeId: r.id }) }, [courseImage(r), el('strong', {}, r.name)])))]) : null,
-      made ? null : div({ class: 'hint' }, cityCredit(city))
+      city.credit ? div({ class: 'hint' }, cityCredit(city)) : null
     ].filter(Boolean));
     draw();
   }).catch((e) => { console.warn('City not loaded:', e.message); body.replaceChildren(div({ class: 'hint' }, t('The map could not be loaded. Check your connection and try again.')), btn(t('Try again'), () => ctx.router.go('city', ctx.params))); });
@@ -82,9 +85,10 @@ export function junctionPanel({ session, city, onLead }) {
   const surprise = btn(t('Surprise me'), () => { const s = session(); s.setSurprise(!s.roam.surprise); }, 'btn small ghost');
   const root = div({ class: 'junction' }, [div({ class: 'junction-top' }, [head, cancel, lead, surprise]), ways]); let drawn = '';
   return { root, update(j) {
-    if (!j) return; const u = getState().settings.units, metres = u.distance === 'mi' ? formatString('altitude', Math.round(j.dist / 10) * 10, { ...u, altitude: 'ft' }) : t('{n} m', { n: num(Math.round(j.dist / 10) * 10) });
+    if (!j) return; const u = getState().settings.units, metres = j.dist > 1500 ? formatString('distance', j.dist, u) : u.distance === 'mi' ? formatString('altitude', Math.round(j.dist / 10) * 10, { ...u, altitude: 'ft' }) : t('{n} m', { n: num(Math.round(j.dist / 10) * 10) });
     head.textContent = j.wish ? (j.wish === 'left' ? t('Left at the next junction that has one') : t('Right at the next junction that has one')) : t('Junction in {dist}', { dist: metres });
     cancel.style.display = j.wish ? '' : 'none'; lead.textContent = j.target ? t('Stop leading me') : t('Take me there'); surprise.setAttribute('aria-pressed', String(j.surprise)); surprise.classList.toggle('ghost', !j.surprise);
+    ways.style.display = j.dist > 1500 && !j.wish ? 'none' : ''; // far off yet
     const key = [j.leg, j.taken?.e, j.taken?.d].join(); if (key === drawn) return; drawn = key;
     ways.replaceChildren(...j.exits.map((x) => { const name = x.name || t('Path'), label = x.side === 'left' ? t('Left: {street}', { street: name }) : x.side === 'right' ? t('Right: {street}', { street: name }) : x.side === 'back' ? t('Turn round') : t('Straight on: {street}', { street: name });
       return el('button', { class: 'junction-way' + (x === j.taken ? ' on' : ''), 'aria-pressed': String(x === j.taken), 'aria-label': label, onclick: () => session().takeExit(x) }, [el('span', { class: 'junction-arrow', 'aria-hidden': 'true', style: { transform: `rotate(${x.turn}rad)` } }, '↑'), el('span', {}, name)]); }));

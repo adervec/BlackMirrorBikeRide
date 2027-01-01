@@ -11,7 +11,7 @@ function shapesOf(city) {
 // The hills of an invented world in colour, lit from the north-west: a small picture stretched over the land.
 function relief(city) {
   const D = city.raw.dem, c = document.createElement('canvas'), k = 2; c.width = D.w * k; c.height = D.h * k; const g = c.getContext('2d'), pic = g.createImageData(c.width, c.height), step = D.step / k;
-  const steps = [[0, 232, 212, 158], [6, 206, 200, 132], [30, 158, 184, 104], [160, 122, 160, 88], [380, 150, 146, 110], [540, 196, 184, 160], [600, 246, 240, 226]];
+  const steps = [[0, 232, 212, 158], [6, 206, 200, 132], [30, 158, 184, 104], [160, 122, 160, 88], [380, 150, 146, 110], [540, 196, 184, 160], ...((city.raw.snow ?? 560) > 2000 ? [[1400, 226, 212, 184]] : [[600, 246, 240, 226]])];
   for (let j = 0; j < c.height; j++) for (let i = 0; i < c.width; i++) {
     const x = D.x + i * step, z = D.z + j * step, y = Math.max(0, city.dem(x, z)), n = Math.max(1, steps.findIndex((v) => v[0] > y)), a = steps[n > 0 && steps[n][0] > y ? n - 1 : steps.length - 1], b = steps[n > 0 && steps[n][0] > y ? n : steps.length - 1], f = b[0] > a[0] ? (y - a[0]) / (b[0] - a[0]) : 0;
     const lit = 1 + Math.max(-0.28, Math.min(0.2, (city.dem(x + 40, z + 40) - city.dem(x - 40, z - 40)) / 160)), q = (j * c.width + i) * 4; for (let m = 0; m < 3; m++) pic.data[q + m] = (a[m + 1] + (b[m + 1] - a[m + 1]) * f) * lit; pic.data[q + 3] = 255;
