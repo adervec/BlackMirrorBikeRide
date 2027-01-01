@@ -24,7 +24,7 @@ const roll = (x, z) => (Math.sin(x * 0.011 + z * 0.006) + Math.cos(z * 0.013 - x
 // (surveyed heights away from the road), point.flat (how far out it lies level),
 // dig (holes for water), fine (more small cells), and lazy: tiles meshed when asked for.
 export function buildGround(points, rollAt = () => 1, wet = null, { lift = {}, mouths = [], reach: REACH = 900, base: survey = null, wide = 3, lazy = false, dig = null, fine = null } = {}) {
-  const P = points, Y = P.map((p) => p.y + (lift[p.built] || 0)), air = P.map((p) => p.built === 'bridge'), hill = P.map((p) => !!lift[p.built]), buckets = new Map();
+  const P = points, Y = P.map((p) => { const up = lift[p.built] || 0, y = p.y + up; return up && survey ? Math.max(y, survey(p.x, p.z)) : y; }), air = P.map((p) => p.built === 'bridge'), hill = P.map((p) => !!lift[p.built]), buckets = new Map();
   const turned = P[P.length - 1].heading - P[0].heading; // the water goes on the outside of a loop
   const sea = wet && P.some(wet) ? { level: P.reduce((a, p) => Math.min(a, p.y), Infinity) - 2.2, side: turned > 0 ? -1 : 1 } : null;
   P.forEach((p, i) => {

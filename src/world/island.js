@@ -6,6 +6,7 @@ import { cone, cylinder, sphere, torus } from './poly.js';
 import { bake } from './scatter.js';
 import { buildCreature } from './creatures.js';
 import { buildReal, houseSites } from './isles.js';
+import { beyondSites, buildBeyond } from './beyond.js';
 
 // light: how bright; tint: multiplies the sky; fog: its colour (null: the sky's own); haze: how thick
 const DAY = { light: 1, tint: 0xffffff, fog: null, haze: 1 };
@@ -15,6 +16,8 @@ const MOODS = {
   mushroom: { light: 0.55, tint: 0xa088c0, fog: 0x8a7aa8, haze: 2 },
   mirrorfield: { light: 0.4, tint: 0x59607c, fog: 0x3a4056, haze: 1.8, stars: 1 },
   chessboard: { light: 0.95, tint: 0xf0e4e8, fog: 0xe6dcd8, haze: 1.6 },
+  sakura: { light: 1.04, tint: 0xffeef2, fog: 0xf2dce2, haze: 1.2 }, sunflower: DAY, autumnforest: { light: 0.95, tint: 0xffdcb0, fog: 0xe0b888, haze: 1.5 }, snowforest: { light: 0.92, tint: 0xd4e4f4, fog: 0xd0deea, haze: 1.7 },
+  giantroom: { light: 0.95, tint: 0xfff0d8, fog: 0xe8d8b8, haze: 0.22 }, staircarpet: { light: 0.95, tint: 0xfff0d8, fog: 0xe8d8b8, haze: 0.22 }, volcanic: { light: 0.96, tint: 0xffe4d0, fog: 0xc8a890, haze: 0.6 }, bookshelf: { light: 0.95, tint: 0xfff0d8, fog: 0xe8d8b8, haze: 0.22 }, crystal: { light: 0.5, tint: 0x6a8cb8, fog: 0x35486a, haze: 1.3, stars: 1 },
 };
 export const moodOf = (st) => (st.built === 'tunnel' || st.built === 'cave' ? DAY : MOODS[st.biomeId] || DAY);
 
@@ -95,6 +98,7 @@ export function sites(city) {
     works: { ...at('Clockwork Works', 92, 34), turn: -0.9, r: 34 }, mast: { ...at('Clockwork Works', -70, 60), turn: 0, r: 12 }, track: { ...mid, r: 0 }
   };
   s.clear = [...['wheel', 'lighthouse', 'observatory', 'works', 'mast'].map((k) => s[k]), { x: s.station.x + 16, z: s.station.z + 23, r: 40 }, { ...at('Grand Station', 0, 0), r: 17 }, ...track.pts.filter((_, i) => i % 3 === 0).map(([x, z]) => ({ x, z, r: 16 }))];
+  s.clear.push(...beyondSites());
   s.points = track.pts; s.lane = P.Velodrome; return s;
 }
 
@@ -125,8 +129,9 @@ export function buildIsland(scene, city, whole, ground, runs, spot, colour) {
     const body = new THREE.SphereGeometry(0.4, 9, 6); body.scale(1.5, 0.7, 0.35); const N = 26, o = new THREE.Object3D();
     for (let k = 0; k < 6; k++) { const m = new THREE.InstancedMesh(body, M([0xf0a040, 0xe8e0c8, 0xd8503a][k % 3], { local: true }), N), p = sea[k % 3], side = k < 3 ? 1 : -1; m.frustumCulled = false; group.add(m); moving.push((t) => { for (let i = 0; i < N; i++) { const a = t * 0.22 * side + k * 2 + i * 0.11, r = 11 + ((i * 7) % 5) * 0.8; o.position.set(p.x + Math.cos(a) * r * 2.2, -8.5 + ((i * 13) % 7) * 0.45 + Math.sin(t + i) * 0.3, p.z + side * 21 + Math.sin(a) * r); o.rotation.set(0, -a - (side * Math.PI) / 2, Math.sin(t * 6 + i) * 0.06); o.updateMatrix(); m.setMatrixAt(i, o.matrix); } m.instanceMatrix.needsUpdate = true; }); }
   });
+  const beyond = buildBeyond(whole, ground); group.add(beyond.group);
   // stars, for where it is evening
   const N = 700, sky = new Float32Array(N * 3); for (let i = 0; i < N; i++) { const a = Math.random() * TAU, e = 0.12 + Math.random() * 1.3; sky.set([Math.cos(a) * Math.cos(e) * 3000, Math.sin(e) * 3000, Math.sin(a) * Math.cos(e) * 3000], i * 3); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(sky, 3)); const stars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xfff2d0, size: 2.4, sizeAttenuation: false, fog: false, transparent: true, opacity: 0, depthWrite: false })); stars.frustumCulled = false; group.add(stars);
-  return { group, update(st, dt) { const want = moodOf(st).stars || 0; stars.material.opacity += (want - stars.material.opacity) * Math.min(1, dt / 1.6); stars.visible = stars.material.opacity > 0.01; stars.position.set(st.x, 0, st.z); for (const f of moving) f(paintTime.value, dt); } };
+  return { group, update(st, dt) { const want = moodOf(st).stars || 0; stars.material.opacity += (want - stars.material.opacity) * Math.min(1, dt / 1.6); stars.visible = stars.material.opacity > 0.01; stars.position.set(st.x, 0, st.z); for (const f of moving) f(paintTime.value, dt); beyond.update(st, dt); } };
 }

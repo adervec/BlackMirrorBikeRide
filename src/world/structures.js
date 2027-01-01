@@ -143,7 +143,7 @@ function bridge(profile, run, ground, group) {
   const p = many(new THREE.BoxGeometry(0.09, 1.1, 0.09), iron, posts); p.castShadow = true; group.add(p);
   // piers stand where there is no road below; a solid block ends the bridge on each side
   const piers = [];
-  for (let s = run.from + 14; s < run.to - 8; s += 28) for (const d of [0, 5, -5, 9, -9]) { const st = profileAt(profile, s + d), y = ground.heightAt(st.x, st.z); if (y == null || st.y - y < 2.5) break; if (ground.landDistance(st.x, st.z) < 6) continue; const h = st.y - 1.2 - y + 2; piers.push({ at: place(st, 0, 0, -1.2 - h / 2), turn: [0, -st.heading, 0], size: [1.7, h, 5] }, { at: place(st, 0, 0, -1.5), turn: [0, -st.heading, 0], size: [2.4, 0.6, 5.8] }); break; }
+  for (let s = run.from + 14; s < run.to - 8; s += 28) for (const d of [0, 5, -5, 9, -9]) { const st = profileAt(profile, s + d), y = ground.heightAt(st.x, st.z); if (y == null || st.biomeId === 'bookshelf' || st.y - y < 2.5) break; if (ground.landDistance(st.x, st.z) < 6) continue; const h = st.y - 1.2 - y + 2; piers.push({ at: place(st, 0, 0, -1.2 - h / 2), turn: [0, -st.heading, 0], size: [1.7, h, 5] }, { at: place(st, 0, 0, -1.5), turn: [0, -st.heading, 0], size: [2.4, 0.6, 5.8] }); break; }
   for (const [s, a] of [[run.from, 1], [run.to, -1]]) { const st = profileAt(profile, s); piers.push({ at: place(st, a * 0.8, 0, -4.1), turn: [0, -st.heading, 0], size: [3, 8, 7.6] }); for (const side of [3.4, -3.4]) piers.push({ at: place(st, a * 0.4, side, 0.75), turn: [0, -st.heading, 0], size: [1, 1.9, 0.9] }); }
   const m = many(new THREE.BoxGeometry(1, 1, 1), stone, piers); m.castShadow = m.receiveShadow = true; group.add(m);
 }

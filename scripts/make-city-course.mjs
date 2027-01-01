@@ -76,5 +76,10 @@ course('bundled-mirror-country', 'Mirror Island: Vineyards and Wheels', through(
   keep(lineRoute({ id: 'bundled-mirror-climb', name: 'Mirror Island: The Long Climb', city: 'mirror', line, kind: (q) => kindAt(city, q[0], q[1]), more: { course: 'oneway', description: 'Nine kilometres at six percent, with hairpins, a train in a cave and a waterfall on the way to the observatory in the snow.' } }), end, legs);
 }
 course('bundled-mirror-tour', 'Mirror Island: Over the Top', through([G, at('Observatory'), [3120, -260], F]), 'The big one: up the long climb, over the bridge in the sky, down to the east shore and home past the fair.');
+// beyond the doorways
+const spot = (id, r, deg) => [id[0] + Math.cos((deg * Math.PI) / 180) * r, id[1] + Math.sin((deg * Math.PI) / 180) * r];
+course('bundled-mirror-seasons', 'The Four Seasons: A Year in One Lap', through([-116, -64, -26, 26, 64, 116, 154, 206].map((d) => spot([0, 7000], 1250, d))), 'From blossom to beach to falling leaves to snow, over four bridges. Nine kilometres, and hardly a hill.');
+course('bundled-mirror-house', 'The Giant’s House: Up the Stairs', through([at('The Rug'), at('Grand Piano'), [8000, 6530], at('Nursery'), [8000, 6530], at('Dolls’ House'), at('Under the Table')]), 'Across the floorboards, five kilometres of zigzags up the stairs, and all the way down along the bookshelves.');
+course('bundled-mirror-hollow', 'The Hollow Mountain: In, Up and Out', through([at('Lava Coast'), at('Crystal Cave'), at('Hidden Lake'), at('Crater Rim')]), 'Through a crystal cave to a lake inside the volcano, six kilometres of spiral at seven percent, and a long way down the outside.');
 const index = JSON.parse(readFileSync('public/routes/index.json', 'utf8')); for (const f of written) if (!index.routes.includes(f)) index.routes.push(f);
 writeFileSync('public/routes/index.json', JSON.stringify(index, null, 2) + '\n');

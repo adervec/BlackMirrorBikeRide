@@ -839,6 +839,19 @@ export const BIOMES = {
     ]
   },
   // Neutral prop-free ground: the default for plain (un-enriched) GPX imports.
+  giantroom: {
+    label: 'Giant’s room', ground: 0xb98a58, groundLow: 0xa87a4a, fog: 0xe8d8b8, fogDensity: 0.0018, defaultSurface: 'wood-boards', level: true, artifacts: []
+  },
+  staircarpet: {
+    label: 'Stair carpet', ground: 0xb04a40, groundLow: 0x933a36, fog: 0xe8d8b8, fogDensity: 0.0018, defaultSurface: 'smooth-asphalt', level: true, artifacts: []
+  },
+  bookshelf: {
+    label: 'Bookshelf', ground: 0xb98a58, groundLow: 0xa87a4a, fog: 0xe8d8b8, fogDensity: 0.0018, defaultSurface: 'wood-boards', level: true, artifacts: []
+  },
+  crystal: {
+    label: 'Crystal cavern', ground: 0x5a5470, groundLow: 0x3e3a54, fog: 0x35486a, fogDensity: 0.0024, defaultSurface: 'asphalt',
+    artifacts: [{ type: 'boulder', density: 1.4 }, { type: 'rock', density: 2 }, { type: 'crystal', density: 1.2 }]
+  },
   village: {
     label: 'Village', ground: 0xb8ab84, groundLow: 0x95905f, fog: 0xe0e4e0, fogDensity: 0.0018, defaultSurface: 'asphalt',
     artifacts: [{ type: 'streetlamp', every: 34 }, { type: 'stonewall', density: 0.5 }, { type: 'shrub', density: 0.8 }]
@@ -872,14 +885,14 @@ const LOOKS = {
     ferns: 'forest jungle redwood bamboo karst mushroom',
     dry: 'tramuntana savanna prairie olivegrove lavender ruins badlands graveyard',
     sand: 'mojave coastal oasis dunes canyon promenade',
-    stones: 'undersea volcanic quarry geothermal saltflat bonefield industrial harbour',
+    stones: 'crystal undersea volcanic quarry geothermal saltflat bonefield industrial harbour',
     leaves: 'autumnforest', petals: 'sakura temple', snow: 'tundra glacier snowforest',
   },
   far: {
     peaks: 'tramuntana arcticshore alpine tundra glacier fjord karst snowforest volcanic geothermal temple',
     mesas: 'mojave canyon badlands ruins',
     city: 'urban park industrial oldtown servers',
-    none: 'neongrid saltflat void mirrorfield staticfield chessboard',
+    none: 'giantroom bookshelf staircarpet neongrid saltflat void mirrorfield staticfield chessboard',
   },
 };
 for (const [look, kinds] of Object.entries(LOOKS)) for (const [kind, ids] of Object.entries(kinds)) for (const id of ids.split(' ')) BIOMES[id][look] = kind;

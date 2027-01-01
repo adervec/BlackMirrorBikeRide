@@ -24,7 +24,7 @@ export const COMPANY = {
   eagle: { name: () => t('an eagle'), worlds: [...HILLS, ...DRY, ...SNOW, 'fjord', 'arcticshore', 'prairie', 'redwood'], way: 'air', kmh: [22, 45, 80], hold: 60, w: 1, up: 4.6 },
   gulls: { name: () => t('gulls'), worlds: SEA, way: 'air', kmh: [18, 35, 55], hold: 90, w: 0.6, n: 5, up: 3.8, sound: 'gull' },
   parrots: { name: () => t('parrots'), worlds: ['jungle', 'swamp', 'mangrove', 'karst', 'oasis'], way: 'air', kmh: [18, 40, 60], hold: 90, w: 0.6, n: 4, up: 3.6, sound: 'gull' },
-  pigeons: { name: () => t('pigeons'), worlds: [...TOWN, 'temple'], way: 'air', kmh: [18, 55, 85], hold: 90, w: 0.4, n: 6, up: 3.6 },
+  pigeons: { name: () => t('pigeons'), worlds: [...TOWN, 'temple', 'bookshelf'], way: 'air', kmh: [18, 55, 85], hold: 90, w: 0.4, n: 6, up: 3.6 },
   dolphins: { name: () => t('dolphins'), worlds: ['coastal', 'harbour', 'fjord', 'arcticshore'], way: 'sea', rel: 30, kmh: [5, 12, 34], hold: 40, w: 1, n: 3 },
   rowers: { name: () => t('a rowing crew'), worlds: ['lakeside', 'harbour', 'fjord', 'arcticshore'], way: 'sea', rel: 30, kmh: [8, 17, 22], hold: 180, w: 3 },
   steamer: { name: () => t('a paddle steamer'), worlds: SEA, way: 'sea', kmh: [6, 16, 24], hold: 600, w: 6, rare: true, sound: 'chuff' },
@@ -37,10 +37,10 @@ export const COMPANY = {
   train: { name: () => t('a steam train'), worlds: OPEN, way: 'rail', kmh: [12, 40, 65], hold: 600, w: 1.6, rare: true, sound: 'chuff' },
   balloon: { name: () => t('a hot-air balloon'), worlds: OPEN, way: 'high', kmh: [4, 20, 35], hold: 600, w: 8, up: 24, out: 38 },
   flyer: { name: () => t('a wobbly flying machine'), worlds: OPEN, way: 'high', kmh: [22, 45, 60], hold: 600, w: 5, up: 13, out: 20, rare: true, sound: 'putter' },
-  paperbirds: { name: () => t('paper birds'), worlds: ['origami', 'mirrorfield', 'void', 'chessboard', 'sakura', 'temple'], way: 'air', kmh: [6, 28, 60], hold: 90, w: 0.5, n: 5, up: 3.6 },
-  clockhorse: { name: () => t('a clockwork horse'), worlds: ['clockwork', 'servers', 'chessboard', 'neongrid', 'staticfield', 'industrial'], way: 'verge', kmh: [8, 26, 42], hold: 600, w: 0.45, sound: 'tick' },
-  lamppost: { name: () => t('a walking lamp post'), worlds: ['oldtown', 'mirrorfield', 'mushroom', 'graveyard', 'staticfield', 'void', 'servers'], way: 'verge', kmh: [4, 18, 34], hold: 60, w: 0.35, rare: true, sound: 'tick' },
-  bonehorse: { name: () => t('a skeleton horse'), worlds: ['bonefield', 'graveyard', 'flesh', 'badlands', 'void'], way: 'verge', kmh: [8, 28, 55], hold: 600, w: 0.4, sound: 'hooves' },
+  paperbirds: { name: () => t('paper birds'), worlds: ['giantroom', 'staircarpet', 'bookshelf', 'origami', 'mirrorfield', 'void', 'chessboard', 'sakura', 'temple'], way: 'air', kmh: [6, 28, 60], hold: 90, w: 0.5, n: 5, up: 3.6 },
+  clockhorse: { name: () => t('a clockwork horse'), worlds: ['giantroom', 'staircarpet', 'clockwork', 'servers', 'chessboard', 'neongrid', 'staticfield', 'industrial'], way: 'verge', kmh: [8, 26, 42], hold: 600, w: 0.45, sound: 'tick' },
+  lamppost: { name: () => t('a walking lamp post'), worlds: ['crystal', 'oldtown', 'mirrorfield', 'mushroom', 'graveyard', 'staticfield', 'void', 'servers'], way: 'verge', kmh: [4, 18, 34], hold: 60, w: 0.35, rare: true, sound: 'tick' },
+  bonehorse: { name: () => t('a skeleton horse'), worlds: ['crystal', 'bonefield', 'graveyard', 'flesh', 'badlands', 'void'], way: 'verge', kmh: [8, 28, 55], hold: 600, w: 0.4, sound: 'hooves' },
   whale: { name: () => t('a whale in the sky'), worlds: [...ODD], way: 'high', kmh: [5, 24, 45], hold: 600, w: 6, up: 15, out: 24, rare: true, sound: 'whale' },
 };
 export const companyOf = (biome) => Object.keys(COMPANY).filter((k) => COMPANY[k].worlds.includes(biome));

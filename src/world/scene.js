@@ -290,7 +290,7 @@ export class WorldScene {
     };
     const wet = pts.some((p) => biomeOf(p).water) ? (p) => !!biomeOf(p).water : null;
     const mouths = this.allRuns.filter(covered).flatMap((r) => [[r.from, 0], [r.to, Math.PI]].map(([s, turn]) => { const st = profileAt(profile, s), { half, top } = roomAt([r], s); return { x: st.x, y: st.y, z: st.z, heading: st.heading + turn, half, top }; }));
-    this.ground = buildGround(pts, (p) => (biomeOf(p).grid ? 0 : city?.raw.real ? HILLS : 1), city ? null : wet, { lift: LIFT, mouths, ...(city?.raw.real ? { reach: 420 } : {}), ...(city ? { base: city.dem, dig: (x, z, y, d) => { const h = city.dem(x, z), k = Math.max(Math.min(1, Math.max(0, (h - 1) / 14)), 1 - Math.min(1, Math.max(0, (d - 24) / 36))); return h + (y - h) * k; } } : {}) });
+    this.ground = buildGround(pts, (p) => (biomeOf(p).grid || biomeOf(p).level ? 0 : city?.raw.real ? HILLS : 1), city ? null : wet, { lift: LIFT, mouths, ...(city?.raw.real ? { reach: 420 } : {}), ...(city ? { base: city.dem, dig: (x, z, y, d) => { const h = city.dem(x, z), k = Math.max(Math.min(1, Math.max(0, (h - 1) / 14)), 1 - Math.min(1, Math.max(0, (d - 24) / 36))); return h + (y - h) * k; } } : {}) });
     this.groundAt = city?.raw.real ? (x, z) => this.ground.heightAt(x, z) ?? city.dem(x, z) : this.ground.heightAt;
     if (city) this.ground.sea = { level: 0, side: 0 }; this.landColour = city ? landColour(city, this.ground.roll) : null;
     this.tiles = this.ground.tiles.map((t) => { const m = add(t.positions, t.points, t.index); m.geometry.computeBoundingSphere(); return m; });

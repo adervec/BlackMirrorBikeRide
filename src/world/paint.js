@@ -61,7 +61,7 @@ export class PaintMaterial extends THREE.MeshToonMaterial {
     super();
     this.gradientMap = ramp;
     this.flatShading = false;
-    Object.assign(this, { size: 1.4, amount: 1, stretch: [1, 1], local: false, sway: 0, shine: 0, kind: '', sketch: null, far: paintFar, faint: false, flesh: false });
+    Object.assign(this, { size: 1.4, amount: 1, stretch: [1, 1], local: false, sway: 0, shine: 0, kind: '', sketch: null, far: paintFar, faint: false, flesh: false, landmark: false });
     this.setValues(opts);
   }
 

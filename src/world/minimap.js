@@ -7,6 +7,7 @@
 import { profileAt } from '../routes/virtualRoute.js';
 import { detectClimbs } from '../routes/climbs.js';
 import { BIOMES } from '../routes/biomes.js';
+import { CITIES, worldAt } from '../routes/city.js';
 import { paintCity, cityFrame } from './cityMap.js';
 import { GHOST_COLORS, GHOST_LETTERS } from '../game/activity.js';
 
@@ -74,7 +75,7 @@ export class Minimap {
   // The stretch of world on a layer: scale in pixels per metre, and its corner.
   _frame(at) {
     if (this.options.near) { const scale = Math.min(this.W, this.H) / 2 / NEAR_M, size = Math.hypot(this.W, this.H) * 1.5; return { scale, W: size, H: size, x0: at.x - size / 2 / scale, z0: at.z - size / 2 / scale, x: at.x, z: at.z }; }
-    if (this.roam) return { ...cityFrame(this.city, this.W, this.H), x: 0, z: 0 };
+    if (this.roam) { const id = this.city.id, world = CITIES[id] && worldAt(id, at.x, at.z); return { ...cityFrame(this.city, this.W, this.H, 14, (world || CITIES[id])?.box), x: 0, z: 0, world }; }
     const b = this.profile.bounds, pad = 18, bw = Math.max(1, b.maxX - b.minX), bh = Math.max(1, b.maxZ - b.minZ), scale = Math.min((this.W - pad * 2) / bw, (this.H - pad * 2) / bh);
     return { scale, W: this.W, H: this.H, x0: b.minX - (this.W / scale - bw) / 2, z0: b.minZ - (this.H / scale - bh) / 2, x: 0, z: 0 };
   }
@@ -172,6 +173,7 @@ export class Minimap {
     if (!this.profile || !this.ctx) return;
     const near = this.options.near, now = globalThis.performance?.now() ?? 0; if (now - (this._last || -1e9) < (near ? 30 : 90)) return; this._last = now;
     const { ctx, W, H } = this, me = profileAt(this.profile, pos), head = me.heading + (back ? Math.PI : 0);
+    if (this._layer && this.roam && !near && CITIES[this.city.id] && worldAt(this.city.id, me.x, me.z) !== this._layer.world) this._layer = null; // through a doorway
     if (!this._layer || (near && Math.hypot(me.x - this._layer.x, me.z - this._layer.z) * this._layer.scale > Math.min(W, H) * 0.3)) this._layer = this._draw(me);
     const f = this._layer; if (!f) return;
     ctx.save(); ctx.clearRect(0, 0, W, H);

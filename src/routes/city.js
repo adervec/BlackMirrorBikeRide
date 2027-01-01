@@ -2,7 +2,7 @@
 // junctions, buildings, water, trees and the height of the ground. In free ride
 // there is no course: the road ahead is laid a few streets at a time and laid
 // again whenever the rider picks another way (Roam).
-// i18n-keys: Grand Station | Seaside Promenade | Glass Tunnel | World’s Fair | Velodrome | Night Quarter | Lighthouse | Lavender Hill | Clockwork Works | Cave Railway | Bridal Falls | Observatory | Sky Bridge | Mushroom Isle | Chess Isle | Mirror Isle | Station Avenue | Glass Road | Bay Road | East Shore | Velodrome Lane | Cypress Road | Vineyard Road | Sunflower Road | Orchard Road | Mill Road | Mountain Road | Long Climb | Sky Road
+// i18n-keys: Grand Station | Seaside Promenade | Glass Tunnel | World’s Fair | Velodrome | Night Quarter | Lighthouse | Lavender Hill | Clockwork Works | Cave Railway | Bridal Falls | Observatory | Sky Bridge | Mushroom Isle | Chess Isle | Mirror Isle | Station Avenue | Glass Road | Bay Road | East Shore | Velodrome Lane | Cypress Road | Vineyard Road | Sunflower Road | Orchard Road | Mill Road | Mountain Road | Long Climb | Sky Road | The Four Seasons | The Giant’s House | The Hollow Mountain | Spring Island | Summer Island | Autumn Island | Winter Island | The Rug | Grand Piano | Dolls’ House | Under the Table | Nursery | Lava Coast | Crystal Cave | Hidden Lake | Crater Rim | Year Road | Blossom Hill | Sunflower Hill | Harvest Hill | Snow Hill | Floorboard Lane | Giant Stairs | Nursery Ring | Bookshelf Road | The Spiral | Crater Descent
 // Places are [x, z, y] in metres, x to the east and z to the south.
 import { profileAt } from './virtualRoute.js';
 import { t } from '../i18n.js';
@@ -15,8 +15,16 @@ export const CITIES = {
   tokyo: { name: 'Tokyo', v: 1, skybox: 'clear-day', start: { x: 150, z: -100 } },
   mallorca: { name: 'Mallorca', v: 1, skybox: 'clear-day', made: true, real: true, start: { x: 7278, z: -3861 } }, // real islands: scripts/make-wild.py
   lofoten: { name: 'Lofoten', v: 1, skybox: 'northern-lights', made: true, real: true, start: { x: -5475, z: 6405 } },
-  mirror: { name: 'Mirror Island', v: 1, skybox: 'golden-hour', made: true, start: { x: 40, z: 900 } } // invented: scripts/make-island.mjs
+  mirror: { name: 'Mirror Island', v: 2, skybox: 'golden-hour', made: true, start: { x: 40, z: 900 }, box: [-4200, -3600, 4000, 3500], // invented: scripts/make-island.mjs
+    worlds: { // far out at sea, each through a doorway: [west, north, east, south]
+      seasons: { name: 'The Four Seasons', box: [-1700, 5300, 1700, 8700], start: { x: 0, z: 6100 } },
+      house: { name: 'The Giant’s House', box: [7100, 5100, 8900, 7800], start: { x: 7700, z: 7250 } },
+      hollow: { name: 'The Hollow Mountain', box: [6550, -1850, 9850, 1450], start: { x: 9500, z: -200 } }
+    } }
 };
+const inBox = ([a, b, c, d], x, z) => x >= a && x <= c && z >= b && z <= d;
+// Which of a city's further worlds a place is in, or null.
+export const worldAt = (id, x, z) => Object.values(CITIES[id].worlds || {}).find((w) => inBox(w.box, x, z)) || null;
 export const freeId = (city) => 'city~' + city;
 export const freeRoute = (id) => { const c = /^city~(\w+)$/.exec(id || '')?.[1], o = CITIES[c]; return o && { id, name: o.name, type: 'real', course: 'free', city: c, skybox: o.skybox, airDensity: 1.22, bundled: true, segments: [{ surface: 'asphalt', gradient: 0, length: 1000, biome: 'urban', turn: 0 }] }; };
 

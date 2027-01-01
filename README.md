@@ -91,15 +91,19 @@ are surveyed, the walls and plants made up. Each has three set courses.
 
 ### Mirror Island
 
-An invented island for free ride, in the same file format as a city: 40 km of road with a seaside promenade, a glass
+An invented island for free ride, in the same file format as a city: about 40 km of road with a seaside promenade, a glass
 tunnel under a bay, a world's fair, a velodrome, a quarter where it is always evening, a clockwork works, and a 9 km
 climb at 6% through a cave to an observatory at 619 m. Three doorways lead to small islands of their own. Everything
 on it is made up. There are four set courses.
 
+Three more doorways lead to worlds with a card of their own, another 48 km of road in the same file: The Four Seasons
+(four islands joined by bridges), The Giant's House (the rider is toy-sized) and The Hollow Mountain (a spiral road up
+the inside of a volcano). Each has one set course.
+
 - `scripts/make-island.mjs` lays out the roads, the coast and the hills and writes `public/cities/mirror.json`. Each
   road says what it runs through and what it is built as (tunnel, cave, bridge or glass).
 - `src/world/island.js` builds the landmarks and what moves there, and says how the light changes from place to
-  place. `scripts/islandtest.mjs` rides all of it.
+  place. `src/world/beyond.js` does the same for the three worlds. `scripts/islandtest.mjs` rides all of it.
 
 **Voice commands** (`src/game/voice.js`) are off by default. Speech is recognised on the device; where a browser can
 only do it by sending the sound to its maker, nothing listens unless the reader agrees.

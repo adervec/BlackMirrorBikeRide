@@ -69,6 +69,7 @@ export function courseMoments(profile, most = profile.sights ? 24 : 14) {
   for (const l of profile.landmarks || []) add(l.at - 14, 0.5);
   for (const l of profile.sights || []) { add(l.at - 70, 0.8); add(l.at + 110, 0.8); }
   const n = 200, at = (i) => profileAt(profile, (i / n) * L), pts = Array.from({ length: n + 1 }, (_, i) => at(i));
+  const deep = pts.flatMap((p, i) => (p.biomeId === 'crystal' && !p.built ? [i] : [])); for (const k of [0.15, 0.4, 0.65]) if (deep.length) add((deep[Math.floor(k * deep.length)] / n) * L, 4); // dark, so it would never win on light alone
   for (const c of detectClimbs(pts.slice(1).map((p) => ({ length: L / n, gradient: p.gradient })))) add(c.end - 20, 0.3);
   add((pts.reduce((best, p, i) => (p.y > pts[best].y ? i : best), 0) / n) * L, 0.2);
   const turn = (i) => Math.abs(pts[Math.min(n, i + 2)].heading - pts[Math.max(0, i - 2)].heading);

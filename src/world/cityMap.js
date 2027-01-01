@@ -38,8 +38,8 @@ export function paintCity(g, f, city, { plain = false, ridden = null } = {}) {
   if (!plain) line(S.streets, C.edge, w + bold * 1.4 - 0.4); line(S.streets, C.street, w);
   if (ridden?.size) line(S.streets.filter((e) => ridden.has(e.id)), '#ff8f5a', Math.max(1.4, w * 0.8));
 }
-// The whole city in a box W by H, for paintCity.
-export function cityFrame(city, W, H, pad = 14) {
-  const l = shapesOf(city).land, far = (k, f) => f(city.bounds[k[1]], ...l.map((q) => q[k[0]])), b = { minX: far(['x0', 'minX'], Math.min), maxX: far(['x1', 'maxX'], Math.max), minZ: far(['z0', 'minZ'], Math.min), maxZ: far(['z1', 'maxZ'], Math.max) }, bw = b.maxX - b.minX, bh = b.maxZ - b.minZ, scale = Math.min((W - pad * 2) / bw, (H - pad * 2) / bh);
+// The whole city in a box W by H, for paintCity; or only `part` of it: [west, north, east, south].
+export function cityFrame(city, W, H, pad = 14, part = null) {
+  const l = shapesOf(city).land, far = (k, f) => f(city.bounds[k[1]], ...l.map((q) => q[k[0]])), b = part ? { minX: part[0], minZ: part[1], maxX: part[2], maxZ: part[3] } : { minX: far(['x0', 'minX'], Math.min), maxX: far(['x1', 'maxX'], Math.max), minZ: far(['z0', 'minZ'], Math.min), maxZ: far(['z1', 'maxZ'], Math.max) }, bw = b.maxX - b.minX, bh = b.maxZ - b.minZ, scale = Math.min((W - pad * 2) / bw, (H - pad * 2) / bh);
   return { scale, W, H, x0: b.minX - (W / scale - bw) / 2, z0: b.minZ - (H / scale - bh) / 2 };
 }
